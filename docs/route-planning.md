@@ -1,0 +1,116 @@
+# Route planning
+
+QuestRunner turns your quest log into one route: a list of stops in the order that takes the
+least total time, starting where you stand. This page explains what becomes a stop, what gets
+left out and why, and when the route is planned again.
+
+Settings for everything here are on the **Route planning** page (`/qr config route`). See the
+[settings reference](settings-reference.md#route-planning).
+
+## What becomes a stop
+
+**Quests ready to turn in.** Each quest whose objectives are complete gets a stop at its
+finisher, the NPC or object that takes it. Quests with the same finisher share one stop. When the
+finisher stands in several places, the route picks the one that fits best.
+
+**Open quest objectives** (unless objectives are off). Each unfinished objective becomes a stop at
+an area where it can be done: where the mobs spawn, where the objects are, where the item drops,
+or, if it can't be looted, the vendor that sells it. Spawns are grouped into areas, and up to five
+of the busiest areas are kept as options for each objective. Once every objective of a quest has a
+place, its turn-in is added too, and the route always puts the turn-in after those objectives.
+
+Objectives that can't be routed:
+
+- reputation and spell objectives,
+- objectives whose mobs or objects are only inside a dungeon,
+- objectives with no known location in Questie's data.
+
+These are listed at the bottom of the tracker, with the reason.
+
+## Open quest objectives
+
+The **Objectives of open quests** setting (`objectives`) decides how many open quests join:
+
+| Mode | What happens |
+|---|---|
+| **Along the way** (`along`, default) | QuestRunner first plans the turn-ins alone, then tries each open quest, cheapest first. A quest joins when fitting in its objectives and turn-in adds at most **Most detour per quest** minutes of travel (default 3). If the turn-in is too far but the objectives alone fit, the objectives join and the turn-in comes later, once the quest is done. Quests turned down are listed as "too far (+N min)". |
+| **All open quests** (`all`) | Every open quest with a known location joins, however far away. |
+| **Off** (`off`) | Only quests ready to turn in. |
+
+**Seconds per kill or item** (default 30) estimates how long each objective takes, so a stop that
+needs ten kills weighs more than one that needs a single item. Explore objectives count as 15
+seconds once you're there.
+
+**Skip elite and group quests** (default on) leaves out quests the game tags as elite or group,
+dungeon, raid or PvP, or that suggest a group of two or more.
+
+> [!TIP]
+> Hover an objective stop in the tracker to see why it's in the route, for example "In the route
+> because it adds only about 2 min of travel."
+
+## Leaving quests out
+
+| How | Lasts until | Undo |
+|---|---|---|
+| **Untick** the quest in the world map's quest list (the game's quest tracking) | You tick it again | Tick it, or click the "Unticked in the quest log" note in the tracker |
+| **Skip** from a menu: right-click a stop or a quest in the tracker, or a map pin | `/reload`, or you restore it | `/qr unskip`, "Restore N quests you skipped" in the route menu, or the "Skipped by you" note in the tracker |
+
+Turn off **Skip quests unticked in the map's quest log** (`respectTracking`) to route every
+quest whether it's ticked or not.
+
+Skipping a stop with several quests skips all of them. To skip just one, right-click the quest
+under the stop instead.
+
+## Other continents and dungeons
+
+- **Include finishers on other continents** (`crossContinent`, default on): with this off, only
+  finishers and objectives on your current continent are routed. The rest are listed as "on
+  another continent".
+- **Include finishers inside dungeons** (`includeDungeons`, default on): a finisher who stands
+  inside a dungeon is routed to the dungeon's entrance. The stop's tooltip says "Inside a
+  dungeon: the route goes to the entrance."
+
+## When the route is planned
+
+QuestRunner plans:
+
+- a few seconds after login, and again once Questie's data is ready,
+- when a quest becomes ready to turn in, or a new quest is accepted (with **Plan
+  automatically when quests become ready** on),
+- after each turn-in. With **Re-optimise after each turn-in** off, finished stops are dropped
+  and the rest keep their order,
+- when an objective is finished, or a quest is ticked, unticked, abandoned or skipped,
+- when you change continent, step off a boat or zeppelin, land from a flight, or use your
+  hearthstone,
+- when you leave an objective's area without finishing it (it's weighed again from where you
+  are),
+- when you learn new flight points, or change a setting that affects the route,
+- whenever you ask: `/qr plan`, the **Re-plan** key, the route menu, or Shift-click on the
+  minimap button.
+
+A kill that only moves a counter (4/10 → 5/10) updates the tracker without re-planning.
+
+With **Plan automatically** off, nothing is planned until you ask. Turn-ins still remove
+finished stops.
+
+QuestRunner doesn't plan while you're **on a flight** (it plans when you land) or **inside an
+instance**, where the game gives no map position (it keeps the old route and plans when you come
+out).
+
+## Choosing the next stop yourself
+
+Click a stop in the tracker, or a pin on the world map, or choose **Go here next** from its menu.
+The route is planned again with that stop first. A turn-in that must wait for its objectives
+can't go first.
+
+## How travel is priced
+
+Every leg is priced in seconds: running, flights, boats and zeppelins, and the hearthstone. The
+route minimises total time, not distance. See [Travel](travel.md), and
+[How the solver works](route-solver.md) for the details.
+
+## See also
+
+- [Tracker](tracker.md): reading the route
+- [Troubleshooting](troubleshooting.md#a-quest-is-missing-from-the-route): a quest is missing
+- [Settings reference: Route planning](settings-reference.md#route-planning)

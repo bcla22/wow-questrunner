@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for QuestRunner: Lua 5.1 syntax of every addon file, the solver and Util tests,
-and an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua).
+an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua), and the docs check
+(docs/settings-reference.md matches Core/Settings.lua, every link in the docs resolves).
 
 Needs the `lupa` package (a Lua runtime for Python): pip install lupa
 Usage: python3 tools/run_tests.py
@@ -46,6 +47,7 @@ def main():
                          (REPO / "tests/test_util.lua").read_text(encoding="utf-8"))
 
     failures += run_addon()
+    failures += check_docs()
     sys.exit(1 if bad or failures else 0)
 
 
@@ -71,6 +73,15 @@ def run_addon():
     except Exception as e:  # a Lua error escaping the addon's own error handling
         print("ERROR:", e)
         return 1
+
+
+def check_docs():
+    import build_docs
+    problems = build_docs.check()
+    for p in problems:
+        print("DOCS:", p)
+    print(f"docs: {len(build_docs.doc_files())} files, {len(problems)} problems")
+    return len(problems)
 
 
 if __name__ == "__main__":

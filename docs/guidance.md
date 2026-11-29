@@ -1,0 +1,77 @@
+# Guidance
+
+Beyond the tracker and maps, QuestRunner guides you with an arrow to the next stop, key bindings
+to target the next NPC and use quest items, and route info on unit tooltips and nameplates.
+
+Settings are on the **Guidance** page (`/qr config guidance`). See the
+[settings reference](settings-reference.md#guidance).
+
+## The arrow
+
+An arrow points to where you should head next: the next stop, or the flight master or dock if the
+next leg is a flight, boat or zeppelin. While you're flying, it points to where you'll land.
+
+| Setting | Choices |
+|---|---|
+| **Arrow to the next stop** (`arrow`) | On or off |
+| **Arrow source** (`arrowSource`) | **TomTom when installed** (the default) uses TomTom's arrow and waypoint. **Always built-in** uses QuestRunner's own small arrow even when TomTom is installed. |
+
+The built-in arrow shows the distance in yards. It says "in the area" once you're inside an
+objective's area, "arrived" at a stop, "use your hearthstone" or "travel to the other continent"
+when that's the next step, and "position unavailable here" inside instances. Drag it to move it.
+
+**Arrival distance** (`arrivalDistance`, default 10 yards) is how close counts as being at a stop.
+The arrow, the tracker's next step and the arrival alert all use it.
+
+## Target the next turn-in key
+
+Bind **Target next turn-in NPC (or objective mob)** under Key Bindings > AddOns > QuestRunner.
+Pressing it targets:
+
+- the next stop's NPC, for a turn-in,
+- the mob most common in the area, for a kill objective,
+- the flight master, when the next leg is a flight.
+
+When there's nothing to target, it says so in chat, for example "next stop is an object (...); it
+cannot be targeted, walk up and click it." or "next: take the boat at ... to ...".
+
+Because of how the game protects targeting, the key can only change **out of combat**. If the
+next stop changes during a fight, the key catches up when combat ends ("target key updates after
+combat."). **Chat message when the target key is used** (`targetNotify`) adds a chat line for each
+press: "targeted ...", or "... is not in range yet." when the target is too far away.
+
+## Quest item button
+
+When the next stop's quest has an item to use (the quest log's item button: "use the torch on the
+hut"), a button for it appears beside the tracker. Click it, or bind **Use the quest item for the
+next stop** under Key Bindings > AddOns > QuestRunner. Shift-drag the button to move it. It shows
+cooldowns, and turns red when you're out of range.
+
+Like the target key, the button can't appear, change or move during combat. It updates when combat
+ends. Setting: **Quest item button** (`itemButton`).
+
+## Interact-key soft targeting
+
+**Enable Interact-key soft targeting** (`softInteract`, default off) sets the game's
+`SoftTargetInteract` option, so your Interact key talks to the nearest NPC. That pairs well with
+auto turn-in: walk up, press Interact, and the quests are handed in. Turning the setting off puts
+back the value you had before.
+
+## Tooltips and nameplates
+
+**Route info in unit tooltips** (`unitTooltip`): hovering a turn-in NPC or a mob your objectives
+need adds a line saying which stop it is, such as "Stop 3: turn in 2 quests" or "Stop 1: Kill
+Murloc 4/10".
+
+**Icons on nameplates** (`nameplateIcons`): a small icon above the nameplates of mobs the route's
+objectives need, and of the next turn-in NPC. You need the game's nameplates turned on (enemy
+nameplates for mobs, friendly nameplates for NPCs).
+
+Units are matched by name, because the quest data has no unit IDs. Another mob with the same name
+gets the icon too.
+
+## See also
+
+- [Commands and key bindings](commands.md#key-bindings)
+- [Auto turn-in](auto-turn-in.md)
+- [Settings reference: Guidance](settings-reference.md#guidance)
