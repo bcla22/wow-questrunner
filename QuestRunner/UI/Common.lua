@@ -1,0 +1,263 @@
+-- Pieces the UI modules share: the tooltip for a route stop (with why the planner put it there),
+-- the tooltip for a quest (objectives, text, where it is turned in, rewards), opening a quest in
+-- the quest log and ticking it, the "what to do next" sentence, distances and travel times from
+-- the player, reward text, and the on-screen message used by alerts. Loaded before the other UI
+-- files.
+local _, ns = ...
+
+local Common = {}
+ns.UICommon = Common
+
+local OBJ_COLOR = { 1, 0.62, 0.25 }
+Common.OBJ_COLOR = OBJ_COLOR
+
+function Common.ZoneName(c)
+    local info = c and c.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(c.map)
+    return info and info.name or nil
+end
+
+---Yards from the player to a point, or nil when it is on another continent or no position.
+function Common.DistanceTo(p)
+    if not p then return nil end
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    if not px or p.inst ~= pinst then return nil end
+    local dx, dy = p.x - px, p.y - py
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+---True when the player stands at a leg's stop (inside an objective's area).
+function Common.Arrived(leg)
+    if not leg or ns.Flights.InFlightTo() then return false end
+    local c = leg.cand
+    local d = Common.DistanceTo(c)
+    if not d then return false end
+    local reach = (c.area and c.radius) or ns.Settings:Get("arrivalDistance")
+    return d <= reach
+end
+
+function Common.Progress(stop)
+    if stop.kind ~= "objective" then return nil end
+    return ns.QuestLog.ObjectiveNow(stop.quest.questID, stop.objIndex)
+end
+
+---The sentence for what to do next on a leg.
+function Common.ActionText(leg)
+    if not leg then return "" end
+    local st = leg.stop
+    local landing = ns.Flights.InFlightTo()
+    local a = {
+        name = st.name, isObject = st.isObject, viaHearth = leg.viaHearth,
+        hearthName = GetBindLocation and GetBindLocation() or nil,
+        flyingTo = landing and landing.name or nil,
+        arrived = Common.Arrived(leg),
+        quests = #st.quests,
+    }
+    if st.kind == "objective" then
+        a.kind, a.otype = "objective", st.otype
+        local now = Common.Progress(st)
+        if now then a.have, a.need = now.have, now.need end
+        a.where = Common.ZoneName(leg.cand)
+    else
+        a.kind = "turnin"
+    end
+    if leg.transit and not landing then
+        a.transit = { kind = leg.transit.kind, from = leg.transit.from.name, to = leg.transit.to.name }
+    end
+    return ns.Util.ActionText(a)
+end
+
+---XP and money as a short grey suffix, or "" when the quest gives neither (or they are unknown).
+function Common.RewardText(xp, money)
+    local parts = {}
+    if xp and xp > 0 then parts[#parts + 1] = ns.Util.Number(xp) .. " xp" end
+    if money and money > 0 then parts[#parts + 1] = ns.Util.Money(money) end
+    if #parts == 0 then return "" end
+    return "|cff999999" .. table.concat(parts, "  ") .. "|r"
+end
+
+-- Tooltip ---------------------------------------------------------------------------------
+
+local function add(tt, text, r, g, b) tt:AddLine(text, r or 1, g or 1, b or 1, true) end
+
+---Fills a tooltip for a route leg.
+---@param opts table? { clickable = bool (shows the click hints) }
+function Common.LegTooltip(tt, leg, index, opts)
+    local st = leg.stop
+    local U = ns.Util
+    if st.kind == "objective" then
+        local now = Common.Progress(st)
+        tt:AddLine(("%d. %s%s"):format(index, st.name,
+            now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""),
+            OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3])
+        add(tt, st.quest.title)
+        local c = leg.cand
+        local where = Common.ZoneName(c)
+        add(tt, ("%s%s%s"):format(c.name and (c.name .. ", ") or "", U.Plural(c.count or 1, "spawn"),
+            where and (" in " .. where) or ""), 0.8, 0.8, 0.8)
+        if st.chosenBy == "all" then
+            add(tt, "In the route because objectives are set to all open quests.", 0.6, 0.8, 0.6)
+        elseif st.detour then
+            add(tt, ("In the route because it adds only about %s of travel."):format(U.Duration(st.detour)), 0.6, 0.8, 0.6)
+        end
+    else
+        tt:AddLine(("%d. %s"):format(index, st.name))
+    end
+    local showRewards = ns.Settings:Get("trackerRewards")
+    for _, q in ipairs(st.quests) do
+        local suffix = q.objectives and "  |cff999999(once its objectives are done)|r" or ""
+        if showRewards and not q.objectives then
+            local r = Common.RewardText(ns.QuestLog.Rewards(q.questID))
+            if r ~= "" then suffix = suffix .. "  " .. r end
+        end
+        add(tt, q.title .. suffix)
+    end
+    if leg.cand.dungeon then add(tt, "Inside a dungeon: the route goes to the entrance.", 0.7, 0.7, 0.7) end
+    if leg.viaHearth then
+        add(tt, "Use your hearthstone before this stop" ..
+            (leg.hearthSaves and (", it saves about " .. U.Duration(leg.hearthSaves)) or "") .. ".", 0.4, 0.8, 1)
+    end
+    local t = leg.transit
+    if t then
+        local how = t.kind == "flight" and ("Fly %s to %s"):format(t.from.name, t.to.name)
+            or ("Take the %s at %s to %s"):format(t.kind, t.from.name, t.to.name)
+        add(tt, how .. (leg.travelSaves and (", about %s quicker than running."):format(U.Duration(leg.travelSaves)) or "."), 0.45, 0.8, 1)
+    end
+    local secs = ns.Route.LegTime(leg, index)
+    add(tt, (index == 1 and "About %s from here." or "About %s from the stop before."):format(U.Duration(secs)), 0.7, 0.7, 0.7)
+    if opts and opts.clickable then
+        if index > 1 then add(tt, "Click: go here next", 0.5, 1, 0.5) end
+        add(tt, "Right-click: more options", 0.5, 1, 0.5)
+    end
+end
+
+-- Quests ----------------------------------------------------------------------------------
+
+local DESC_MAX = 260 -- characters of the quest's description shown in tooltips
+
+---Opens the quest log at a quest. Uses whichever quest log the client has.
+function Common.OpenQuest(questID)
+    local QL = ns.QuestLog
+    if QuestMapFrame_OpenToQuestDetails then
+        if pcall(QuestMapFrame_OpenToQuestDetails, questID) then return true end
+    end
+    local i = QL.LogIndex(questID)
+    if not i then ns.Print("that quest is no longer in your quest log."); return false end
+    if QuestLog_OpenToQuest then
+        if pcall(QuestLog_OpenToQuest, i) then return true end
+    end
+    if QuestLogFrame and ShowUIPanel then
+        pcall(ShowUIPanel, QuestLogFrame)
+        if SelectQuestLogEntry then SelectQuestLogEntry(i) end
+        if QuestLog_SetSelection then pcall(QuestLog_SetSelection, i) end
+        if QuestLog_Update then pcall(QuestLog_Update) end
+        return true
+    end
+    if ToggleQuestLog then
+        pcall(ToggleQuestLog)
+        return true
+    end
+    return false
+end
+
+---Ticks a quest so the route includes it again, and says so when the game refuses.
+function Common.TickQuest(q)
+    if ns.QuestLog.Track(q.questID) then
+        if QuestWatch_Update then pcall(QuestWatch_Update) end
+        ns.Print(("ticked %s; it is back in the route."):format(q.title))
+        ns.Route.Plan("ticked a quest")
+        return true
+    end
+    ns.Print(("could not tick %s. The game's quest tracker may be full: untick another quest, or turn off \"Skip quests unticked in the map's quest log\" (/qr config route)."):format(q.title))
+    return false
+end
+
+-- "Marshal Dughan, Elwynn Forest"; or nil and why the route can't use the finisher it knows.
+local function finisherLine(q)
+    local f, reason = ns.Stops.Finisher(q, nil)
+    if not f then return nil, reason end
+    local where = Common.ZoneName(f.cands[1])
+    return ("%s%s"):format(f.name, where and (", " .. where) or "")
+end
+
+---Fills a tooltip for a quest in the log.
+---@param q table { questID, title }
+---@param opts table? { reason = why it is left out, clickable = bool }
+function Common.QuestTooltip(tt, q, opts)
+    local QL = ns.QuestLog
+    local level = QL.Level(q.questID)
+    tt:AddLine(q.title .. (level and ("  |cff999999level " .. level .. "|r") or ""))
+    local objs = QL.InLog(q.questID) and QL.Objectives(q.questID, QL.LogIndex(q.questID)) or {}
+    local ready = true
+    for _, o in ipairs(objs) do
+        if o.done then add(tt, "- " .. o.text, 0.5, 0.9, 0.5) else add(tt, "- " .. o.text); ready = false end
+    end
+    if not QL.InLog(q.questID) then
+        add(tt, "No longer in your quest log.", 0.7, 0.7, 0.7)
+    elseif ready then
+        add(tt, "Ready to turn in.", 0.3, 1, 0.3)
+    end
+    local desc, summary = QL.Text(q.questID)
+    if summary and summary ~= "" then add(tt, summary, 1, 0.82, 0) end
+    if desc and desc ~= "" then
+        if #desc > DESC_MAX then desc = desc:sub(1, DESC_MAX):gsub("%s+%S*$", "") .. " ..." end
+        add(tt, desc, 0.75, 0.75, 0.75)
+    end
+    local fin, why = finisherLine(q)
+    if fin then
+        add(tt, "Turn in to: " .. fin, 0.8, 0.8, 0.8)
+    elseif why then
+        add(tt, "Its finisher can't be routed: " .. why .. ".", 1, 0.5, 0.3)
+    else
+        add(tt, "QuestRunner's quest data doesn't say where this quest is turned in. The quest text above usually names the NPC.", 1, 0.5, 0.3)
+    end
+    local r = Common.RewardText(QL.Rewards(q.questID))
+    if r ~= "" then add(tt, "Rewards: " .. r) end
+    local stop = ns.Route.StopOf(q.questID)
+    if ns.Route.userSkipped[q.questID] then
+        add(tt, "Skipped by you, so it is left out of the route.", 0.6, 0.6, 0.6)
+    elseif stop then
+        add(tt, ("In the route at stop %d."):format(stop), 0.6, 0.8, 0.6)
+    elseif QL.InLog(q.questID) and not QL.IsTracked(q.questID) and ns.Settings:Get("respectTracking") then
+        add(tt, "Unticked in the quest log, so it is left out of the route.", 0.6, 0.6, 0.6)
+    end
+    if opts and opts.reason then add(tt, "Not in the route: " .. opts.reason, 1, 0.5, 0.3) end
+    if opts and opts.clickable then
+        add(tt, "Click: open it in the quest log", 0.5, 1, 0.5)
+        add(tt, "Right-click: more options", 0.5, 1, 0.5)
+    end
+end
+
+-- On-screen messages ----------------------------------------------------------------------
+
+local SOUNDS = {
+    arrival = { "MAP_PING", 3175 },
+    objective = { "UI_QUEST_OBJECTIVE_COMPLETE", "IG_QUEST_LIST_COMPLETE", 618 },
+    complete = { "READY_CHECK", 8960 },
+    change = { "IG_MAINMENU_OPTION_CHECKBOX_ON", 856 },
+}
+
+local function playSound(kind)
+    if not PlaySound then return end
+    for _, s in ipairs(SOUNDS[kind] or {}) do
+        local id = type(s) == "number" and s or (SOUNDKIT and SOUNDKIT[s])
+        if id and pcall(PlaySound, id, "Master") then return end
+    end
+end
+
+---Shows an alert: in the middle of the screen (or chat when banners are off), with a sound.
+---@param kind "arrival"|"objective"|"complete"|"change"
+function Common.Alert(kind, text, r, g, b)
+    local S = ns.Settings
+    if S:Get("alertSound") then playSound(kind) end
+    r, g, b = r or 1, g or 0.82, b or 0
+    if S:Get("alertBanner") then
+        if RaidNotice_AddMessage and RaidWarningFrame then
+            RaidNotice_AddMessage(RaidWarningFrame, text, { r = r, g = g, b = b })
+            return
+        elseif UIErrorsFrame and UIErrorsFrame.AddMessage then
+            UIErrorsFrame:AddMessage(text, r, g, b)
+            return
+        end
+    end
+    ns.Print(text)
+end

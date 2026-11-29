@@ -1,0 +1,59 @@
+# Developer entry points. Run from the repository root: `make help`.
+# WOW_DIR is the game's _forever_ folder; it contains spaces, so it is always quoted below.
+
+PYTHON  ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+WOW_DIR ?= /mnt/c/Program Files (x86)/World of Warcraft/_forever_
+OUT     ?=
+LUACHECK ?= luacheck
+export WOW_DIR
+
+ADDONS_DIR = $(WOW_DIR)/Interface/AddOns
+DEPLOY     = QuestRunner
+PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
+
+.DEFAULT_GOAL := help
+.PHONY: help deploy test lint flights textures package package-minor package-major package-dry clean
+
+help: ## Show this list
+	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
+	@echo ""
+	@echo "  Variables: WOW_DIR=\"$(WOW_DIR)\""
+	@echo "             PYTHON=$(PYTHON)  OUT=<zip folder>"
+
+deploy: ## Copy the addon folder into the game's AddOns folder (then /reload in game)
+	@test -d "$(ADDONS_DIR)" || { echo "AddOns folder not found: $(ADDONS_DIR) (set WOW_DIR)"; exit 1; }
+	@for d in $(DEPLOY); do \
+		if [ -e "$(ADDONS_DIR)/$$d/.git" ]; then \
+			echo "refusing: $(ADDONS_DIR)/$$d is a git checkout, not a deploy target"; exit 1; fi; \
+		rsync -rt --delete --exclude '.*' "$$d/" "$(ADDONS_DIR)/$$d/" || exit 1; \
+		echo "deployed $$d -> $(ADDONS_DIR)/$$d"; \
+	done
+
+test: ## Syntax check, solver and Util tests, end-to-end addon run in a mock client (needs lupa)
+	$(PYTHON) tools/run_tests.py
+
+lint: ## Run luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
+	@command -v "$(LUACHECK)" >/dev/null || { echo "luacheck not found (luarocks install luacheck, or set LUACHECK=path)"; exit 1; }
+	"$(LUACHECK)" .
+
+flights: ## Refresh Data/Flights.lua and Data/Transports.lua from OpenMap
+	$(PYTHON) tools/build_data.py
+
+textures: ## Redraw the PNGs in QuestRunner/Media/
+	$(PYTHON) tools/make_textures.py
+
+package: ## Patch-bump the version, run the checks, zip and verify a release into dist/
+	$(PYTHON) tools/package.py $(PKG_ARGS)
+
+package-minor: ## Same, bumping the minor version
+	$(PYTHON) tools/package.py --minor $(PKG_ARGS)
+
+package-major: ## Same, bumping the major version
+	$(PYTHON) tools/package.py --major $(PKG_ARGS)
+
+package-dry: ## Show what a release would contain, change nothing
+	$(PYTHON) tools/package.py --dry-run $(PKG_ARGS)
+
+clean: ## Remove Python caches and release zips
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+	rm -rf dist

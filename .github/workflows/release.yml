@@ -1,0 +1,101 @@
+# Start a release: Actions > Release > Run workflow, pick patch/minor/major.
+# Or from a terminal: gh workflow run release.yml -f bump=minor
+#
+# Bumps the .toc version on a release/vX.Y.Z branch, checks the zip builds, and opens a
+# "release: vX.Y.Z" pull request. Merging that PR is what releases: publish.yml sees a version on
+# main with no tag, then tags it and publishes the GitHub Release. Nothing here touches main.
+#
+# Needs: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version step
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write        # push the release branch
+  pull-requests: write   # open the PR
+  actions: write         # start CI on the release branch
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  open-pr:
+    name: Open the release PR
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim   # cheapest runner; it ships Python 3.12, git and gh
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # tags and history, for the checks and the commit list
+      - name: Install lupa
+        run: python3 -m pip install --user --break-system-packages -q "lupa>=2.8,<3"
+
+      - name: Refuse if a release PR is already open
+        run: |
+          open=$(gh pr list --state open --json headRefName -q '.[].headRefName' | grep '^release/' || true)
+          if [ -n "$open" ]; then
+            echo "::error::a release PR is already open ($open); merge or close it first"; exit 1
+          fi
+
+      - name: Bump the version and check the zip builds
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          case "$BUMP" in
+            patch) flag= ;;
+            minor) flag=--minor ;;
+            major) flag=--major ;;
+            *) echo "::error::unknown bump: $BUMP"; exit 1 ;;
+          esac
+          python3 tools/package.py $flag --require-tests
+          version=$(sed -n 's/^## Version: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' QuestRunner/QuestRunner.toc)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version is already released"; exit 1
+          fi
+          if git ls-remote --exit-code --heads origin "release/v$version" >/dev/null; then
+            echo "::error::branch release/v$version already exists; delete it first"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Push the release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/v$VERSION"
+          git add QuestRunner/QuestRunner.toc
+          git commit -m "release: v$VERSION"
+          git push origin "release/v$VERSION"
+
+      - name: Open the PR
+        run: |
+          # HEAD is the release commit; list what came before it, back to the last release.
+          prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
+          if [ -n "$prev" ]; then range="$prev..HEAD~1"; else range="HEAD~1"; fi
+          {
+            echo "Merging this PR publishes **QuestRunner $VERSION**: the Publish workflow tags \`v$VERSION\`"
+            echo "and creates the GitHub Release with \`QuestRunner-$VERSION.zip\` attached."
+            echo
+            echo "To cancel, close this PR and delete the branch."
+            echo
+            echo "### Changes since ${prev:-the first commit}"
+            echo
+            git log --no-merges --format='- %s (%h)' "$range"
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "release/v$VERSION" \
+            --title "release: v$VERSION" --body-file "$RUNNER_TEMP/body.md"
+
+      # PRs opened with the workflow token don't start other workflows, so start CI here.
+      # Its checks then show on the PR like any other.
+      - name: Start CI on the release branch
+        run: gh workflow run ci.yml --ref "release/v$VERSION"

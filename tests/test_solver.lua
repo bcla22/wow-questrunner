@@ -1,0 +1,216 @@
+-- Solver tests. Run with: python3 tools/run_tests.py (needs `pip install lupa`).
+-- Expects `Solver` to be the module table returned by Core/Solver.lua.
+
+local Solver = ...
+local failures, checks = 0, 0
+
+local function check(cond, msg)
+    checks = checks + 1
+    if not cond then
+        failures = failures + 1
+        print("FAIL: " .. msg)
+    end
+end
+
+local seed = 12345
+local function rand()
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+end
+
+local function randomInput(n, maxCands, withHearth, twoContinents)
+    local input = { start = { x = rand() * 2000, y = rand() * 2000, inst = 0 }, stops = {}, continentCost = 2500, hearthCost = 150 }
+    for s = 1, n do
+        local cands = {}
+        local k = 1 + math.floor(rand() * maxCands)
+        for c = 1, k do
+            local inst = (twoContinents and rand() < 0.3) and 1 or 0
+            cands[c] = { x = rand() * 2000, y = rand() * 2000, inst = inst }
+        end
+        input.stops[s] = { cands = cands }
+    end
+    if withHearth then input.hearth = { x = rand() * 2000, y = rand() * 2000, inst = 0 } end
+    return input
+end
+
+-- Brute force over all orders, candidate choices and hearth positions.
+local function brute(input)
+    local n = #input.stops
+    local best = math.huge
+    local used = {}
+    local function rec(depth, prev, cost, hearthUsed)
+        if cost >= best then return end
+        if depth > n then best = cost; return end
+        for s = 1, n do
+            if not used[s] and (not input.fixedFirst or depth > 1 or s == input.fixedFirst) then
+                used[s] = true
+                for _, p in ipairs(input.stops[s].cands) do
+                    rec(depth + 1, p, cost + Solver.Distance(prev, p, input.continentCost), hearthUsed)
+                    if input.hearth and not hearthUsed then
+                        rec(depth + 1, p, cost + input.hearthCost + Solver.Distance(input.hearth, p, input.continentCost), true)
+                    end
+                end
+                used[s] = false
+            end
+        end
+    end
+    rec(1, input.start, 0, false)
+    return best
+end
+
+local function validLegs(input, legs)
+    if #legs ~= #input.stops then return false end
+    local seen = {}
+    for _, l in ipairs(legs) do
+        if seen[l.stop] then return false end
+        seen[l.stop] = true
+        if not input.stops[l.stop].cands[l.cand] then return false end
+    end
+    local hearths = 0
+    for _, l in ipairs(legs) do if l.viaHearth then hearths = hearths + 1 end end
+    if hearths > 1 then return false end
+    if input.fixedFirst and legs[1].stop ~= input.fixedFirst then return false end
+    return true
+end
+
+-- Empty input.
+do
+    local legs, total = Solver.Solve({ start = { x = 0, y = 0, inst = 0 }, stops = {} })
+    check(#legs == 0 and total == 0, "empty input")
+end
+
+-- Exact solver equals brute force.
+for trial = 1, 60 do
+    local n = 1 + (trial % 6)
+    local input = randomInput(n, 3, trial % 2 == 0, trial % 3 == 0)
+    if trial % 5 == 0 then input.fixedFirst = 1 + (trial % n) end
+    local legs, total, method = Solver.Solve(input)
+    local expected = brute(input)
+    check(method == "exact", "trial " .. trial .. " should use exact solver")
+    check(validLegs(input, legs), "trial " .. trial .. " legs valid")
+    check(math.abs(total - expected) < 1e-6, ("trial %d exact %.3f vs brute %.3f"):format(trial, total, expected))
+    check(math.abs(Solver.FillCosts(input, legs) - total) < 1e-6, "trial " .. trial .. " total matches legs")
+end
+
+-- Heuristic stays close to exact on mid-size problems.
+local worst = 1
+for trial = 1, 30 do
+    local input = randomInput(9, 2, trial % 2 == 0, false)
+    local _, exactTotal = Solver.SolveExact(input, (function()
+        local a = {}
+        for s, st in ipairs(input.stops) do a[s] = {}; for c = 1, #st.cands do a[s][c] = c end end
+        return a
+    end)())
+    local hLegs, hTotal = Solver.SolveHeuristic(input)
+    check(validLegs(input, hLegs), "heuristic legs valid " .. trial)
+    check(hTotal >= exactTotal - 1e-6, "heuristic never beats exact " .. trial)
+    worst = math.max(worst, hTotal / exactTotal)
+end
+check(worst < 1.15, ("heuristic within 15%% of optimum (worst %.3f)"):format(worst))
+
+-- Large inputs use the heuristic and finish.
+do
+    local input = randomInput(25, 3, true, true)
+    local legs, _, method = Solver.Solve(input)
+    check(method == "heuristic", "25 stops use heuristic")
+    check(validLegs(input, legs), "25 stops legs valid")
+end
+
+-- Hearth is used when clearly beneficial: far stop right next to the hearth.
+do
+    local input = { start = { x = 0, y = 0, inst = 0 }, hearthCost = 150, continentCost = 2500,
+        hearth = { x = 5000, y = 5000, inst = 0 },
+        stops = { { cands = { { x = 10, y = 0, inst = 0 } } }, { cands = { { x = 5010, y = 5000, inst = 0 } } } } }
+    local legs = Solver.Solve(input)
+    check(legs[1].stop == 1 and legs[2].stop == 2 and legs[2].viaHearth, "hearth used for far stop")
+end
+
+-- Precedence ("after"): a quest's turn-in only after its objectives.
+local function respects(input, legs)
+    local pos = {}
+    for i, l in ipairs(legs) do pos[l.stop] = i end
+    for s, st in ipairs(input.stops) do
+        for _, r in ipairs(st.after or {}) do
+            if not (pos[r] and pos[s] and pos[r] < pos[s]) then return false end
+        end
+    end
+    return true
+end
+
+-- Best constrained order by trying every permutation (EvalOrder is exact per order).
+local function bruteAfter(input)
+    local n = #input.stops
+    local best = math.huge
+    local order, used = {}, {}
+    local function rec(k)
+        if k > n then
+            local c = Solver.EvalOrder(input, order)
+            if c < best then best = c end
+            return
+        end
+        for s = 1, n do
+            if not used[s] then
+                used[s] = true; order[k] = s
+                rec(k + 1)
+                used[s] = false
+            end
+        end
+    end
+    rec(1)
+    return best
+end
+
+do
+    -- The turn-in sits next to the start, its objective far away: objective first anyway.
+    local input = { start = { x = 0, y = 0, inst = 0 }, continentCost = 2500, stops = {
+        { cands = { { x = 1000, y = 0, inst = 0 } } },
+        { cands = { { x = 10, y = 0, inst = 0 } }, after = { 1 } },
+    } }
+    local legs, _, method = Solver.Solve(input)
+    check(method == "exact" and legs[1].stop == 1 and legs[2].stop == 2, "exact: objective before its turn-in")
+    local hl = Solver.SolveHeuristic(input)
+    check(hl[1].stop == 1 and hl[2].stop == 2, "heuristic: objective before its turn-in")
+    input.fixedFirst = 2
+    legs = Solver.Solve(input)
+    check(legs[1].stop == 1, "fixedFirst ignored for a stop that must wait")
+end
+
+local worstAfter = 1
+for trial = 1, 40 do
+    local n = 3 + (trial % 5)
+    local input = randomInput(n, 3, trial % 2 == 0, false)
+    -- Random precedence that cannot loop: a stop may wait only for lower-numbered ones.
+    for s = 2, n do
+        if rand() < 0.5 then
+            local after = {}
+            for r = 1, s - 1 do if rand() < 0.4 then after[#after + 1] = r end end
+            if #after > 0 then input.stops[s].after = after end
+        end
+    end
+    local opt = bruteAfter(input)
+    local legs, total, method = Solver.Solve(input)
+    check(method == "exact", "small precedence input is exact " .. trial)
+    check(validLegs(input, legs) and respects(input, legs), "exact respects precedence " .. trial)
+    check(math.abs(total - opt) < 1e-6, ("exact precedence optimal %d (%.1f vs %.1f)"):format(trial, total, opt))
+    local hl, ht = Solver.SolveHeuristic(input)
+    check(validLegs(input, hl) and respects(input, hl), "heuristic respects precedence " .. trial)
+    worstAfter = math.max(worstAfter, ht / opt)
+end
+check(worstAfter < 1.2, ("heuristic with precedence within 20%% (worst %.3f)"):format(worstAfter))
+
+do
+    -- Large: 10 quests of 2 objectives + turn-in, plus 8 plain stops.
+    local input = randomInput(8, 3, true, false)
+    for _ = 1, 10 do
+        local o1 = #input.stops + 1
+        input.stops[o1] = { cands = { { x = rand() * 2000, y = rand() * 2000, inst = 0 } } }
+        input.stops[o1 + 1] = { cands = { { x = rand() * 2000, y = rand() * 2000, inst = 0 } } }
+        input.stops[o1 + 2] = { cands = { { x = rand() * 2000, y = rand() * 2000, inst = 0 } }, after = { o1, o1 + 1 } }
+    end
+    local legs, _, method = Solver.Solve(input)
+    check(method == "heuristic" and #legs == 38 and validLegs(input, legs) and respects(input, legs),
+        "38 stops with precedence: heuristic, valid")
+end
+
+print(("solver: %d checks, %d failures (heuristic worst ratio %.3f, with precedence %.3f)"):format(checks, failures, worst, worstAfter))
+return failures

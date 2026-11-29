@@ -1,0 +1,6 @@
+<Bindings>
+    <Binding name="CLICK QuestRunnerTargetButton:LeftButton" header="QUESTRUNNER" category="ADDONS"/>
+    <Binding name="CLICK QuestRunnerItemButton:LeftButton" category="ADDONS"/>
+    <Binding name="QUESTRUNNER_REPLAN" category="ADDONS">QuestRunner_Replan()</Binding>
+    <Binding name="QUESTRUNNER_LIST" category="ADDONS">QuestRunner_ToggleList()</Binding>
+</Bindings>

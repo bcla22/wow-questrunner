@@ -1,0 +1,379 @@
+-- A small stand-in for the WoW client, enough to load QuestRunner outside the game and drive it
+-- through events, timers and frame updates. Used by tests/test_addon.lua.
+--
+-- It is deliberately strict about widgets: calling a widget method this mock doesn't know raises
+-- an error (a typo like :SetTextColour would otherwise pass silently). Missing *globals* stay nil,
+-- as in the game, because the addon feature-detects them.
+--
+-- Returns a constructor: local G, H = Mock() -- G is the addon's global table, H drives the game.
+
+return function()
+    local H = {
+        now = 1000, timers = {}, frames = {}, prints = {}, errors = {}, banners = {}, sounds = {},
+        chat = {}, combat = false, group = nil, units = {}, plates = {}, tooltipUnit = nil,
+        menus = {}, minimapIcons = 0, worldMaps = {}, SECRET = setmetatable({}, { __tostring = function() return "<secret>" end }),
+        player = { x = 100, y = 100, inst = 0 },
+        quests = {}, -- list of { questID, title, complete, objectives = {...}, tracked, xp, money, item }
+        shift = false,
+    }
+    local G = setmetatable({}, { __index = _G })
+    G._G = G
+
+    -- Widgets ---------------------------------------------------------------------------------
+    local W = {}
+    local MT = {
+        __index = function(t, k)
+            local m = W[k]
+            if m then return m end
+            if type(k) == "string" and k:match("^%u") then
+                error("mock: unknown widget method " .. k .. " on " .. tostring(rawget(t, "_kind")), 2)
+            end
+            return nil
+        end,
+    }
+
+    local function new(kind, name, parent)
+        local w = setmetatable({ _kind = kind, _name = name, _parent = parent, _shown = true, _scripts = {},
+            _attrs = {}, _w = 0, _h = 0, _scale = 1, _alpha = 1, _level = 1, _lines = {}, _points = {} }, MT)
+        H.frames[#H.frames + 1] = w
+        if name then G[name] = w end
+        return w
+    end
+    H.NewWidget = new
+
+    local function noop() end
+    for _, m in ipairs({ "SetAllPoints", "SetTextColor", "SetFontObject", "SetJustifyH", "SetWordWrap",
+        "SetShadowOffset", "SetColorTexture", "SetTexCoord", "SetRotation", "SetDrawLayer", "SetThickness",
+        "SetStartPoint", "SetEndPoint", "SetMovable", "SetResizable", "SetResizeBounds", "SetMinResize",
+        "SetMaxResize", "SetClampedToScreen", "EnableMouse", "EnableMouseWheel", "RegisterForClicks",
+        "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "StartSizing", "SetScrollChild",
+        "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture", "UnregisterEvent",
+        "SetFrameStrata", "SetMapID", "ClearLines" }) do
+        W[m] = noop
+    end
+
+    function W:SetPoint(point, a, b, c, d)
+        local rel, relPoint, x, y
+        if type(a) == "number" or a == nil then rel, relPoint, x, y = self._parent, point, a, b
+        elseif type(b) == "string" then rel, relPoint, x, y = a, b, c, d
+        else rel, relPoint, x, y = a, point, b, c end
+        self._points[1] = { point, rel, relPoint, x or 0, y or 0 }
+    end
+    function W:ClearAllPoints() self._points = {} end
+    function W:GetPoint(i)
+        local p = self._points[i or 1]
+        if not p then return nil end
+        return p[1], p[2], p[3], p[4], p[5]
+    end
+    function W:SetSize(w, h) self._w, self._h = w, h end
+    function W:SetWidth(w) self._w = w end
+    function W:SetHeight(h) self._h = h end
+    function W:GetWidth() return self._w end
+    function W:GetHeight() return self._h end
+    function W:GetLeft() return 400 end
+    function W:GetTop() return 600 end
+    function W:GetCenter() return 500, 500 end
+    function W:GetEffectiveScale() return 1 end
+    function W:SetScale(s) self._scale = s end
+    function W:SetAlpha(a) self._alpha = a end
+    function W:Show() self._shown = true end
+    function W:Hide() self._shown = false end
+    function W:SetShown(v) self._shown = v and true or false end
+    function W:IsShown() return self._shown end
+    function W:IsVisible()
+        local f = self
+        while f do
+            if not f._shown then return false end
+            f = f._parent
+        end
+        return true
+    end
+    function W:IsForbidden() return false end
+    function W:GetName() return self._name end
+    function W:GetParent() return self._parent end
+    function W:SetParent(p) self._parent = p end
+    function W:SetFrameLevel(l) self._level = l end
+    function W:GetFrameLevel() return self._level end
+    function W:GetFrameStrata() return "MEDIUM" end
+    function W:SetScript(k, fn) self._scripts[k] = fn end
+    function W:GetScript(k) return self._scripts[k] end
+    function W:HasScript() return true end
+    function W:HookScript(k, fn)
+        local old = self._scripts[k]
+        self._scripts[k] = function(...) if old then old(...) end fn(...) end
+    end
+    function W:RegisterEvent(event)
+        if event == "MOCK_UNKNOWN_EVENT" then error("unknown event " .. event) end
+        self._events = self._events or {}
+        self._events[event] = true
+    end
+    function W:SetAttribute(k, v) self._attrs[k] = v end
+    function W:GetAttribute(k) return self._attrs[k] end
+    function W:CreateFontString() return new("FontString", nil, self) end
+    function W:CreateTexture() return new("Texture", nil, self) end
+    function W:CreateLine() return new("Line", nil, self) end
+    function W:SetText(t) self._text = t end
+    function W:GetText() return self._text end
+    function W:GetStringHeight() return 14 end
+    function W:SetTexture(t) self._texture = t end
+    function W:SetVertexColor(r, g, b, a) self._color = { r, g, b, a } end
+    function W:SetVerticalScroll(v) self._scroll = v end
+    function W:GetVerticalScroll() return self._scroll or 0 end
+    function W:SetChecked(v) self._checked = v end
+    function W:GetChecked() return self._checked end
+    function W:SetCooldown(s, d) self._cooldown = { s, d } end
+    function W:SetEnabled(v) self._enabled = v and true or false end
+    function W:IsEnabled() return self._enabled ~= false end
+    -- Tooltip methods (GameTooltip is a widget too).
+    function W:SetOwner() self._lines = {} end
+    function W:AddLine(text) self._lines[#self._lines + 1] = tostring(text) end
+    function W:AddDoubleLine(a, b) self._lines[#self._lines + 1] = tostring(a) .. " " .. tostring(b) end
+    function W:GetUnit() return H.tooltipUnit, H.tooltipUnit and "mouseover" or nil end
+    function W:SetHyperlink(link) self._lines[#self._lines + 1] = tostring(link) end
+    function W:AddMessage(text) H.banners[#H.banners + 1] = text end
+    function W:GetCanvas() return H.canvas end
+    function W:GetMapID() return H.mapID end
+
+    G.CreateFrame = function(kind, name, parent) return new(kind, name, parent or G.UIParent) end
+    G.UIParent = new("Frame", "UIParent")
+    G.UIParent._parent = nil
+    G.Minimap = new("Frame", "Minimap", G.UIParent)
+    G.Minimap:SetSize(140, 140)
+    G.GameTooltip = new("GameTooltip", "GameTooltip", G.UIParent)
+    G.RaidWarningFrame = new("Frame", "RaidWarningFrame", G.UIParent)
+    G.UIErrorsFrame = new("Frame", "UIErrorsFrame", G.UIParent)
+    G.GameTooltip_Hide = function() G.GameTooltip:Hide() end
+    G.WorldMapFrame = new("Frame", "WorldMapFrame", G.UIParent)
+    H.canvas = new("Frame", nil, G.WorldMapFrame)
+    H.canvas:SetSize(1000, 1000)
+    H.mapID = 1429
+    G.WorldMapFrame.ScrollContainer = { GetCanvasScale = function() return 1 end }
+
+    -- Time, timers, events, updates --------------------------------------------------------------
+    G.GetTime = function() return H.now end
+    G.debugprofilestop = function() return os.clock() * 1000 end
+    G.C_Timer = {
+        After = function(d, fn) H.timers[#H.timers + 1] = { at = H.now + d, fn = fn } end,
+        NewTicker = function(d, fn)
+            local t = { at = H.now + d, fn = fn, every = d }
+            t.Cancel = function() t.cancelled = true end
+            H.timers[#H.timers + 1] = t
+            return t
+        end,
+    }
+
+    function H.Fire(event, ...)
+        for _, f in ipairs(H.frames) do
+            if f._events and f._events[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
+        end
+    end
+
+    function H.Tick(dt)
+        for _, f in ipairs(H.frames) do
+            local fn = f._scripts.OnUpdate
+            if fn and f:IsVisible() then fn(f, dt) end
+        end
+    end
+
+    ---Moves time on: runs due timers and frame updates every 0.1 s.
+    function H.Advance(sec)
+        local stop = H.now + sec
+        while H.now < stop - 1e-9 do
+            H.now = math.min(stop, H.now + 0.1)
+            local due = {}
+            local keep = {}
+            for _, t in ipairs(H.timers) do
+                if not t.cancelled and t.at <= H.now + 1e-9 then due[#due + 1] = t else keep[#keep + 1] = t end
+            end
+            H.timers = keep
+            for _, t in ipairs(due) do
+                t.fn(t)
+                if t.every and not t.cancelled then
+                    t.at = H.now + t.every
+                    H.timers[#H.timers + 1] = t
+                end
+            end
+            H.Tick(0.1)
+        end
+    end
+
+    -- Game API --------------------------------------------------------------------------------
+    G.print = function(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        H.prints[#H.prints + 1] = table.concat(parts, " ")
+    end
+    G.geterrorhandler = function() return function(err) H.errors[#H.errors + 1] = tostring(err) end end
+    G.strjoin = function(sep, ...) return table.concat({ ... }, sep) end
+    G.tostringall = function(...)
+        local out = {}
+        for i = 1, select("#", ...) do out[i] = tostring((select(i, ...))) end
+        return unpack(out, 1, select("#", ...))
+    end
+    G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    G.strsplit = function(sep, s)
+        local out = {}
+        for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end
+        return unpack(out)
+    end
+    G.hooksecurefunc = function(name, fn)
+        local old = G[name]
+        if old then G[name] = function(...) local r = { old(...) }; fn(...); return unpack(r) end end
+    end
+    G.issecretvalue = function(v) return v == H.SECRET end
+    G.InCombatLockdown = function() return H.combat end
+    G.IsShiftKeyDown = function() return H.shift end
+    G.IsControlKeyDown = function() return false end
+    G.IsAltKeyDown = function() return false end
+    G.GetCVar = function() return "0" end
+    G.GetCVarBool = function() return false end
+    G.SetCVar = function() end
+    G.GetCursorPosition = function() return 600, 500 end
+    G.GetBindingKey = function() return nil end
+    G.PlaySound = function(id) H.sounds[#H.sounds + 1] = id; return true end
+    G.SOUNDKIT = { MAP_PING = 3175, READY_CHECK = 8960, IG_QUEST_LIST_COMPLETE = 618, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
+    G.RaidNotice_AddMessage = function(_, text) H.banners[#H.banners + 1] = text end
+    G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
+    G.Enum = { UIMapType = { Continent = 2 }, TooltipDataType = { Unit = 2 } }
+    G.C_Map = { GetMapInfo = function(id) return { name = id == 1411 and "Durotar" or "Elwynn Forest" } end }
+    G.UnitFactionGroup = function() return "Alliance" end
+    G.UnitLevel = function() return 30 end
+    G.UnitClass = function() return "Warrior", "WARRIOR" end
+    G.UnitOnTaxi = function() return false end
+    G.UnitExists = function(u) return H.units[u] ~= nil end
+    G.UnitName = function(u) return H.units[u] end
+    G.UnitIsPlayer = function() return false end
+    G.UnitIsDead = function() return false end
+    G.UnitGUID = function() return "Creature-0-0-0-0-100-0" end
+    G.GetBindLocation = function() return "Goldshire" end
+    G.GetPlayerFacing = function() return 0 end
+    G.C_Container = { GetItemCooldown = function() return 0, 0 end }
+    G.GetItemCount = function() return 1 end
+    G.IsInGroup = function() return H.group ~= nil end
+    G.IsInRaid = function() return H.group == "RAID" end
+    G.SendChatMessage = function(text, channel) H.chat[#H.chat + 1] = { text = text, channel = channel } end
+    G.OpenWorldMap = function(map) H.worldMaps[#H.worldMaps + 1] = map end
+    -- Options categories: records the tree the addon registers and which one it opens.
+    H.categories, H.opened = {}, nil
+    local function category(name, parent)
+        local c = { name = name, parent = parent }
+        c.GetID = function() return name end
+        H.categories[#H.categories + 1] = c
+        return c
+    end
+    G.Settings = {
+        RegisterCanvasLayoutCategory = function(_, name) return category(name) end,
+        RegisterCanvasLayoutSubcategory = function(parent, _, name) return category(name, parent) end,
+        RegisterAddOnCategory = function(c) c.registered = true end,
+        OpenToCategory = function(id) H.opened = id end,
+    }
+    G.TooltipDataProcessor = {
+        AddTooltipPostCall = function(kind, fn) H.tooltipHooks = H.tooltipHooks or {}; H.tooltipHooks[#H.tooltipHooks + 1] = fn end,
+    }
+    G.C_NamePlate = { GetNamePlateForUnit = function(u) return H.plates[u] end }
+    G.SlashCmdList = {}
+
+    -- Menus: MenuUtil records the tree it is given; the dropdown path is swapped in by tests.
+    local function recorder()
+        local node = { items = {} }
+        local function add(kind, text, a, b)
+            local child = recorder()
+            child.kind, child.text, child.a, child.b = kind, text, a, b
+            node.items[#node.items + 1] = child
+            return child
+        end
+        function node:CreateTitle(t) return add("title", t) end
+        function node:CreateDivider() return add("divider") end
+        function node:CreateButton(t, fn) return add("button", t, fn) end
+        function node:CreateRadio(t, isSel, set) return add("radio", t, isSel, set) end
+        function node:CreateCheckbox(t, isSel, set) return add("checkbox", t, isSel, set) end
+        function node:SetEnabled() end
+        return node
+    end
+    G.MenuUtil = {
+        CreateContextMenu = function(owner, gen)
+            local root = recorder()
+            gen(owner, root)
+            H.menus[#H.menus + 1] = root
+            return root
+        end,
+    }
+    H.MenuUtil = G.MenuUtil
+
+    -- Quest log (C_QuestLog flavour) ----------------------------------------------------------------
+    local function byIndex(i) return H.quests[i] end
+    local function byID(id)
+        for i, q in ipairs(H.quests) do if q.questID == id then return q, i end end
+    end
+    H.QuestByID = byID
+    G.C_QuestLog = {
+        GetNumQuestLogEntries = function() return #H.quests end,
+        GetInfo = function(i)
+            local q = byIndex(i)
+            if not q then return nil end
+            return { title = q.title, questID = q.questID, isHeader = q.header or false }
+        end,
+        IsComplete = function(id) local q = byID(id); return q and q.complete or false end,
+        IsFailed = function() return false end,
+        GetQuestObjectives = function(id)
+            local q = byID(id)
+            local out = {}
+            for j, o in ipairs(q and q.objectives or {}) do
+                out[j] = { text = o.text, type = o.type or "monster", finished = o.have >= o.need,
+                    numFulfilled = o.have, numRequired = o.need }
+            end
+            return out
+        end,
+        GetQuestWatchType = function(id) local q = byID(id); return (q and q.tracked ~= false) and 0 or nil end,
+    }
+    G.C_QuestLog.AddQuestWatch = function(id)
+        local q = byID(id)
+        if q and not H.watchFull then q.tracked = true end
+    end
+    G.GetQuestLogQuestText = function(i) local q = byIndex(i); return q and q.desc, q and q.summary end
+    G.QuestMapFrame_OpenToQuestDetails = function(id) H.openedQuest = id end
+    G.GetQuestLogRewardXP = function(id) local q = byID(id); return q and q.xp or 0 end
+    G.GetQuestLogRewardMoney = function(id) local q = byID(id); return q and q.money or 0 end
+    G.GetQuestLogSpecialItemInfo = function(i)
+        local q = byIndex(i)
+        if q and q.item then return "|Hitem:" .. q.item .. "::|h[Quest Item]|h", "Interface\\Icons\\torch" end
+        return nil
+    end
+    G.GetQuestLogSpecialItemCooldown = function() return 0, 0, 1 end
+    G.IsQuestLogSpecialItemInRange = function() return 1 end
+
+    -- HereBeDragons stand-in: map percentages -> world yards, 1000 yd per map. Map 1411 is on
+    -- continent 1, everything else on continent 0.
+    local function mapInst(map) return map == 1411 and 1 or 0 end
+    G.__HBD = {
+        mapData = {},
+        GetAllMapIDs = function() return {} end,
+        GetPlayerWorldPosition = function() local p = H.player; return p.x, p.y, p.inst end,
+        GetWorldCoordinatesFromZone = function(_, mx, my, map) return mx * 1000, my * 1000, mapInst(map) end,
+        GetZoneCoordinatesFromWorldInstance = function(_, x, y, inst, map)
+            if mapInst(map) ~= inst then return nil end
+            return x / 1000, y / 1000
+        end,
+        GetWorldVector = function(_, _, px, py, x, y)
+            local dx, dy = x - px, y - py
+            return math.atan2(dy, dx), math.sqrt(dx * dx + dy * dy)
+        end,
+    }
+    G.__HBDPins = {
+        AddMinimapIconWorld = function() H.minimapIcons = H.minimapIcons + 1 end,
+        RemoveAllMinimapIcons = function() H.minimapIcons = 0 end,
+    }
+
+    -- LibDataBroker, as another addon would provide it.
+    local ldb = { objects = {} }
+    function ldb:NewDataObject(name, t) self.objects[name] = t; return t end
+    H.ldb = ldb
+    G.LibStub = function(name) if name == "LibDataBroker-1.1" then return ldb end end
+
+    function H.Printed(pattern)
+        for _, p in ipairs(H.prints) do if p:find(pattern) then return p end end
+        return nil
+    end
+
+    return G, H
+end

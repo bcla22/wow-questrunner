@@ -1,0 +1,70 @@
+# Publishes a GitHub Release whenever main carries a version that has no tag yet.
+#
+# Usually that's the merge of a "release: vX.Y.Z" PR opened by release.yml, but any commit that
+# changes the .toc version releases the same way. It only starts when the .toc changes, so
+# ordinary pushes cost no runner time. tools/package.py --require-tests runs the full test suite
+# before it builds and verifies the zip from exactly this commit (CI also runs on the same push),
+# then the vX.Y.Z tag and the Release are created together. If anything fails nothing is tagged,
+# so re-running the failed run (or Actions > Publish > Run workflow) tries again.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - QuestRunner/QuestRunner.toc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Tag and publish a new version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the tag and the Release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0               # tags
+          persist-credentials: false   # the tag is created through the API, not git push
+
+      - name: Is there a new version?
+        id: v
+        run: |
+          version=$(sed -n 's/^## Version: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' QuestRunner/QuestRunner.toc)
+          if [ -z "$version" ]; then echo "::error::no X.Y.Z version in QuestRunner.toc"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already released; nothing to do"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest=$(git tag --list 'v[0-9]*' | sed 's/^v//' | sort -V | tail -1)
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "::error::QuestRunner.toc says $version, which is older than the latest release v$latest"; exit 1
+          fi
+          echo "new version $version (previous: ${latest:-none})"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run the tests, then build and verify the zip
+        if: steps.v.outputs.publish == 'true'
+        run: |
+          python3 -m pip install --user --break-system-packages -q "lupa>=2.8,<3"
+          python3 tools/package.py --current --require-tests
+          test -f "dist/QuestRunner-$VERSION.zip"
+
+      - name: Create the tag and the GitHub Release
+        if: steps.v.outputs.publish == 'true'
+        run: |
+          gh release create "v$VERSION" "dist/QuestRunner-$VERSION.zip" \
+            --target "$GITHUB_SHA" --title "QuestRunner $VERSION" --generate-notes

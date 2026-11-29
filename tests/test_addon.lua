@@ -1,0 +1,756 @@
+-- End-to-end test of the addon outside the game: loads every file in .toc order into a mock client
+-- (tests/wow_mock.lua) with a fake Questie/QuestieDB and a small flight fixture instead of
+-- Data/*.lua and the real HereBeDragons, then plays a session: waiting for Questie, login, planning, the tracker and its modes, menus, map and minimap drawing,
+-- tooltips, nameplates, the quest item button (and combat lockdown), alerts, the broker, turning
+-- everything in and the run summary. Run with: python3 tools/run_tests.py
+--
+-- What it can't see: real API behaviour, textures, layout and fonts. Those need the game.
+
+local Mock, files = ...
+local G, H = Mock()
+local ns = {}
+local failures, checks = 0, 0
+
+local function check(cond, msg)
+    checks = checks + 1
+    if not cond then
+        failures = failures + 1
+        print("FAIL: " .. msg)
+    end
+    return cond
+end
+
+-- A fake Questie and QuestieDB (invented ids and places, in their API's shapes): areas 12 and 14
+-- are Elwynn (map 1429) and Durotar (map 1411); spawns are { [areaId] = { {x, y}, ... } }.
+local FQ = {
+    quests = {
+        [1] = { finishedBy = { { 100 } } }, [2] = { finishedBy = { { 100 } } }, [3] = { finishedBy = { { 101 } } },
+        [4] = { finishedBy = { { 102 } }, objectives = { { { 200, "Murloc Forager slain" } } } },
+        [5] = { finishedBy = { { 103 } } },
+    },
+    npcs = {
+        [100] = { name = "Marshal Dughan", friendlyToFaction = "A", spawns = { [12] = { { 50, 50 } } } },
+        [101] = { name = "Guard Thomas", friendlyToFaction = "A", spawns = { [12] = { { 88, 88 } } } },
+        [102] = { name = "Farmer Ray", friendlyToFaction = "A", spawns = { [12] = { { 25, 25 } } } },
+        [103] = { name = "Kalimdor Scout", friendlyToFaction = "AH", spawns = { [14] = { { 50, 50 } } } },
+        [200] = { name = "Murloc Forager", spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
+        [300] = { name = "Gryphon Master Test", friendlyToFaction = "A", npcFlags = 8192 + 2, spawns = { [12] = { { 49.6, 50.4 } } } },
+        [301] = { name = "Far Point Flier", friendlyToFaction = "A", npcFlags = 8192, spawns = { [12] = { { 88.1, 88.1 } } } },
+    },
+    objects = {}, items = {},
+}
+local function entity(rows)
+    local E = {}
+    function E.Get(id, key) local r = rows[id]; return r and r[key] end
+    function E.GetAllIds()
+        local out = {}
+        for id in pairs(rows) do out[#out + 1] = id end
+        table.sort(out)
+        return out
+    end
+    return E
+end
+local questieReady, onReady = false, {}
+G.LibQuestieDB = {
+    Quest = entity(FQ.quests), Npc = entity(FQ.npcs), Object = entity(FQ.objects), Item = entity(FQ.items),
+    contractVersion = 4, ObjectiveFirst = {}, Enum = { npcFlags = { FLIGHT_MASTER = 8192 } },
+    RequireContract = function(n) return n == 4, n ~= 4 and "contract mismatch" or nil end,
+}
+G.Questie = { API = { RegisterOnReady = function(fn)
+    if questieReady then fn() else onReady[#onReady + 1] = fn end
+end } }
+local function questieFinishesLoading()
+    questieReady, G.Questie.API.isReady = true, true
+    for _, fn in ipairs(onReady) do fn() end
+    onReady = {}
+end
+local modules = {
+    ZoneDB = {
+        GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411 })[areaId] end,
+        GetDungeonLocation = function() return nil end,
+    },
+    AutoQuesting = { private = { disallowedNPCs = { [666] = true }, disallowedQuests = { accept = {}, turnIn = { [777] = true } } } },
+}
+G.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
+
+local function fixture()
+    local D = ns.Data
+    D.flights = { nodes = { [1] = { "Goldshire, Elwynn", 0, 495, 505, 1, nil }, [2] = { "Far Point, Elwynn", 0, 880, 880, 1, nil } },
+        edges = { 1, 2, 540, 2, 1, 540 } }
+    D.transports = { { "boat", "Test Boat", 3, 0, 950, 950, 1, 500, 500 } }
+end
+
+H.quests = {
+    { questID = 1, title = "Report to Dughan", complete = true, objectives = {}, xp = 450, money = 1200,
+        summary = "Report to Marshal Dughan in Goldshire.", desc = string.rep("The marshal wants a word with you about the wolves. ", 10) },
+    { questID = 2, title = "Wolves of Elwynn", complete = true, objectives = { { text = "Wolf Pelt: 8/8", have = 8, need = 8 } }, xp = 300 },
+    { questID = 3, title = "Thomas's Request", complete = true, objectives = {}, xp = 600, money = 500 },
+    { questID = 4, title = "Murloc Trouble", complete = false, item = 9999, xp = 900,
+        objectives = { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } } },
+    { questID = 5, title = "Across the Sea", complete = true, objectives = {}, xp = 800 },
+    -- Ready, but not in the quest data: can't be routed.
+    { questID = 6, title = "Mystery Quest", complete = true, objectives = {}, summary = "Speak with the stranger." },
+    -- Open and unticked: left out of the route on purpose.
+    { questID = 9, title = "Boar Hunt", complete = false, tracked = false,
+        objectives = { { text = "Boar Tusk: 0/5", have = 0, need = 5 } } },
+}
+G.QuestRunnerCharDB = { flightsKnown = { [1] = true, [2] = true } }
+
+-- Load -------------------------------------------------------------------------------------
+for _, f in ipairs(files) do
+    local path, src = f[1], f[2]
+    if not (path:match("^Libs") or path:match("^Data")) then
+        local chunk = assert(loadstring(src, "@QuestRunner/" .. path))
+        setfenv(chunk, G)
+        chunk("QuestRunner", ns)
+        if path == "Core/Init.lua" then
+            ns.HBD, ns.HBDPins = G.__HBD, G.__HBDPins
+            fixture()
+        end
+    end
+end
+
+local S, Route = ns.Settings, ns.Route
+
+local function noErrors(where)
+    check(#H.errors == 0, where .. ": no Lua errors (" .. table.concat(H.errors, " | ") .. ")")
+    H.errors = {}
+end
+
+H.Fire("ADDON_LOADED", "QuestRunner")
+H.Fire("PLAYER_LOGIN")
+H.Fire("PLAYER_ENTERING_WORLD")
+H.Advance(4)
+noErrors("login")
+check(not Route.current and Route.waitingForData, "no route while Questie is still loading")
+check(ns.Data.quests[1] == nil, "no quest data before Questie is ready")
+questieFinishesLoading()
+H.Advance(2)
+noErrors("Questie ready")
+check(ns.QuestData.ready, "quest data is ready once Questie is")
+check(ns.Data.disallowedQuests[777] and ns.Data.disallowedNPCs[666], "Questie's auto turn-in blocklists are used")
+do
+    local m = ns.Data.mobs[200]
+    check(m and m[1] == "Murloc Forager" and m[2][1429] and #m[2][1429] == 10, "mob spawns are read, near-duplicates merged")
+    local q = ns.Data.quests[1]
+    check(q and q[1][1] == 100 and q[2] == false, "a quest's finisher is read")
+    check(ns.Data.quests[99] == nil and ns.Data.quests[99] == nil, "an unknown quest is nil")
+    local fm = ns.Data.flightMasters[300]
+    check(fm and fm[1] == "Gryphon Master Test" and not ns.Data.flightMasters[200], "flight masters are found by their flag")
+    check(G.QuestRunnerDB.flightMasters and G.QuestRunnerDB.flightMasters.list[301], "flight masters are cached")
+end
+
+local r = Route.current
+if not check(r and #r.legs >= 4, "a route is planned at login") then
+    for _, p in ipairs(H.prints) do print("  chat: " .. p) end
+    return failures
+end
+
+local function legIndex(pred)
+    for i, leg in ipairs(Route.current.legs) do if pred(leg) then return i, leg end end
+end
+local function names()
+    local out = {}
+    for i, leg in ipairs(Route.current.legs) do out[i] = leg.stop.name end
+    return table.concat(out, ", ")
+end
+
+check(legIndex(function(l) return l.stop.kind == "objective" end), "the open quest's objective is in the route: " .. names())
+local _, dughan = legIndex(function(l) return l.stop.name == "Marshal Dughan" end)
+check(dughan and #dughan.stop.quests == 2, "two quests at Marshal Dughan share one stop")
+local _, flightLeg = legIndex(function(l) return l.transit and l.transit.kind == "flight" end)
+check(flightLeg ~= nil, "a leg goes by flight: " .. names())
+check(flightLeg and flightLeg.travelSaves and flightLeg.travelSaves > 0, "the flight leg knows how much it saves")
+local _, boatLeg = legIndex(function(l) return l.transit and l.transit.kind == "boat" end)
+check(boatLeg ~= nil, "the other continent is reached by boat")
+
+-- Tracker ------------------------------------------------------------------------------------
+local tracker = G.QuestRunnerTracker
+check(tracker and tracker:IsShown(), "tracker is shown")
+
+local function descendantOf(w, root)
+    while w do
+        if w == root then return true end
+        w = w._parent
+    end
+    return false
+end
+local function trackerTexts()
+    local out = {}
+    for _, w in ipairs(H.frames) do
+        if w._kind == "FontString" and w._text and w._text ~= "" and w:IsVisible() and descendantOf(w, tracker) then
+            out[#out + 1] = w._text
+        end
+    end
+    return table.concat(out, "\n")
+end
+local function stopRows()
+    local n = 0
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.leg and w:IsVisible() and descendantOf(w, tracker) then n = n + 1 end
+    end
+    return n
+end
+
+local text = trackerTexts()
+check(tracker.action:IsShown() and (tracker.action._text or "") ~= "", "the next-action line is shown")
+check(text:find("xp"), "quest rows show XP")
+check(text:find("12s"), "quest rows show money (1200 copper = 12s)")
+check(text:find("%d+ min") or text:find("<1 min"), "stop rows show travel time")
+
+S:Set("trackerMeasure", "distance")
+check(trackerTexts():find("yd"), "distance mode shows yards")
+S:Set("trackerMeasure", "both")
+local both = trackerTexts()
+check(both:find("yd") and (both:find("min")), "both mode shows time and yards")
+S:Set("trackerMeasure", "time")
+
+local full = stopRows()
+S:Set("trackerCompact", true)
+check(stopRows() <= 3 and stopRows() < full, ("compact mode shows at most 3 stops (%d, was %d)"):format(stopRows(), full))
+check(not trackerTexts():find("Wolves of Elwynn"), "compact mode hides quest names")
+S:Set("trackerCompact", false)
+noErrors("tracker modes")
+
+local function findItem(node, pattern)
+    for _, it in ipairs(node.items) do
+        if it.text and it.text:find(pattern) then return it end
+        local sub = findItem(it, pattern)
+        if sub then return sub end
+    end
+end
+
+-- Quest rows: tooltip with objectives, text, finisher and rewards; click opens the quest log.
+local function questRow(id)
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.quest and w.quest.questID == id and w:IsVisible() and descendantOf(w, tracker) then return w end
+    end
+end
+do
+    local qr = questRow(1)
+    if check(qr, "a tracker row for the quest Report to Dughan") then
+        qr._scripts.OnEnter(qr)
+        local lines = table.concat(G.GameTooltip._lines, "\n")
+        check(lines:find("Ready to turn in"), "quest tooltip: status")
+        check(lines:find("Report to Marshal Dughan in Goldshire"), "quest tooltip: the quest log's summary")
+        check(lines:find("%.%.%.") and not lines:find(string.rep("wolves%. The marshal ", 8)), "quest tooltip: long description is cut short")
+        check(lines:find("Turn in to: Marshal Dughan, Elwynn Forest"), "quest tooltip: finisher and zone")
+        check(lines:find("Rewards: .*450 xp"), "quest tooltip: rewards")
+        check(lines:find("In the route at stop %d"), "quest tooltip: where it is in the route")
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(H.openedQuest == 1, "clicking a quest opens it in the quest log")
+        G.QuestMapFrame_OpenToQuestDetails = nil
+        local opened
+        G.QuestLog_OpenToQuest = function(i) opened = i end
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(opened == 1, "classic quest log fallback opens the right entry")
+        G.QuestLog_OpenToQuest = nil
+        G.QuestMapFrame_OpenToQuestDetails = function(id) H.openedQuest = id end
+    end
+    local orow = questRow(4)
+    if check(orow, "a tracker row for the objective's quest") then
+        orow._scripts.OnEnter(orow)
+        check(table.concat(G.GameTooltip._lines, "\n"):find("%- Murloc Forager slain: 2/10"), "quest tooltip lists objectives with progress")
+    end
+end
+
+-- Notes: a quest that isn't in the data explains itself and offers to open it.
+local function noteRow(pattern)
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.note and w.note.text:find(pattern) and w:IsVisible() and descendantOf(w, tracker) then return w end
+    end
+end
+do
+    local nr = noteRow("no known turn%-in NPC")
+    if check(nr, "note for the quest that isn't in the data") then
+        nr._scripts.OnEnter(nr)
+        local lines = table.concat(G.GameTooltip._lines, "\n")
+        check(lines:find("Turn them in yourself") and lines:find("Mystery Quest"), "the note says what to do and which quest")
+        nr._scripts.OnClick(nr, "LeftButton")
+        local m = H.menus[#H.menus]
+        local mystery = findItem(m, "Mystery Quest")
+        check(mystery and #mystery.items > 0, "the note's menu has the quest")
+        local show = mystery and findItem(mystery, "Show in the quest log")
+        if check(show, "and can open it") then show.a(); check(H.openedQuest == 6, "opens the unknown quest") end
+    end
+    local q6 = questRow(6)
+    check(not q6, "the unknown quest has no row of its own")
+    G.GameTooltip:SetOwner(G.UIParent)
+    ns.UICommon.QuestTooltip(G.GameTooltip, { questID = 6, title = "Mystery Quest" })
+    check(table.concat(G.GameTooltip._lines, "\n"):find("doesn't say where this quest is turned in"), "its tooltip explains the missing data")
+end
+noErrors("quest rows and notes")
+
+-- Tooltips with the planner's reasons.
+local tt = G.GameTooltip
+for i, leg in ipairs(Route.current.legs) do
+    tt:SetOwner(G.UIParent)
+    ns.UICommon.LegTooltip(tt, leg, i, { clickable = true })
+    local lines = table.concat(tt._lines, "\n")
+    check(lines:find("About"), "tooltip " .. i .. " has the time")
+    check(lines:find("Right%-click"), "tooltip " .. i .. " has the menu hint")
+    if leg.stop.kind == "objective" then check(lines:find("In the route because"), "objective tooltip says why") end
+    if leg == flightLeg then check(lines:find("quicker than running"), "flight tooltip says what it saves") end
+end
+noErrors("tooltips")
+
+-- Header tooltip and menus.
+local header = tracker.header
+header._scripts.OnEnter(header)
+check(table.concat(tt._lines, "\n"):find("Rewards ready to collect"), "title tooltip shows the route's rewards")
+header._scripts.OnClick(header, "RightButton")
+local menu = H.menus[#H.menus]
+check(menu and findItem(menu, "Re%-plan"), "title right-click opens the route menu")
+check(menu and findItem(menu, "Along the way") and findItem(menu, "Along the way").kind == "radio", "objective modes are radio items")
+check(menu and findItem(menu, "Compact tracker").kind == "checkbox", "compact is a checkbox")
+findItem(menu, "Compact tracker").b() -- toggle on
+check(S:Get("trackerCompact"), "menu toggles compact mode")
+findItem(menu, "Compact tracker").b()
+
+-- Row right-click: skip and restore.
+local row
+for _, w in ipairs(H.frames) do
+    if w._kind == "Button" and w.leg and w.leg.stop.name == "Guard Thomas" and w:IsVisible() and descendantOf(w, tracker) then row = w end
+end
+check(row ~= nil, "a tracker row for Guard Thomas")
+if row then
+    row._scripts.OnEnter(row)
+    row._scripts.OnClick(row, "RightButton")
+    local m = H.menus[#H.menus]
+    local skip = findItem(m, "Skip this stop")
+    check(skip, "stop menu has Skip")
+    check(findItem(m, "Show on the world map"), "stop menu has Show on map")
+    findItem(m, "Show on the world map").a()
+    check(H.worldMaps[#H.worldMaps] == 1429, "Show on map opens the stop's map")
+    skip.a()
+    H.Advance(1)
+    check(not legIndex(function(l) return l.stop.name == "Guard Thomas" end), "skipped stop leaves the route")
+    check(trackerTexts():find("skipped by you"), "tracker notes the skipped quest")
+    header._scripts.OnClick(header, "RightButton")
+    local restore = findItem(H.menus[#H.menus], "Restore")
+    check(restore, "route menu offers to restore skipped quests")
+    if restore then restore.a() end
+    H.Advance(1)
+    check(legIndex(function(l) return l.stop.name == "Guard Thomas" end), "restored stop is back")
+end
+noErrors("menus")
+
+-- The older dropdown menu API.
+do
+    local added = {}
+    G.MenuUtil = nil
+    G.UIDropDownMenu_CreateInfo = function() return {} end
+    G.UIDropDownMenu_AddButton = function(info, level) added[#added + 1] = info end
+    local init
+    G.UIDropDownMenu_Initialize = function(_, fn) init = fn end
+    G.ToggleDropDownMenu = function(_, _, frame) init(frame, 1, nil) end
+    ns.Menu.OpenRoute(header)
+    check(#added >= 5, "dropdown menu fallback adds buttons")
+    local sub
+    for _, info in ipairs(added) do if info.hasArrow then sub = info end end
+    check(sub and sub.menuList, "dropdown fallback has a submenu")
+    if sub then
+        added = {}
+        init(nil, 2, sub.menuList)
+        check(#added == 3 and added[1].checked ~= nil, "dropdown submenu has the three objective modes")
+    end
+    G.MenuUtil = H.MenuUtil
+end
+noErrors("dropdown menu")
+
+-- Re-plan notice: choosing another stop first changes the next stop.
+local other = Route.current.legs[3].stop
+Route.SetNext(other.key)
+H.Advance(0.5)
+check(Route.current.legs[1].stop.key == other.key, "go here next works")
+check(Route.current.change and Route.current.change.nextChanged, "the route knows its next stop changed")
+check(trackerTexts():find("Route re%-planned"), "tracker shows the re-plan notice")
+check(not (H.banners[#H.banners] or ""):find("New next stop"), "no next-stop alert for the player's own choice")
+H.Advance(16)
+check(not trackerTexts():find("Route re%-planned"), "the notice goes away")
+noErrors("notice")
+-- A re-plan the player didn't ask for (here: back to the best order) alerts about the new next stop.
+H.banners = {}
+Route.Plan("test")
+H.Advance(0.5)
+check(Route.current.legs[1].stop.key ~= other.key, "re-plan goes back to the best order")
+check(table.concat(H.banners, "\n"):find("New next stop"), "re-plan alerts the new next stop: " .. table.concat(H.banners, " | "))
+
+-- World map and minimap ------------------------------------------------------------------------
+local objKey
+for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "objective" then objKey = leg.stop.key end end
+Route.SetNext(objKey)
+H.Advance(0.5)
+ns.MapLines.Redraw()
+H.Advance(0.5)
+local st = ns.MapLines.stats
+check(st.lines > #Route.current.legs, ("dashed flight and boat legs draw several pieces (%d lines, %d legs)"):format(st.lines, #Route.current.legs))
+check((st.dots or 0) >= 5, "spawn dots for the next objective (" .. tostring(st.dots) .. ")")
+check((st.areas or 0) >= 1, "objective area drawn")
+S:Set("mapDashed", false)
+H.Advance(0.3)
+check(ns.MapLines.stats.lines < st.lines or ns.MapLines.stats.lines <= #Route.current.legs * 4, "solid lines when dashes are off")
+S:Set("mapDashed", true)
+check(H.minimapIcons > #Route.current.legs, "minimap shows pins plus spawn dots")
+local pin
+for _, w in ipairs(H.frames) do
+    if w._kind == "Button" and w.isHearth == false and not w.step and w.leg and w:IsVisible() and w.index > 1 then pin = w end
+end
+check(pin ~= nil, "a map pin")
+if pin then
+    pin._scripts.OnEnter(pin)
+    check(table.concat(tt._lines, "\n"):find("About"), "map pin tooltip is the shared one")
+    pin._scripts.OnClick(pin, "RightButton")
+    check(findItem(H.menus[#H.menus], "Skip"), "map pin right-click opens the stop menu")
+end
+noErrors("maps")
+
+-- Quest item button ------------------------------------------------------------------------------
+H.Advance(1)
+local ib = G.QuestRunnerItemButton
+check(ib and ib:IsShown() and ib._attrs.item == "item:9999", "quest item button for the next objective")
+if ib then
+    ib._scripts.OnEnter(ib)
+    check(table.concat(tt._lines, "\n"):find("Murloc Trouble"), "item tooltip names the quest")
+    ib._scripts.OnUpdate(ib, 1)
+end
+H.combat = true
+for _, leg in ipairs(Route.current.legs) do
+    if leg.stop.name == "Marshal Dughan" then Route.SetNext(leg.stop.key) end
+end
+H.Advance(1)
+check(ib and ib:IsShown(), "item button does not change in combat")
+H.combat = false
+H.Fire("PLAYER_REGEN_ENABLED")
+check(ib and not ib:IsShown(), "item button updates after combat")
+noErrors("item button")
+
+-- Units: tooltips and nameplates ----------------------------------------------------------------
+check(ns.Units.Lines("Murloc Forager"), "objective mob has tooltip lines")
+check(ns.Units.Lines("Marshal Dughan"), "turn-in NPC has tooltip lines")
+check(not ns.Units.Lines("Random Boar"), "other units get nothing")
+H.tooltipUnit = "Murloc Forager"
+H.units.mouseover = "Murloc Forager"
+tt:SetOwner(G.UIParent)
+for _, fn in ipairs(H.tooltipHooks or {}) do fn(tt) end
+check(table.concat(tt._lines, "\n"):find("kill for Murloc Trouble 2/10"), "mob tooltip shows the objective and progress")
+H.units.mouseover = H.SECRET
+H.tooltipUnit = H.SECRET
+for _, fn in ipairs(H.tooltipHooks or {}) do fn(tt) end
+H.tooltipUnit = nil
+local plate = H.NewWidget("Frame", nil, G.UIParent)
+H.plates.nameplate1 = plate
+H.units.nameplate1 = "Murloc Forager"
+H.Fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+local marker
+for _, w in ipairs(H.frames) do if w._parent == plate and w.text then marker = w end end
+check(marker and marker:IsShown() and marker.text._text == "!", "objective mob's nameplate gets an icon")
+S:Set("nameplateIcons", false)
+check(marker and not marker:IsShown(), "nameplate icons switch off live")
+S:Set("nameplateIcons", true)
+H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+noErrors("units")
+
+-- Flight master alert: standing at the flight master of a flight leg.
+do
+    local fl
+    for _, leg in ipairs(Route.current.legs) do if leg.transit and leg.transit.kind == "flight" then fl = leg end end
+    if check(fl, "a flight leg to test the flight master alert") then
+        Route.SetNext(fl.stop.key)
+        H.Advance(0.5)
+        local t = Route.current.legs[1].transit
+        if check(t and t.kind == "flight", "the chosen stop is still reached by flight") then
+            H.player.x, H.player.y = t.from.x + 3, t.from.y
+            H.banners = {}
+            H.Advance(1)
+            check(table.concat(H.banners, "\n"):find("Fly to Far Point"), "flight master alert: " .. table.concat(H.banners, " | "))
+        end
+    end
+end
+
+-- Arrival alert -------------------------------------------------------------------------------
+local dKey
+for _, leg in ipairs(Route.current.legs) do if leg.stop.name == "Marshal Dughan" then dKey = leg.stop.key end end
+H.player.x, H.player.y = 100, 100
+Route.SetNext(dKey)
+H.Advance(0.5)
+H.player.x, H.player.y = 500, 500
+H.banners = {}
+H.Advance(1)
+check(table.concat(H.banners, "\n"):find("Talk to Marshal Dughan to turn in 2 quests"), "arrival alert: " .. table.concat(H.banners, " | "))
+local n = #H.banners
+H.Advance(2)
+check(#H.banners == n, "arrival alerts once")
+check(tracker.action._text and tracker.action._text:find("Talk to Marshal Dughan"), "action line says to talk to the NPC")
+check(#H.sounds > 0, "alerts play a sound")
+noErrors("arrival")
+
+-- Broker and minimap button -----------------------------------------------------------------
+local obj = H.ldb.objects.QuestRunner
+check(obj and obj.text:find("/"), "data broker text: " .. tostring(obj and obj.text))
+local mb = G.QuestRunnerMinimapButton
+check(mb and mb:IsShown(), "minimap button shown")
+mb._scripts.OnEnter(mb)
+check(table.concat(tt._lines, "\n"):find("Next:"), "minimap button tooltip shows the next step")
+mb._scripts.OnClick(mb, "LeftButton")
+check(not tracker:IsShown(), "minimap button hides the tracker")
+mb._scripts.OnClick(mb, "LeftButton")
+check(tracker:IsShown(), "and shows it again")
+mb._scripts.OnClick(mb, "RightButton")
+check(findItem(H.menus[#H.menus], "Re%-plan"), "minimap right-click opens the route menu")
+mb._scripts.OnDragStart(mb)
+mb._scripts.OnUpdate(mb, 0.1)
+mb._scripts.OnDragStop(mb)
+check(G.QuestRunnerDB.ui.minimapAngle ~= nil, "dragging the minimap button saves its place")
+S:Set("minimapButton", false)
+check(not mb:IsShown(), "minimap button switches off")
+S:Set("minimapButton", true)
+noErrors("broker")
+
+-- Announce -----------------------------------------------------------------------------------
+H.group = "PARTY"
+ns.Menu.Announce()
+local msg = H.chat[#H.chat]
+check(msg and msg.channel == "PARTY" and msg.text:find("^QuestRunner: %d+ stops") and #msg.text <= 255, "announce posts the route to party")
+H.group = nil
+noErrors("announce")
+
+-- Objective done, then turn everything in ----------------------------------------------------
+local q4 = H.QuestByID(4)
+q4.objectives[1].have, q4.objectives[1].text, q4.complete = 10, "Murloc Forager slain: 10/10", true
+H.banners = {}
+H.Fire("QUEST_LOG_UPDATE")
+H.Advance(1)
+check(table.concat(H.banners, "\n"):find("Done: Murloc Forager"), "objective done alert: " .. table.concat(H.banners, " | "))
+check(legIndex(function(l) return l.stop.name == "Farmer Ray" end), "the finished quest's turn-in is in the route")
+noErrors("objective done")
+
+local guard = 0
+while Route.current and #Route.current.legs > 0 and guard < 10 do
+    guard = guard + 1
+    local leg = Route.current.legs[1]
+    for _, q in ipairs(leg.stop.quests) do
+        local fq, idx = H.QuestByID(q.questID)
+        if fq then
+            table.remove(H.quests, idx)
+            H.Fire("QUEST_TURNED_IN", q.questID, fq.xp or 0, fq.money or 0)
+        end
+    end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+end
+check(Route.current and #Route.current.legs == 0, "everything turned in")
+check(H.Printed("run summary: 5 quests, 1 objective, 3,050 xp, 17s"), "summary in chat")
+check(table.concat(H.banners, "\n"):find("Route done"), "route done alert")
+local done = trackerTexts()
+-- The unknown Mystery Quest is still ready, so the tracker says nothing is left to route (not
+-- "all turned in") and keeps its note.
+check(done:find("Nothing left the route can take you to") and done:find("3,050 xp"), "tracker shows the summary")
+check(done:find("no known turn%-in NPC"), "and the note about the quest it couldn't route")
+check(G.QuestRunnerMinimapButton.count._text == "", "minimap button count clears")
+check(H.ldb.objects.QuestRunner.text == "done", "broker says done")
+noErrors("turn-ins")
+
+-- Unticked open quest: the note offers to tick it, which brings it into the route.
+do
+    local nr = noteRow("open quest unticked")
+    if check(nr, "note for the unticked open quest: " .. trackerTexts():gsub("\n", " | ")) then
+        nr._scripts.OnEnter(nr)
+        check(table.concat(G.GameTooltip._lines, "\n"):find("Boar Hunt"), "the note names the quest")
+        H.watchFull = true
+        nr._scripts.OnClick(nr, "LeftButton")
+        local tick = findItem(H.menus[#H.menus], "Tick it")
+        if check(tick, "the note's menu offers to tick it") then
+            tick.a()
+            check(H.Printed("could not tick Boar Hunt"), "a full watch list is explained")
+            H.watchFull = false
+            tick.a()
+            H.Advance(1)
+            check(H.QuestByID(9).tracked, "ticking tracks the quest")
+            check(not noteRow("open quest unticked"), "the note goes away once ticked")
+            local br = questRow(9)
+            check(br and br.questReason == "not in the data", "the ticked quest now shows why it is left out")
+        end
+    end
+end
+-- Skipping one quest from its row, and bringing it back from the note.
+do
+    H.quests[#H.quests + 1] = { questID = 20, title = "Late Errand", complete = true, objectives = {}, xp = 10 }
+    FQ.quests[20] = { finishedBy = { { 101 } } }
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    local lr = questRow(20)
+    if check(lr, "a row for a new ready quest") then
+        lr._scripts.OnClick(lr, "RightButton")
+        local skip = findItem(H.menus[#H.menus], "Skip this quest")
+        if check(skip, "quest menu offers to skip it") then
+            skip.a()
+            H.Advance(1)
+            check(not Route.StopOf(20), "the quest leaves the route")
+            local nr = noteRow("skipped by you")
+            check(tracker:IsShown() and trackerTexts():find("Nothing left the route can take you to"), "tracker stays up to explain what is left out")
+            if check(nr, "skipped note: " .. trackerTexts():gsub("\n", " | ")) then
+                nr._scripts.OnClick(nr, "LeftButton")
+                local back = findItem(H.menus[#H.menus], "Bring them all back")
+                if check(back, "the note can restore everything") then back.a() end
+                H.Advance(1)
+                check(Route.StopOf(20), "the quest is back in the route")
+            end
+        end
+    end
+end
+noErrors("ticking and skipping quests")
+
+-- Tips ---------------------------------------------------------------------------------------
+check(H.Printed("getting started"), "tips shown on first login")
+check(H.Printed("Bind your hearthstone"), "tips mention the hearthstone when it isn't known")
+check(not H.Printed("Open any flight master"), "no flight tip when flight points are known")
+check(G.QuestRunnerCharDB.tipsShown, "tips are remembered")
+G.SlashCmdList.QUESTRUNNER("tips")
+G.SlashCmdList.QUESTRUNNER("unskip")
+G.SlashCmdList.QUESTRUNNER("announce")
+check(H.Printed("not in a group"), "/qr announce explains when not grouped")
+noErrors("slash")
+
+-- Settings pages ---------------------------------------------------------------------------------
+do
+    local P = ns.SettingsPanel
+    check(#P.pages == #S.pages and #S.pages == 7, "a main options page plus six sub-pages")
+    local main = H.categories[1]
+    check(main and main.name == "QuestRunner" and main.registered and not main.parent, "main category registered with the AddOns list")
+    local subs = 0
+    for _, c in ipairs(H.categories) do if c.parent == main then subs = subs + 1 end end
+    check(subs == 6, "six sub-categories nested under QuestRunner (" .. subs .. ")")
+    local missing = {}
+    for _, d in ipairs(S.defs) do
+        if not (P.widgets[d.key] and d.page and d.section) then missing[#missing + 1] = d.key end
+        if d.parent then
+            local pd = S.byKey[d.parent]
+            if not pd then missing[#missing + 1] = d.key .. " (unknown parent)"
+            elseif pd.page ~= d.page then missing[#missing + 1] = d.key .. " (parent on another page)" end
+        end
+    end
+    check(#missing == 0, "every setting has a page, a section and a widget: " .. table.concat(missing, ", "))
+
+    -- Greying out under a parent switch, recursively.
+    check(P.widgets.trackerCompact.enabled, "tracker options are live while the tracker is on")
+    S:Set("tracker", false)
+    P.pages[3].frame:Show()
+    S:Set("trackerLocked", true) -- any change refreshes a visible page
+    check(P.widgets.trackerCompact.enabled == false and P.widgets.trackerCompact._enabled == false, "tracker options grey out when the tracker is off")
+    check(P.widgets.trackerMeasure.enabled == false, "grandchildren grey out too")
+    check(P.widgets.trackerScale.enabled, "settings without a parent stay live")
+    S:Set("tracker", true)
+    S:Set("objectives", "off")
+    check(P.widgets.objectiveDetour.enabled == false, "objective options grey out when objectives are off")
+    S:Set("objectives", "along")
+    check(P.widgets.objectiveDetour.enabled, "and come back")
+
+    -- Reset this page only touches that page.
+    S:Set("trackerScale", 1.4)
+    S:Set("lineThickness", 6)
+    S:ResetPage("tracker")
+    check(S:Get("trackerScale") == 1 and S:Get("trackerLocked") == false, "reset page restores its settings")
+    check(S:Get("lineThickness") == 6, "reset page leaves other pages alone")
+    S:Set("lineThickness", 3)
+
+    -- Opening pages.
+    G.SlashCmdList.QUESTRUNNER("config tracker")
+    check(H.opened == "Tracker", "/qr config tracker opens the Tracker page (" .. tostring(H.opened) .. ")")
+    G.SlashCmdList.QUESTRUNNER("config")
+    check(H.opened == "QuestRunner", "/qr config opens the main page")
+    G.SlashCmdList.QUESTRUNNER("config nonsense")
+    check(H.Printed("no settings page"), "unknown page is explained")
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("get alerts")
+    check(H.Printed("Alerts") and H.Printed("alertSound") and not H.Printed("lineColor"), "/qr get <page> lists that page")
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("get")
+    check(H.Printed("Route planning") and H.Printed("Auto turn%-in"), "/qr get lists every page with headers")
+end
+noErrors("settings pages")
+
+-- Every setting can be set ----------------------------------------------------------------------
+for _, d in ipairs(S.defs) do
+    if d.type == "bool" then
+        S:Set(d.key, not S:Get(d.key)); S:Set(d.key, not S:Get(d.key))
+    elseif d.type == "choice" then
+        for _, c in ipairs(d.choices) do S:Set(d.key, c.value) end
+        S:Set(d.key, d.default)
+    end
+end
+H.Advance(1)
+noErrors("settings")
+
+-- Rewards on the classic API: read through the selection, which is restored afterwards.
+do
+    ns.QuestLog.ClearRewardCache()
+    H.quests = { { questID = 7, title = "A", complete = true, objectives = {}, xp = 111 },
+        { questID = 8, title = "B", complete = true, objectives = {}, xp = 222, money = 5 } }
+    local selected = 1
+    G.SelectQuestLogEntry = function(i) selected = i end
+    G.GetQuestLogSelection = function() return selected end
+    G.GetQuestLogRewardXP = function() return H.quests[selected].xp end -- ignores any argument
+    G.GetQuestLogRewardMoney = function() return H.quests[selected].money or 0 end
+    local x7 = ns.QuestLog.Rewards(7)
+    local x8, m8 = ns.QuestLog.Rewards(8)
+    check(x7 == 111 and x8 == 222 and m8 == 5, ("classic rewards read per quest (%s, %s)"):format(tostring(x7), tostring(x8)))
+    check(selected == 1, "the quest log selection is restored")
+    G.QuestLogFrame = H.NewWidget("Frame", nil, G.UIParent)
+    ns.QuestLog.ClearRewardCache()
+    check(ns.QuestLog.Rewards(7) == 0, "no selection change while the quest log is open")
+    G.QuestLogFrame:Hide()
+    check(ns.QuestLog.Rewards(7) == 111, "and it is read once the quest log closes")
+end
+noErrors("classic rewards")
+
+-- Timers and per-frame handlers: an error inside one is reported, not raised, and a broken OnUpdate
+-- reaches the error handler once instead of every frame.
+do
+    local ran = false
+    ns.After(0.1, function() error("timer boom") end)
+    ns.After(0.1, function() ran = true end)
+    local ok = pcall(H.Advance, 0.2)
+    check(ok and ran, "a failing ns.After callback does not stop the others")
+    check(#H.errors == 1 and H.errors[1]:find("timer boom"), "the timer error is reported")
+    H.errors = {}
+    local f = G.CreateFrame("Frame")
+    local calls = 0
+    f:SetScript("OnUpdate", ns.SafeUpdate(function() calls = calls + 1; error("frame boom") end))
+    ok = pcall(H.Advance, 0.5)
+    f:SetScript("OnUpdate", nil)
+    check(ok and calls >= 5, "a failing OnUpdate keeps running (" .. calls .. " calls)")
+    check(#H.errors == 1, "and reaches the error handler once (" .. #H.errors .. ")")
+    H.errors = {}
+end
+noErrors("guarded timers")
+
+-- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
+do
+    local real = G.LibQuestieDB
+    H.prints = {}
+    G.LibQuestieDB = nil
+    ns.QuestData.Start()
+    check(ns.QuestData.status == "missing" and H.Printed("Install or enable Questie"), "missing Questie is explained")
+    Route.Plan("test")
+    check(Route.waitingForData, "no planning without Questie")
+    G.LibQuestieDB = setmetatable({ RequireContract = function() return false, "contract mismatch" end }, { __index = real })
+    ns.QuestData.Start()
+    check(ns.QuestData.status == "incompatible" and H.Printed("contract mismatch"), "a wrong QuestieDB version is explained")
+    G.LibQuestieDB = real
+    H.prints = {}
+    ns.QuestData.Start()
+    H.Advance(4)
+    check(ns.QuestData.ready and Route.current, "the route comes back once Questie is usable")
+    check(ns.Data.flightMasters[300], "flight masters come from the cache")
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("data: Questie"), "/qr debug says where the data comes from")
+end
+noErrors("Questie missing or incompatible")
+
+print(("addon: %d checks, %d failures"):format(checks, failures))
+if failures > 0 then
+    print("last chat lines:")
+    for i = math.max(1, #H.prints - 15), #H.prints do print("  " .. H.prints[i]) end
+end
+return failures

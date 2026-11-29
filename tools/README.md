@@ -1,0 +1,56 @@
+# QuestRunner tools
+
+Every script here also has a `make` target (`make help` at the repository root lists them).
+Paths come from `tools/paths.py`; set `WOW_DIR` if the game isn't at the default WSL path.
+
+## Quest data
+
+There is nothing to build: the addon reads quest, NPC, object and objective data from Questie's
+database in game (`QuestRunner/Core/QuestData.lua`), so a Questie update is all a refresh needs.
+
+## Flight paths
+
+`build_data.py` copies the flight network (flight points and the routes between them) from
+OpenMap's `OpenMap/Data/Forever/FlightData.lua` into `Data/Flights.lua`, and the boat and zeppelin
+routes from `OpenMap/Data/Forever/Places.lua` into `Data/Transports.lua`. To refresh them,
+e.g. after an OpenMap update, run:
+
+```
+make flights          # or: python3 tools/build_data.py
+```
+
+Flight master NPCs, which the "target next" key uses on flight legs, are read from Questie in game
+(once per QuestieDB version, in the background). Which flight points a character knows is learned in game: whenever you open a flight
+master's map, plus whatever OpenMap has already recorded for that character.
+
+## Packaging a release to share
+
+```
+make package                          # same as the line below
+python3 tools/package.py              # 1.1.0 -> 1.1.1 (patch)
+python3 tools/package.py --minor      # 1.1.0 -> 1.2.0
+python3 tools/package.py --major      # 1.1.0 -> 2.0.0
+python3 tools/package.py --set 1.4.2  # exact version
+python3 tools/package.py --current    # no bump: package the version in the .toc
+python3 tools/package.py --dry-run    # preview, changes nothing
+```
+
+It runs the checks (when `lupa` is installed), bumps `## Version` in `QuestRunner.toc`, writes
+`QuestRunner-X.Y.Z.zip` to `dist/` (or `--out DIR`), and re-opens the zip to confirm every
+file `QuestRunner.toc` lists, `LICENSE` and `NOTICE.md` are in it. If anything fails, the version
+is put back. The zip holds only the `QuestRunner` folder (with `LICENSE` copied into it), which is
+the layout CurseForge requires: no scripts or other files at the top level.
+
+On GitHub the Release and Publish workflows run this script for you; the main README's
+"Releasing" section describes that flow.
+
+## Other scripts
+
+| Script | What it does |
+|---|---|
+| `paths.py` | Repository and game paths shared by the scripts (`WOW_DIR`). |
+| `build_data.py` | OpenMap → `QuestRunner/Data/Flights.lua` and `Transports.lua` (above). |
+| `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, and an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`). Needs `pip install lupa`. |
+| `make_textures.py` | Redraws `QuestRunner/Media/pin.png`, `arrow.png`, `ring.png` and `area.png`. |
+| `package.py` | Bump version, check, zip and verify a release (above). |
+| `setup_public_repo.sh` | Run once after making the GitHub repo public: applies `.github/rulesets/*.json` and turns on secret scanning, Dependabot alerts, private vulnerability reporting, fork-PR approval, release immutability and CodeQL for the workflows. Needs `gh`. |

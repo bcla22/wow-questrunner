@@ -1,0 +1,37 @@
+name: CI
+
+# One job on the single-CPU ubuntu-slim runner: the cheapest GitHub-hosted runner, and each job
+# bills at least a minute, so lint and tests share a job. ubuntu-slim has no Docker, so luacheck
+# comes from apt instead of the Docker-based luacheck action. Its job limit is 15 minutes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:   # the Release workflow starts this on its release branch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    # .github/rulesets/main.json requires a check with exactly this name; rename both together.
+    name: Lint and tests
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install luacheck and lupa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends lua-check > /dev/null
+          python3 -m pip install --user --break-system-packages -q "lupa>=2.8,<3"
+      - name: luacheck
+        run: luacheck .
+      - name: make test
+        run: make test

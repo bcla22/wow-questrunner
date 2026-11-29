@@ -1,0 +1,50 @@
+## Interface: 16001
+## Title: QuestRunner
+## Notes: Finish quests faster: one optimized route for every objective and turn-in, counting flights, boats and your hearthstone. Draws it on your maps, guides you along it and turns quests in for you.
+## Author: sanguine_0
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+## Category: Quests
+## X-Category: Quests
+## X-License: GPL-3.0-or-later
+## X-Website: https://github.com/bcla22/wow-questrunner
+## Dependencies: Questie
+## OptionalDeps: QuestieDB, TomTom, OpenMap
+## SavedVariables: QuestRunnerDB
+## SavedVariablesPerCharacter: QuestRunnerCharDB
+
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\HereBeDragons-2.0.lua
+Libs\HereBeDragons-Pins-2.0.lua
+
+Core\Init.lua
+Data\Flights.lua
+Data\Transports.lua
+Core\QuestData.lua
+Core\Settings.lua
+Core\Util.lua
+Core\Solver.lua
+Core\QuestLog.lua
+Core\Stops.lua
+Core\Objectives.lua
+Core\Hearth.lua
+Core\Flights.lua
+Core\Route.lua
+
+UI\Common.lua
+UI\Menu.lua
+UI\MapLines.lua
+UI\Minimap.lua
+UI\Nav.lua
+UI\TargetButton.lua
+UI\ItemButton.lua
+UI\Tracker.lua
+UI\TaxiMap.lua
+UI\Units.lua
+UI\Broker.lua
+UI\Alerts.lua
+UI\SettingsPanel.lua
+
+Auto\TurnIn.lua
+Core\Slash.lua
