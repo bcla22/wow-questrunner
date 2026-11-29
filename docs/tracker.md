@@ -1,0 +1,110 @@
+# Tracker
+
+The tracker is a movable list of the route's stops in order, with what to do next, the quests at
+each stop, travel times, and notes about anything left out. It's the main way to follow a route.
+
+<!-- screenshot: images/tracker.png (the tracker mid-route, with a flight leg and an objective) -->
+
+Settings are on the **Tracker** page (`/qr config tracker`). See the
+[settings reference](settings-reference.md#tracker). `/qr list`, the minimap button, or a key
+binding show and hide it.
+
+## What it shows
+
+From top to bottom:
+
+| Part | What it is |
+|---|---|
+| **Title** | "Turn-ins", then quests turned in out of the total (`3/7`). When objectives are in the route, objectives done out of the total in orange (`2/5 obj`). Then the estimated time left (`~12 min`). |
+| **What to do next** | One line saying what the next step is: "Fly Stormwind to Lakeshire", "Kill Murloc Forager 4/10", "Talk to Marshal Dughan to turn in 3 quests", "Hearth to Goldshire, then ...", "Take the boat at Auberdine docks to Menethil Harbor". Setting: **Show what to do next**. |
+| **Re-plan notice** | For a few seconds after a re-plan that changes the order or adds stops: "Route re-planned, ...: 6 stops, ~14 min". Setting: **Say when the route changes**. |
+| **Finished stops** | Stops done this run, ticked off and greyed out. Setting: **Show finished stops**. |
+| **Stops** | Numbered, in route order, each with its travel time or distance on the right. A flight, boat or hearth leg gets an extra line saying how to get there. |
+| **Quests** | Under each stop, the quests turned in there, each with its XP and money. Settings: **List quest names under each stop**, **Show XP and money for each quest**. |
+| **Notes** | At the bottom: quests and objectives the route left out, grouped by reason. See [below](#notes-about-quests-left-out). Setting: **List objectives left out**. |
+
+**Each stop shows** (`trackerMeasure`) picks travel time (the default), straight-line distance,
+or both. Travel time counts flights, boats and the work at objective stops. For the next stop it
+updates live from where you stand. For later stops it is counted from the stop before.
+
+**Stops shown** (`trackerMaxStops`, default 10) is how many upcoming stops are listed. Compact
+mode lists at most three. Finished stops show the last six, with "... N earlier stops done"
+above them.
+
+When the route is finished, the tracker says "All quests turned in." with the run's summary under
+it: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)". If quests are left that the route
+can't take you to, it says "Nothing left the route can take you to; see below." instead.
+
+## Using it
+
+| Do this | On | To |
+|---|---|---|
+| Drag | the title | move it (unless **Lock tracker position** is on) |
+| Click | the title | collapse or expand it |
+| Right-click | the title | open the [route menu](#menus) |
+| Hover | the title | see rewards ready to collect and earned this run |
+| Click | a stop | go there next (the route is planned again with it first) |
+| Right-click | a stop | open the [stop menu](#menus) |
+| Hover | a stop | see why the route goes that way: the spawn area, "Fly X to Y, about 3 min quicker than running.", "Use your hearthstone before this stop, it saves about 6 min.", and the time to get there |
+| Click | a quest | open it in the quest log |
+| Right-click | a quest | open the [quest menu](#menus) |
+| Hover | a quest | see its objectives and progress, quest text, who takes it, and its rewards |
+| Click | a note | see the quests it lists, with what can be done about them |
+| Drag | the bottom-right grip | change the width, and the most height it grows to (scroll for the rest) |
+| Right-click | the grip | restore the default size |
+| Scroll | the list | see stops beyond the height |
+
+## Compact mode
+
+**Compact tracker** (`trackerCompact`) shows only the next three stops and what to do next,
+without quest names or finished stops. Toggle it from the title's right-click menu.
+
+## Menus
+
+**Route menu** (the tracker title, or right-click the minimap button):
+
+- Re-plan the route now
+- Open quest objectives: Off / Along the way / All open quests
+- Compact tracker, Lock tracker
+- Restore N quests you skipped (when you've skipped any)
+- Announce the route to your group (when you're in a party or raid): posts the stops in order
+  and the time it takes to party or raid chat
+- Hide / Show the tracker
+- Settings
+
+**Stop menu** (right-click a stop, or a pin on the world map):
+
+- Go here next (on any stop but the first)
+- Skip this stop for now (N quests), or, on an objective, skip this quest for now
+- Show on the world map
+- Route: the route menu above
+
+**Quest menu** (right-click a quest under a stop):
+
+- Show in the quest log
+- Tick it (bring it into the route), for unticked quests
+- Bring it back into the route, for quests you skipped
+- Skip this quest for now
+
+## Notes about quests left out
+
+| Note | Meaning | What to do |
+|---|---|---|
+| **Not in QuestRunner's quest data** | Questie's data doesn't say who takes these quests | Turn them in yourself (the quest text usually names the NPC). `/qr debug` prints the quest IDs to report. |
+| **Left out of the route** | The finisher is known, but not somewhere the route can go | Hover for the reason. "on another continent": turn on **Include finishers on other continents**. "inside a dungeon": turn on **Include finishers inside dungeons**. "no known location": the data names the NPC but not where it stands, so turn these in yourself. |
+| **Objectives not in route** | Open quests whose objectives were left out, each with a reason ("too far (+7 min)", "elite or group quest", "no known location", ...) | Switch objectives to **All open quests**, raise the detour, or do them yourself |
+| **Unticked in the quest log** | The quest is untracked, and the route leaves unticked quests out | Click to tick it (or **Tick all of them**), or turn off **Skip quests unticked in the map's quest log** |
+| **Skipped by you** | You skipped these from a menu | Click to bring one back, or **Bring them all back** |
+| **Kalimdor flights unknown: open a flight master** | No flight points known on that continent yet | Talk to any flight master there once. See [Travel](travel.md#how-flight-points-are-learned). |
+
+## Look and position
+
+**Tracker scale** (0.6 to 1.6) and **Tracker background opacity** (0 to 1) change how it looks.
+**Lock tracker position** stops it being dragged or resized. The position and size are saved per
+account.
+
+## See also
+
+- [Route planning](route-planning.md)
+- [Maps and minimap](maps.md): the minimap button has the same route menu
+- [Settings reference: Tracker](settings-reference.md#tracker)

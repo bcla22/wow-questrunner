@@ -1,0 +1,92 @@
+# Travel: flights, boats and the hearthstone
+
+QuestRunner prices every leg of the route in seconds, and picks the fastest way to make it:
+running straight there, or any mix of running, flight paths, boats and zeppelins, and your
+hearthstone. This page explains what it knows about each, and the settings that tune it.
+
+Settings are in the **Travel** section of `/qr config route`. See the
+[settings reference](settings-reference.md#route-planning-travel).
+
+## Running
+
+Distances are straight lines. Your ground speed comes from **Ground travel speed**
+(`travelSpeed`):
+
+| Choice | Speed |
+|---|---|
+| `auto` (default) | Running below level 40, a mount from level 40 |
+| `run` | 7 yards per second |
+| `mount` | 11.2 yards per second (60% mount) |
+| `epic` | 14 yards per second (100% mount) |
+
+Real paths wind around hills, rivers and walls, so walking time is multiplied by the **Ground
+path factor** (`walkFactor`, default 1.3). Raise it if the route runs where flying would be
+quicker. Set it to 1 to treat every walk as a straight line.
+
+## Flight paths
+
+With **Use flight paths when faster** (`useFlights`) on, a leg goes by air when running to a flight
+master, flying, and running on from where you land is quicker than running straight there.
+Flights can have several hops.
+
+Each flight is priced at about 30 yards per second in the air, plus 20 seconds to reach and talk
+to the flight master, take off and land, and 3 seconds for each stop along the way.
+
+### How flight points are learned
+
+The game only tells an addon which flight points you know while a flight master's map is open,
+and only for that continent. So QuestRunner learns them:
+
+- **each time you open a flight master's map:** every flight point on that map is saved for
+  this character;
+- **from OpenMap at login**, if it's installed and has recorded flight points for this character.
+
+Until a continent has any known flight point, the route walks there. The tracker shows a note,
+and chat tells you to open a flight master on that continent once.
+
+**Assume all flight points are known** (`flightsAssumeAll`) skips this and plans with every flight
+point your faction (and class) can use. That's handy on a character that has them all. On one
+that doesn't, the route sends you to flights you can't take.
+
+Only flight points your faction can use count, plus class-only ones for your class (such as
+Moonglade for druids).
+
+## Boats and zeppelins
+
+Boats and zeppelins your faction can take are always part of the network, whether flights are on
+or not. Going to another continent always goes through one. Each crossing counts as about 2
+minutes of waiting plus 2½ minutes of sailing. Short same-continent ferries, such as Rut'theran
+and Feathermoon, count as the same 2-minute wait plus 1 minute.
+
+The arrow and tracker send you to the dock ("Boat to Menethil Harbor, at Auberdine docks").
+When you step off at the far end, the route is planned again from there.
+
+## Hearthstone
+
+With **Use hearthstone when it saves time** (`useHearth`) on, the route may use your hearthstone
+once: wherever in the route it saves the most time. A hearth counts as 20 seconds (the 10-second
+cast plus arriving). The stop that follows it says "Use your hearthstone before this stop, it
+saves about N min."
+
+QuestRunner never guesses where your hearthstone goes. It is used only when **all** of these are
+true:
+
+- you have bound at an innkeeper, or arrived somewhere by hearthstone, since installing
+  QuestRunner (that's how it learns the spot);
+- you haven't bound somewhere new since then. If you have, hearth once to teach it the new spot;
+- the hearthstone is in your bags;
+- it's not on cooldown.
+
+`/qr debug` prints the reason when the hearth isn't used, for example
+`hearth: not used - on cooldown (23 min)`.
+
+## While flying
+
+While you're on a flight, the arrow and tracker show where you'll land ("Flying to Lakeshire,
+then ..."). The route is planned again when you land.
+
+## See also
+
+- [Route planning](route-planning.md)
+- [Maps and minimap](maps.md#flight-master-map): the planned flight on the flight master's map
+- [How the solver works](route-solver.md)

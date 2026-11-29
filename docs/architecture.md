@@ -1,0 +1,140 @@
+# Architecture
+
+The conventions every QuestRunner module follows, and the quirks of the WoW Forever client they
+work around. [AGENTS.md](../AGENTS.md) is the authoritative list of rules for changing code. This
+page explains the reasons behind them.
+
+## Plain Lua, no build step
+
+QuestRunner is Lua 5.1 as the game runs it. The game loads the files listed in
+[`QuestRunner.toc`](../QuestRunner/QuestRunner.toc) directly, in that order:
+
+1. `Libs/`: LibStub, CallbackHandler-1.0, and the private HereBeDragons
+2. `Core/Init.lua`: namespace, printing, messages, events, error containment
+3. `Data/*` and `Core/QuestData.lua`
+4. the rest of `Core/`, then `UI/` (`UI/Common.lua` first), then `Auto/`
+5. `Core/Slash.lua` last
+
+A new file must be added to the `.toc` or it isn't loaded. `make package` checks that every
+listed file exists.
+
+Lua 5.1 means no `goto`, no `//` and no `utf8` library.
+
+## One namespace
+
+Every file starts with `local ADDON, ns = ...` (or `local _, ns = ...`) and attaches its module
+to `ns`, named after the file:
+
+```lua
+local _, ns = ...
+local Route = {}
+ns.Route = Route
+```
+
+There are no other globals, except the ones the game requires: the saved variables
+(`QuestRunnerDB`, `QuestRunnerCharDB`), the binding functions (`QuestRunner_Replan`,
+`QuestRunner_ToggleList`) and binding names, the slash command, and named frames. `_G.QuestRunner
+= ns` exists for `/dump` debugging. Luacheck enforces this. A new global must be added to
+`globals` in [`.luacheckrc`](../.luacheckrc).
+
+## Messages, not calls
+
+Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)`. UI modules listen for
+`ROUTE_UPDATED` and never reach into the planner. The full list is in
+[How it works](how-it-works.md#internal-messages).
+
+## Errors are contained
+
+One broken module must not break the others. All of these live in
+[`Core/Init.lua`](../QuestRunner/Core/Init.lua):
+
+| Use | For |
+|---|---|
+| `ns.RegisterEvent(event, fn)` | Game events. Runs `fn` under `pcall`, and skips events the client doesn't have, which would otherwise raise an error. |
+| `ns.On(msg, fn)` | Internal messages, also under `pcall` |
+| `ns.After(sec, fn)`, `ns.NewTicker(sec, fn)` | Timers, in place of bare `C_Timer` |
+| `ns.Safe(fn)` | Hooks and widget scripts |
+| `ns.SafeUpdate(fn)` | `OnUpdate` scripts: each distinct error reaches the error handler once, not every frame |
+| `ns.Throttle(sec, fn)` | Coalescing bursts of events |
+
+Errors are printed to chat once per distinct message, since most players have Lua error popups
+off, and passed to `geterrorhandler()`.
+
+## Settings
+
+Every optional feature has a `def({...})` entry in
+[`Core/Settings.lua`](../QuestRunner/Core/Settings.lua) with a key, a type (`bool`, `choice` or
+`number`), a default, a label and a tip, and optionally a `parent`. Each entry sits under a
+`page(...)` and `section(...)`. Pages are grouped by what the player is doing, not by module.
+From those entries:
+
+- [`UI/SettingsPanel.lua`](../QuestRunner/UI/SettingsPanel.lua) builds the options pages,
+- `/qr set`, `/qr get` and `/qr config` work,
+- `make docs` writes the [settings reference](settings-reference.md).
+
+So a new setting needs only its `def` and a `make docs`. Read values with `S:Get(key)`, or
+`S:On(key)` (which is true only when the addon is also enabled). React to `SETTING_CHANGED`, so
+changes apply without a reload. Stored values that no longer validate are dropped at load.
+
+## Optional integrations
+
+TomTom ([`UI/Nav.lua`](../QuestRunner/UI/Nav.lua)), OpenMap's stitched map (`OpenMapAPI`, in
+[`UI/MapLines.lua`](../QuestRunner/UI/MapLines.lua)), OpenMap's recorded flight points
+(`OpenMapCharDB`, in [`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)), and LibDataBroker
+([`UI/Broker.lua`](../QuestRunner/UI/Broker.lua)) are all detected at runtime and must stay
+optional. Questie is the one required dependency: see [quest data](quest-data.md).
+
+## WoW Forever specifics
+
+Forever is not a standard Classic or Retail client, and most bugs come from assuming it is.
+
+- **Interface 16001**, client build `1.60.x`. Every `.toc` says `## Interface: 16001`.
+- **Retail-era engine, Classic content.** Forever reports Retail's `WOW_PROJECT_ID`, but its
+  maps, zones and instance transforms are Classic. Detect Forever by interface range
+  (`16000 <= interface < 17000`), never by `WOW_PROJECT_ID`.
+- **Both API generations exist.** Legacy globals (`GetQuestLogTitle`, `GetQuestReward`, ...)
+  live beside `C_QuestLog`, `C_GossipInfo`, `C_Container` and friends. Code feature-detects:
+
+  ```lua
+  if C_QuestLog and C_QuestLog.GetInfo then ... elseif GetQuestLogTitle then ... end
+  ```
+
+  Keep both branches, even if one works on your machine.
+- **Secret values.** Some unit data, such as `UnitGUID` in some contexts, can be a Retail-style
+  secret value. Guard with `if issecretvalue and issecretvalue(v) then ... end` before comparing
+  or parsing it (see [`Auto/TurnIn.lua`](../QuestRunner/Auto/TurnIn.lua)).
+- **Unknown events error.** Hence `ns.RegisterEvent`.
+- **Protected actions.** Targeting and using items need a hardware event and can't change in
+  combat. The target and item keys are `SecureActionButtonTemplate` buttons whose attributes are
+  only changed outside `InCombatLockdown()`. Updates queue until combat ends. Never call
+  protected functions from timers or event handlers.
+
+## Coordinates and units
+
+- **Data** is per `uiMapID`, in 0–100 map percentages.
+- **Planning** is in world yards plus a continent/instance id, converted with HereBeDragons.
+- **Costs** are seconds, distances are yards, speeds are yards per second. The constants are at
+  the top of `Core/Flights.lua` and `Core/Route.lua`.
+
+## Libraries
+
+| Library | Notes |
+|---|---|
+| LibStub, CallbackHandler-1.0 | Stock |
+| HereBeDragons-2.0, HereBeDragons-Pins-2.0 | A **private, modified copy** taken from Questie, registered as `ns.HBD` and `ns.HBDPins`, *not* through LibStub, so no other addon's copy can replace it. It carries the Forever detection fix. Don't swap in upstream HereBeDragons. |
+
+Every bundled third-party file and its license is listed in
+[`QuestRunner/NOTICE.md`](../QuestRunner/NOTICE.md), which ships in the zip.
+
+## Pure modules
+
+[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua) and
+[`Core/Util.lua`](../QuestRunner/Core/Util.lua) call no game API, so their tests run under plain
+Lua 5.1. Callers gather game state and pass it in. Keep it that way: no `C_Timer`, `wipe`,
+`strjoin` or other WoW globals in them.
+
+## See also
+
+- [How it works](how-it-works.md)
+- [Development](development.md)
+- [AGENTS.md](../AGENTS.md)

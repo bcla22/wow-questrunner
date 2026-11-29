@@ -11,6 +11,9 @@ log: the objectives of quests you still have open and the quests you're ready to
 counts flight paths, boats, zeppelins and your hearthstone, draws the route on your maps, guides
 you stop by stop and turns quests in when you reach the NPC.
 
+**[Read the full documentation](docs/README.md)**: every feature, every setting, troubleshooting,
+and how it works inside.
+
 ## Features
 
 - **Route planning.** Every stop goes into one route ordered for the shortest total travel time:
@@ -37,7 +40,8 @@ you stop by stop and turns quests in when you reach the NPC.
 - **Auto turn-in.** When you talk to a finisher, QuestRunner completes the route's quests and
   picks a reward: highest sell price, an item-level upgrade, or your own choice.
 
-Every feature can be switched off on its own in `/qr config`.
+Every feature can be switched off on its own in `/qr config`. See
+[Configuration](docs/configuration.md) and the [settings reference](docs/settings-reference.md).
 
 ## Requirements
 
@@ -64,7 +68,8 @@ install it. The app installs Questie for you too, and keeps both up to date.
 3. Start the game, or `/reload` if it's running, and check that QuestRunner is enabled in the
    AddOns list.
 
-Your settings are kept in the game's `WTF` folder, so updating never resets them.
+Your settings are kept in the game's `WTF` folder, so updating never resets them. More in
+[Installation](docs/installation.md).
 
 ## Usage
 
@@ -104,6 +109,9 @@ you tick it again, or right-click its stop and choose Skip to leave it out until
 
 **Skipping auto turn-in:** hold Shift (configurable) while opening an NPC.
 
+The [user guide](docs/README.md#using-questrunner) covers each of these in detail, and
+[Commands and key bindings](docs/commands.md) lists every shortcut.
+
 ## Known limitations
 
 These come from what the game lets an addon see.
@@ -116,86 +124,32 @@ These come from what the game lets an addon see.
 - **Ground travel.** Distances are straight lines. The "Ground path factor" setting (default 1.3)
   makes up for paths that wind around mountains.
 
+If something isn't working, see [Troubleshooting](docs/troubleshooting.md).
+
 ## How it works
 
-Each leg of the route is priced in seconds. A leg is either a straight run, or a run to the
-travel network, any mix of flights, boats and runs, and a run out again. Shortest times across
-the network are precomputed with Floyd–Warshall.
-
-- Short routes (up to about a dozen stops) are ordered exactly with Held–Karp. Longer routes use
-  nearest-neighbour starts improved by 2-opt and relocate moves.
-- An NPC can have several spawn points, and the solver picks the best one.
-- Ordering rules keep each open quest's turn-in after its objectives.
-- Solving runs in a coroutine spread over frames, so the game never stalls.
+Each leg of the route is priced in seconds, by any mix of running, flights, boats and zeppelins,
+and the hearthstone. Short routes are ordered exactly with Held–Karp, and longer ones with
+nearest-neighbour starts improved by 2-opt and relocate moves, spread over frames so the game
+never stalls. See [How it works](docs/how-it-works.md) and
+[How the solver works](docs/route-solver.md).
 
 ## Development
-
-The repository holds the addon and the tooling around it:
-
-```
-QuestRunner/          the addon (this is what ships)
-tests/                solver and Util tests, end-to-end run in a mock client
-tools/                flight data, packaging, test and texture scripts
-docs/                 images for this README
-```
-
-Work in a checkout outside the game install, then copy the addon into the game:
 
 ```sh
 git clone https://github.com/bcla22/wow-questrunner.git
 cd wow-questrunner
-python3 -m venv .venv && .venv/bin/pip install lupa    # only needed for `make test`
+python3 -m venv .venv && .venv/bin/pip install lupa    # only needed for make test and make docs
 
 make deploy     # copy the addon folder into the game's AddOns folder, then /reload in game
-make test       # syntax check, solver and Util tests, end-to-end run in a mock client
+make test       # syntax check, solver and Util tests, end-to-end run in a mock client, docs check
 make help       # every target
 ```
 
-`make deploy` targets `/mnt/c/Program Files (x86)/World of Warcraft/_forever_` (WSL) by default.
-Set `WOW_DIR` to your `_forever_` folder to use another location. Deploy mirrors the folder, so
-files deleted from the repo are also deleted from the game.
-
-The tools need only the Python 3 standard library, plus [`lupa`](https://pypi.org/project/lupa/)
-for the tests. Coding agents and new contributors should read [AGENTS.md](AGENTS.md).
-
-### Where the data comes from
-
-QuestRunner ships no quest data. At login it waits for Questie to finish loading, then reads
-quests, finishers, objectives and spawns from Questie's database through QuestieDB's public API
-(`Core/QuestData.lua`), on demand and cached for the session. Flight master NPCs are found once in
-the background and cached per QuestieDB version. Nothing needs exporting or regenerating when
-Questie updates.
-
-Flight paths and boat routes come from OpenMap's data files (MIT) and are bundled in
-`QuestRunner/Data/`. `make flights` refreshes them; [tools/README.md](tools/README.md) has the
-details.
-
-### Releasing
-
-Releases are cut on GitHub in two steps:
-
-1. **Actions → Release → Run workflow**, and pick `patch`, `minor` or `major`. From a terminal:
-   `gh workflow run release.yml -f bump=minor`. This opens a `release: vX.Y.Z` pull request that
-   bumps the version in the `.toc` file, with CI running on it.
-2. **Merge that pull request.** The Publish workflow sees a version on `main` with no tag yet. It
-   runs the checks, builds and verifies `QuestRunner-X.Y.Z.zip`, then creates the `vX.Y.Z` tag
-   and a GitHub Release with the zip attached and notes generated from the commits since the
-   last release.
-
-To cancel, close the PR. Any commit that changes the `.toc` version releases the same way once
-it reaches `main`. If Publish fails nothing is tagged, so re-running it tries again.
-
-To build a zip locally without releasing (this bumps the version in your working tree):
-
-```sh
-make package-dry    # preview the zip
-make package        # bump the patch version, run the checks, write dist/QuestRunner-X.Y.Z.zip
-```
-
-Use `package-minor` or `package-major` for bigger version steps. The zip holds only the
-`QuestRunner` folder (with `LICENSE` and `NOTICE.md` inside), the layout CurseForge expects, so
-the same zip goes on the GitHub Release and on CurseForge. Upload it to CurseForge by hand for
-now, choosing the WoW Forever game version.
+[Development](docs/development.md) covers setup, the tests and deploying.
+[Where the quest data comes from](docs/quest-data.md) explains why QuestRunner ships no quest
+data and reads it from Questie instead. [Releasing](docs/releasing.md) covers cutting a release.
+Coding agents and new contributors should read [AGENTS.md](AGENTS.md).
 
 ## Contributing
 

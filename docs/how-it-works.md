@@ -1,0 +1,112 @@
+# How it works
+
+An overview of QuestRunner's insides for contributors: how a quest log becomes a route on screen,
+which module does what, and how they talk to each other. The [architecture](architecture.md) page
+covers the conventions every module follows. [How the solver works](route-solver.md) and
+[Where the quest data comes from](quest-data.md) go deeper into those two parts.
+
+## The planning pipeline
+
+```mermaid
+flowchart LR
+    QL["QuestLog<br>ready and open quests"] --> ST["Stops<br>one stop per finisher"]
+    QL --> OB["Objectives<br>areas per objective"]
+    QD[("QuestData<br>read from Questie")] -.-> ST
+    QD -.-> OB
+    FL["Flights<br>travel network and cost"] --> SO
+    HE["Hearth<br>learned location"] --> SO
+    ST --> SO["Solver<br>visiting order"]
+    OB --> SO
+    SO --> RO["Route<br>publishes ROUTE_UPDATED"]
+    RO --> UI["Tracker, MapLines, Minimap,<br>Nav, Alerts, Units, ..."]
+    RO --> TI["Auto/TurnIn"]
+```
+
+1. **[`Core/QuestLog.lua`](../QuestRunner/Core/QuestLog.lua)** reads the quest log: quests ready
+   to turn in, open quests with their objectives and progress, rewards, quest items and tracking
+   (ticks). It handles both the legacy quest-log API and `C_QuestLog`.
+2. **[`Core/Stops.lua`](../QuestRunner/Core/Stops.lua)** turns ready quests into stops: one per
+   finisher, shared by quests with the same finisher. Each stop has a *candidate* position for
+   every known spawn, plus dungeon entrances when **Include finishers inside dungeons** is on.
+3. **[`Core/Objectives.lua`](../QuestRunner/Core/Objectives.lua)** turns unfinished objectives of
+   open quests into stops. It groups spawns into areas (110-yard clusters; up to 5 busiest kept
+   as candidates). In "along the way" mode it picks which quests join by cheapest insertion into
+   the turn-in-only route.
+4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
+   known flight points and the boats and zeppelins your faction can use. It precomputes the
+   fastest time between every pair of network nodes, and returns a `cost(a, b)` function in
+   seconds plus an `explain(a, b)` that lists the steps.
+5. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
+   used now and where it goes.
+6. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
+   per stop, and places the hearth. It's pure Lua with no game API. See
+   [How the solver works](route-solver.md).
+7. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
+   in a coroutine spread over frames, keeps progress for the run, and fires `ROUTE_UPDATED`.
+
+With objectives on, Route solves twice. First it solves the turn-ins alone, so Objectives can
+measure each open quest's detour against that route. Then it solves again with the chosen
+objective stops added, each turn-in listing its objectives in `after`.
+
+## Who listens
+
+UI modules only react to messages. They never call the planner's internals.
+
+| Module | Draws / does |
+|---|---|
+| [`UI/Tracker.lua`](../QuestRunner/UI/Tracker.lua) | The stop list, next-action line, notes, summary |
+| [`UI/MapLines.lua`](../QuestRunner/UI/MapLines.lua) | World map line, pins, spawn dots (also on OpenMap's stitched map) |
+| [`UI/Minimap.lua`](../QuestRunner/UI/Minimap.lua) | Minimap pins, line, spawn dots |
+| [`UI/TaxiMap.lua`](../QuestRunner/UI/TaxiMap.lua) | The planned flight on the flight master's map |
+| [`UI/Nav.lua`](../QuestRunner/UI/Nav.lua) | The arrow (TomTom or built-in) |
+| [`UI/TargetButton.lua`](../QuestRunner/UI/TargetButton.lua), [`UI/ItemButton.lua`](../QuestRunner/UI/ItemButton.lua) | Secure buttons for the target and quest-item keys |
+| [`UI/Units.lua`](../QuestRunner/UI/Units.lua) | Unit tooltip lines, nameplate icons |
+| [`UI/Alerts.lua`](../QuestRunner/UI/Alerts.lua) | On-screen alerts, sounds, run summary |
+| [`UI/Broker.lua`](../QuestRunner/UI/Broker.lua) | Minimap button and data broker entry |
+| [`UI/Menu.lua`](../QuestRunner/UI/Menu.lua) | Right-click menus (MenuUtil, or UIDropDownMenu on older clients) |
+| [`UI/Common.lua`](../QuestRunner/UI/Common.lua) | Shared tooltips, next-action text, alert output |
+| [`UI/SettingsPanel.lua`](../QuestRunner/UI/SettingsPanel.lua) | The options pages, generated from `Core/Settings.lua` |
+| [`Auto/TurnIn.lua`](../QuestRunner/Auto/TurnIn.lua) | Completing quests and choosing rewards at the finisher |
+
+## Internal messages
+
+Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
+[`Core/Init.lua`](../QuestRunner/Core/Init.lua)):
+
+| Message | Arguments | Fired when |
+|---|---|---|
+| `INIT` | | Saved variables are loaded and settings are ready |
+| `LOGIN` | | The player is in the world (`PLAYER_LOGIN`) |
+| `DATA_READY` | | Questie's data can be read (see [quest data](quest-data.md)) |
+| `SETTING_CHANGED` | `key, value` | A setting changed. Key `"*"` means anything may have changed (reset, profile switch). |
+| `ROUTE_UPDATED` | `route` or `nil` | A new or pruned route is published. A route that replaced another carries `.change`. |
+| `PROGRESS_UPDATED` | | A turn-in was recorded, or objective counts moved |
+| `OBJECTIVE_DONE` | `entry` | An objective in the route was completed |
+| `ROUTE_COMPLETE` | `summary` | The route became empty after stops were done |
+| `FLIGHTS_CHANGED` | | New flight points were learned |
+| `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
+| `HEARTH_USED` | | The player arrived by hearthstone |
+
+## When planning happens
+
+[`Route.lua`](../QuestRunner/Core/Route.lua) watches `QUEST_LOG_UPDATE`,
+`QUEST_WATCH_LIST_CHANGED` and `QUEST_TURNED_IN`, throttled to every 0.5 seconds, and compares
+*signatures* of the quest log:
+
+- **Ready set changed:** a quest became ready, so plan. A quest left (turned in), so plan again,
+  or prune if **Re-optimise after each turn-in** is off.
+- **Open-quest signature changed:** an objective finished, or a quest was added, dropped or
+  ticked, so plan.
+- **Progress signature changed:** only a count moved, so `PROGRESS_UPDATED` (the displays refresh,
+  no re-plan).
+
+A 2-second ticker also re-plans after changing continent, at the far end of a boat or zeppelin
+crossing, and on leaving an objective area unfinished (more than 250 yards past its edge). Each
+plan records a reason (`r.reason`) that `/qr debug` prints.
+
+## See also
+
+- [Architecture](architecture.md)
+- [How the solver works](route-solver.md)
+- [Where the quest data comes from](quest-data.md)
+- [AGENTS.md](../AGENTS.md): the rules for changing code
