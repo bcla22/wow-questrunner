@@ -195,8 +195,8 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   CurseForge requires the zip to hold only addon folders: keep `QuestRunner/` its single
   top-level entry, and never add scripts or executables (`.bat`, `.exe`, `.ps1`) to it.
   `QuestRunner/NOTICE.md` must ship, and must list every bundled third-party file and its license.
-- Repository rules live in `.github/rulesets/*.json` and are applied by
-  `tools/setup_public_repo.sh` once the repo is public. The `main` ruleset requires the CI check
+- Repository rules live in `.github/rulesets/*.json`, a copy of the rulesets active on GitHub
+  (Settings > Rules > Rulesets; a changed file is re-imported there by hand). The `main` ruleset requires the CI check
   named `Lint and tests`, so renaming that job in `ci.yml` blocks every merge until the ruleset is
   updated to match.
 

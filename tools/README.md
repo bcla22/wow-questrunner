@@ -53,4 +53,3 @@ On GitHub the Release and Publish workflows run this script for you; the main RE
 | `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, and an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`). Needs `pip install lupa`. |
 | `make_textures.py` | Redraws `QuestRunner/Media/pin.png`, `arrow.png`, `ring.png` and `area.png`. |
 | `package.py` | Bump version, check, zip and verify a release (above). |
-| `setup_public_repo.sh` | Run once after making the GitHub repo public: applies `.github/rulesets/*.json` and turns on secret scanning, Dependabot alerts, private vulnerability reporting, fork-PR approval, release immutability and CodeQL for the workflows. Needs `gh`. |
