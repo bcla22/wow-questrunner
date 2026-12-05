@@ -3,7 +3,8 @@
 -- already finished this run. A line under the title says what to do next; after a re-plan that
 -- changes the route a short notice says how. When the route is done it shows the run's summary.
 -- Drag by the title; click the title to collapse; click a stop to go there next; right-click the
--- title or a stop for a menu (UI/Menu.lua). Hover a quest for its objectives, text and turn-in
+-- title or a stop for a menu (UI/Menu.lua). An objective stop is listed under its quest's name, the
+-- objective and its progress on the line below. Hover a quest for its objectives, text and turn-in
 -- NPC; click it to open it in the quest log. The notes at the bottom (quests left out of the route)
 -- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
@@ -38,6 +39,16 @@ local function progressText(stop)
     local now = ns.QuestLog.ObjectiveNow(stop.quest.questID, stop.objIndex)
     if now and now.need and now.need > 1 then return (" %d/%d"):format(now.have or 0, now.need) end
     return ""
+end
+
+-- An objective stop is listed under its quest's name: the quest is the line, the objective (icon,
+-- what to do, progress) goes under it. The objective's own name is left out when it only repeats
+-- the quest's.
+local function objectiveText(stop)
+    local name = stop.name ~= stop.quest.title and stop.name or ""
+    local text = name .. progressText(stop)
+    if text == "" then text = stop.name or "" end
+    return (OBJ_ICON[stop.otype] or "") .. (text:gsub("^ ", ""))
 end
 
 local frame
@@ -430,7 +441,15 @@ function Tracker.Refresh()
             for i = first, #done do
                 local d = done[i]
                 local _
-                _, y = addRow(y, "stop", CHECK .. d.name, 0.5, 0.5, 0.5)
+                if d.objective then
+                    -- Quest name first, the objective done under it.
+                    _, y = addRow(y, "stop", CHECK .. (d.quests[1] or d.name), 0.5, 0.5, 0.5)
+                    if showQuests and d.quests[1] and d.name ~= d.quests[1] then
+                        _, y = addRow(y, "quest", d.name, 0.45, 0.45, 0.45)
+                    end
+                else
+                    _, y = addRow(y, "stop", CHECK .. d.name, 0.5, 0.5, 0.5)
+                end
                 if showQuests and not d.objective then
                     for _, title in ipairs(d.quests) do
                         _, y = addRow(y, "quest", title, 0.45, 0.45, 0.45)
@@ -453,7 +472,12 @@ function Tracker.Refresh()
             if isObj then r, g, b = OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] end
             if i == 1 then r, g, b = 0.3, 1, 0.3 end
             local label = st.name
-            if isObj then label = (OBJ_ICON[st.otype] or "") .. st.name .. progressText(st) end
+            if isObj then
+                -- The quest's name is the stop; the objective goes on the line under it, or after
+                -- the name when quest lines are hidden.
+                label = st.quest.title
+                if not showQuests then label = label .. " - " .. objectiveText(st) end
+            end
             local row
             row, y = addRow(y, "stop", ("%d. %s%s"):format(i, tag, label), r, g, b)
             row.leg, row.index = leg, i
@@ -479,7 +503,7 @@ function Tracker.Refresh()
                 if isObj then
                     local where = zoneName(leg.cand)
                     local qrow
-                    qrow, y = addRow(y, "quest", st.quest.title .. (where and ("  |cff999999" .. where .. "|r") or ""), 0.85, 0.85, 0.85)
+                    qrow, y = addRow(y, "quest", objectiveText(st) .. (where and ("  |cff999999" .. where .. "|r") or ""), 0.85, 0.85, 0.85)
                     Tracker.QuestRow(qrow, st.quest)
                 end
                 for _, q in ipairs(st.quests) do
