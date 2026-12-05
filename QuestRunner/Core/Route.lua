@@ -1,8 +1,8 @@
 -- Owns the current route: decides when to plan, runs the solver in a coroutine spread over frames,
 -- and announces "ROUTE_UPDATED" (route or nil) for the UI modules.
 --
--- Also keeps the run's progress (stops finished, XP and money earned, when it started), the
--- quests the player skipped for this session, and fires "OBJECTIVE_DONE" (entry) and
+-- Also keeps the run's progress (stops finished, quests turned in, XP and money earned, when it
+-- started), the quests the player skipped for this session, and fires "OBJECTIVE_DONE" (entry) and
 -- "ROUTE_COMPLETE" (summary) for the alerts. A route that replaced another carries .change (how
 -- it differs, see Util.RouteChange) so the UI can say so.
 local _, ns = ...
@@ -31,11 +31,15 @@ local function cancelSolve()
     ns.Solver.Yield = nil
 end
 
--- Progress of the current run: stops finished since the route last went from empty to non-empty.
--- done = { {key, name, quests = {titles}, objective = bool}, ... } in the order they were finished.
--- xp and money: earned from the route's turn-ins; startedAt: GetTime() when the run began;
--- planned: seconds the route was estimated to take then.
-Route.progress = { done = {}, doneKeys = {}, xp = 0, money = 0, startedAt = nil, planned = 0 }
+-- Progress of the current run. A run starts when a route appears and ends when it is empty, or at
+-- a /reload. done: the last KEEP_DONE route stops finished, oldest first, each { key, name,
+-- quests = {titles}, objective?, questID?, at = GetTime() of its last turn-in or of the objective }.
+-- turnedIn, xp and money: every quest turned in during the run, on the route or not. objectives:
+-- the route's objectives finished. startedAt: GetTime() when the run began; planned: seconds the
+-- route was estimated to take then.
+local KEEP_DONE = 10 -- more than the tracker shows (UI/Tracker.lua MAX_DONE)
+Route.progress = { done = {}, doneKeys = {}, turnedIn = 0, objectives = 0, xp = 0, money = 0,
+    startedAt = nil, planned = 0 }
 
 -- Quests the player skipped (tracker or map menu) until /reload or "Restore skipped stops".
 -- questID -> title.
@@ -63,7 +67,7 @@ local function publish(route)
     if starting then
         wipe(P.done)
         wipe(P.doneKeys)
-        P.xp, P.money = 0, 0
+        P.turnedIn, P.objectives, P.xp, P.money = 0, 0, 0, 0
         P.startedAt = GetTime()
     end
     if route and legCount(old) > 0 and legCount(route) > 0 and route ~= old then
@@ -73,46 +77,58 @@ local function publish(route)
         ch.at = GetTime()
         route.change = ch
     end
-    local finished = route and legCount(route) == 0 and legCount(old) > 0 and #P.done > 0
+    local finished = route and legCount(route) == 0 and legCount(old) > 0 and P.turnedIn + P.objectives > 0
     Route.current = route
     if starting then P.planned = Route.RemainingTime() end
     if route and route.change then route.change.newTime = Route.RemainingTime() end
     ns.Fire("ROUTE_UPDATED", route)
     if finished then
-        local quests, objectives = 0, 0
-        for _, d in ipairs(P.done) do
-            if d.objective then objectives = objectives + 1 else quests = quests + #d.quests end
-        end
         ns.Fire("ROUTE_COMPLETE", {
-            quests = quests, objectives = objectives, stops = #P.done, xp = P.xp, money = P.money,
+            quests = P.turnedIn, objectives = P.objectives, xp = P.xp, money = P.money,
             elapsed = P.startedAt and (GetTime() - P.startedAt) or 0, planned = P.planned,
         })
     end
 end
 
----Records a turned-in quest against the stop it belonged to.
-local function recordTurnIn(questID, xp, money)
-    local r = Route.current
-    if not r or not questID then return end
+---Adds a finished stop to progress.done, dropping the oldest past KEEP_DONE.
+local function addDone(entry)
+    local done = Route.progress.done
+    done[#done + 1] = entry
+    if #done > KEEP_DONE then table.remove(done, 1) end
+end
+
+---The route's stop that takes a quest, and the quest there, or nil.
+local function stopFor(r, questID)
     for _, leg in ipairs(r.legs) do
         for _, q in ipairs(leg.stop.quests) do
-            if q.questID == questID then
-                local P = Route.progress
-                local cx, cm = QL.Rewards(questID)
-                P.xp = P.xp + ((tonumber(xp) or 0) > 0 and xp or cx)
-                P.money = P.money + ((tonumber(money) or 0) > 0 and money or cm)
-                local done = Route.progress.done
-                local last = done[#done]
-                if not (last and last.key == leg.stop.key) then
-                    last = { key = leg.stop.key, name = leg.stop.name, quests = {} }
-                    done[#done + 1] = last
-                end
-                last.quests[#last.quests + 1] = q.title
-                ns.Fire("PROGRESS_UPDATED")
-                return
-            end
+            if q.questID == questID then return leg.stop, q end
         end
     end
+end
+
+---Counts a turned-in quest and its rewards towards the run, and ticks off the route's stop it
+---belonged to. Quests the route didn't hold (left out, skipped, picked up and handed in between
+---plans) count too; they just have no stop to tick. Outside a run (no route, or the route is done)
+---nothing is counted, so a finished run's totals stay as its summary said.
+local function recordTurnIn(questID, xp, money)
+    local r = Route.current
+    if not questID or legCount(r) == 0 then return end
+    local P = Route.progress
+    local cx, cm = QL.Rewards(questID)
+    P.turnedIn = P.turnedIn + 1
+    P.xp = P.xp + ((tonumber(xp) or 0) > 0 and xp or cx)
+    P.money = P.money + ((tonumber(money) or 0) > 0 and money or cm)
+    local stop, q = stopFor(r, questID)
+    if stop then
+        local last = P.done[#P.done]
+        if not (last and last.key == stop.key) then
+            last = { key = stop.key, name = stop.name, quests = {} }
+            addDone(last)
+        end
+        last.quests[#last.quests + 1] = q.title
+        last.at = GetTime()
+    end
+    ns.Fire("PROGRESS_UPDATED")
 end
 
 ---Records objectives of the current route that the quest log now shows as done.
@@ -126,9 +142,10 @@ local function recordObjectives()
             local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
             if now and now.done then
                 P.doneKeys[st.key] = true
+                P.objectives = P.objectives + 1
                 local entry = { key = st.key, name = st.name, quests = { st.quest.title }, objective = true,
-                    questID = st.quest.questID }
-                P.done[#P.done + 1] = entry
+                    questID = st.quest.questID, at = GetTime() }
+                addDone(entry)
                 ns.Fire("OBJECTIVE_DONE", entry)
             end
         end
@@ -137,17 +154,14 @@ end
 
 ---Quests turned in this run and still to go, then objectives done and still to go.
 function Route.Counts()
-    local doneQ, leftQ, doneO, leftO = 0, 0, 0, 0
-    for _, d in ipairs(Route.progress.done) do
-        if d.objective then doneO = doneO + 1 else doneQ = doneQ + #d.quests end
-    end
+    local leftQ, leftO = 0, 0
     local r = Route.current
     if r then
         for _, leg in ipairs(r.legs) do
             if leg.stop.kind == "objective" then leftO = leftO + 1 else leftQ = leftQ + #leg.stop.quests end
         end
     end
-    return doneQ, leftQ, doneO, leftO
+    return Route.progress.turnedIn, leftQ, Route.progress.objectives, leftO
 end
 
 function Route.Clear()

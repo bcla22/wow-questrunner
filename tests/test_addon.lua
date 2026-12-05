@@ -543,7 +543,9 @@ noErrors("arrival")
 
 -- Broker and minimap button -----------------------------------------------------------------
 local obj = H.ldb.objects.QuestRunner
-check(obj and obj.text:find("/"), "data broker text: " .. tostring(obj and obj.text))
+check(obj and obj.text:find("%d+ quests?") and not obj.text:find("/"), "data broker text counts what's left: " .. tostring(obj and obj.text))
+check(tracker.count._text:find("%d+ quests?") and not tracker.count._text:find("/"),
+    "tracker title counts what's left: " .. tostring(tracker.count._text))
 local mb = G.QuestRunnerMinimapButton
 check(mb and mb:IsShown(), "minimap button shown")
 mb._scripts.OnEnter(mb)
@@ -641,8 +643,16 @@ do
     check(trackerTexts():find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble - Murloc Forager slain", 1, true),
         "without quest lines a finished objective keeps its name after the quest's")
     S:Set("trackerQuests", true)
+    H.Advance(ns.Tracker.DONE_SECONDS + 1)
+    check(not trackerTexts():find("ReadyCheck-Ready", 1, true), "a finished stop drops off after a minute and a half: "
+        .. trackerTexts():gsub("\n", " | "))
 end
 noErrors("objective done")
+
+-- A quest handed in that the route didn't hold still counts towards the run.
+H.Fire("QUEST_TURNED_IN", 999, 100, 0)
+H.Advance(1)
+check(Route.progress.turnedIn == 1 and Route.progress.xp == 100, "a turn-in off the route counts towards the run")
 
 local guard = 0
 while Route.current and #Route.current.legs > 0 and guard < 10 do
@@ -659,15 +669,22 @@ while Route.current and #Route.current.legs > 0 and guard < 10 do
     H.Advance(1)
 end
 check(Route.current and #Route.current.legs == 0, "everything turned in")
-check(H.Printed("run summary: 5 quests, 1 objective, 3,050 xp, 17s"), "summary in chat")
+check(H.Printed("run summary: 6 quests, 1 objective, 3,150 xp,"), "summary in chat")
 check(table.concat(H.banners, "\n"):find("Route done"), "route done alert")
 local done = trackerTexts()
 -- The unknown Mystery Quest is still ready, so the tracker says nothing is left to route (not
 -- "all turned in") and keeps its note.
-check(done:find("Nothing left the route can take you to") and done:find("3,050 xp"), "tracker shows the summary")
+check(done:find("Nothing left the route can take you to") and done:find("3,150 xp"), "tracker shows the summary")
 check(done:find("no known turn%-in NPC"), "and the note about the quest it couldn't route")
 check(G.QuestRunnerMinimapButton.count._text == "", "minimap button count clears")
 check(H.ldb.objects.QuestRunner.text == "done", "broker says done")
+G.QuestRunnerMinimapButton._scripts.OnEnter(G.QuestRunnerMinimapButton)
+check(table.concat(tt._lines, "\n"):find("This run: 6 quests, 1 objective, 3,150 xp"),
+    "minimap tooltip has the run's totals: " .. table.concat(tt._lines, " | "))
+-- The run is over: a later turn-in doesn't change its totals.
+H.Fire("QUEST_TURNED_IN", 998, 100, 0)
+H.Advance(1)
+check(Route.progress.turnedIn == 6, "a turn-in after the run ended isn't counted: " .. Route.progress.turnedIn)
 noErrors("turn-ins")
 
 -- Unticked open quest: the note offers to tick it, which brings it into the route.

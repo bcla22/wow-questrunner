@@ -34,9 +34,12 @@ With **Summary in chat** (`summary`) on, chat gets one line when the route is do
 QuestRunner: run summary: 14 quests, 3 objectives, 12,400 xp, 1g 20s in 9m 05s (planned 10 min).
 ```
 
-The run starts when a route first appears and ends when it's empty. The summary counts quests
-turned in and objectives done along the route, the XP and money from those turn-ins, and the
-time taken against the time the route was planned to take. The tracker shows the same summary.
+The run starts when a route first appears and ends when it's empty, or at a `/reload`. The
+summary counts every quest turned in during the run (on the route or not), the objectives done
+along the route, the XP and money from those turn-ins, and the time taken against the time the
+route was planned to take. With objectives on **Along the way** or **All** the route rarely
+empties, so the summary is rare there; the run's totals so far are in the tooltip of the
+tracker's title and of the minimap button. The tracker shows the same summary.
 
 ## See also
 

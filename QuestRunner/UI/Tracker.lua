@@ -1,6 +1,7 @@
 -- Turn-in tracker: a movable overlay (like Questie's quest tracker) listing the route's stops in
 -- order, the quests at each with their XP and money, live travel times or distances, and the stops
--- already finished this run. A line under the title says what to do next; after a re-plan that
+-- just finished (ticked off for a minute and a half). The title counts what's left; its tooltip has
+-- what this run has done. A line under the title says what to do next; after a re-plan that
 -- changes the route a short notice says how. When the route is done it shows the run's summary.
 -- Drag by the title; click the title to collapse; click a stop to go there next; right-click the
 -- title or a stop for a menu (UI/Menu.lua). An objective stop is listed under its quest's name, the
@@ -20,7 +21,11 @@ local MIN_W, MAX_W = 180, 700
 local MIN_H, MAX_H = 60, 1400
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t "
 local FLY = "|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:12:12:0:0|t "
-local MAX_DONE = 6
+-- Finished stops are a confirmation, not a log: each shows for DONE_SECONDS, at most MAX_DONE at once.
+-- The trackerDone tip in Core/Settings.lua states both.
+local MAX_DONE = 3
+local DONE_SECONDS = 90
+Tracker.DONE_SECONDS = DONE_SECONDS
 local MAX_LEFT = 4
 local COMPACT_STOPS = 3
 local NOTICE_SECONDS = 15
@@ -201,15 +206,27 @@ local function measureText(row)
     return dist and (time .. "  " .. dist) or time
 end
 
+---The re-plan notice and when it expires, or nil once it has.
 local function noticeText(route)
     local ch = route and route.change
     if not (ch and ch.significant and S():Get("replanNotice")) then return nil end
-    if GetTime() - (ch.at or 0) > NOTICE_SECONDS then return nil end
+    local expires = (ch.at or 0) + NOTICE_SECONDS
+    if GetTime() >= expires then return nil end
     local was = ch.prevTime and ch.newTime and math.abs(ch.prevTime - ch.newTime) >= 30
         and (" (was %s)"):format(ns.Util.Duration(ch.prevTime)) or ""
     local what = ch.nextChanged and "new next stop" or (ch.added > 0 and ("+" .. ns.Util.Plural(ch.added, "stop")) or "new order")
     return ("Route re-planned, %s: %s, ~%s%s"):format(what, ns.Util.Plural(#route.legs, "stop"),
-        ns.Util.Duration(ch.newTime or 0), was)
+        ns.Util.Duration(ch.newTime or 0), was), expires
+end
+
+---The last MAX_DONE stops finished within DONE_SECONDS, oldest first, and when the oldest expires.
+local function recentDone()
+    local done, recent, now = ns.Route.progress.done, {}, GetTime()
+    for i = #done, math.max(1, #done - MAX_DONE + 1), -1 do
+        if now - done[i].at >= DONE_SECONDS then break end
+        table.insert(recent, 1, done[i])
+    end
+    return recent, recent[1] and recent[1].at + DONE_SECONDS
 end
 
 local function create()
@@ -263,10 +280,8 @@ local function create()
             local text = C().RewardText(ns.QuestLog.RewardsOf(quests))
             if text ~= "" then GameTooltip:AddLine("Rewards ready to collect: " .. text, 0.8, 0.8, 0.8) end
         end
-        local P = ns.Route.progress
-        if P.xp > 0 or P.money > 0 then
-            GameTooltip:AddLine("Earned this run: " .. C().RewardText(P.xp, P.money), 0.8, 0.8, 0.8)
-        end
+        local run = C().RunText()
+        if run then GameTooltip:AddLine(run, 0.8, 0.8, 0.8, true) end
         GameTooltip:AddLine("Click: collapse / expand", 1, 1, 1)
         GameTooltip:AddLine("Right-click: menu (re-plan, objectives, compact, skipped quests)", 1, 1, 1)
         if not S():Get("trackerLocked") then
@@ -398,8 +413,8 @@ local function create()
         elapsed = elapsed + dt
         if elapsed < 1 then return end
         elapsed = 0
-        -- The notice expires, and the action line's height can change: lay out again.
-        if self.noticeShown and not noticeText(ns.Route.current) then Tracker.Refresh(); return end
+        -- The notice or a finished stop expires, or the action line's height changes: lay out again.
+        if self.expiresAt and GetTime() >= self.expiresAt then Tracker.Refresh(); return end
         if self.action:IsShown() then
             local text = C().ActionText(ns.Route.Next())
             if text ~= self.actionText then Tracker.Refresh(); return end
@@ -417,7 +432,8 @@ local function shouldShow()
     local s = S()
     if not s:On("tracker") then return false end
     local route = ns.Route.current
-    if (route and #route.legs > 0) or #ns.Route.progress.done > 0 then return true end
+    if (route and #route.legs > 0) or summary then return true end
+    if s:Get("trackerDone") and not s:Get("trackerCompact") and #recentDone() > 0 then return true end
     -- Ready quests the route had to leave out (or the player skipped) keep the tracker up, so its
     -- notes explaining them stay reachable.
     if route then
@@ -443,10 +459,8 @@ function Tracker.Refresh()
     local legs = route and route.legs or {}
     local compact = s:Get("trackerCompact")
     measureInset = s:Get("trackerMeasure") == "both" and 100 or 52
-    local doneQ, leftQ, doneO, leftO = ns.Route.Counts()
     frame.title:SetText("Turn-ins")
-    local count = ("%d/%d"):format(doneQ, doneQ + leftQ)
-    if doneO + leftO > 0 then count = count .. ("  |cffff9e40%d/%d obj|r"):format(doneO, doneO + leftO) end
+    local count = C().LeftText(true)
     local eta = ns.Route.RemainingTime()
     if eta > 0 then count = count .. ("  |cffaaaaaa~%d min|r"):format(math.max(1, math.floor(eta / 60 + 0.5))) end
     frame.count:SetText(count)
@@ -493,27 +507,25 @@ function Tracker.Refresh()
     end
 
     local y = -24
-    frame.noticeShown = false
+    frame.expiresAt = nil
+    local function expiring(t)
+        if t and (not frame.expiresAt or t < frame.expiresAt) then frame.expiresAt = t end
+    end
     if not collapsedNow then
         local showQuests = s:Get("trackerQuests") and not compact
         local showRewards = s:Get("trackerRewards")
 
-        local notice = noticeText(route)
+        local notice, noticeEnds = noticeText(route)
         if notice then
             local _
             _, y = addRow(y, "note", notice, 0.45, 0.8, 1)
-            frame.noticeShown = true
+            expiring(noticeEnds)
         end
 
         if s:Get("trackerDone") and not compact then
-            local done = ns.Route.progress.done
-            local first = math.max(1, #done - MAX_DONE + 1)
-            if first > 1 then
-                local _
-                _, y = addRow(y, "note", ("... %d earlier stops done"):format(first - 1), 0.5, 0.5, 0.5)
-            end
-            for i = first, #done do
-                local d = done[i]
+            local recent, doneEnds = recentDone()
+            expiring(doneEnds)
+            for _, d in ipairs(recent) do
                 local _
                 if d.objective then
                     -- Quest name first, the objective done under it, or after the name when
@@ -610,7 +622,7 @@ function Tracker.Refresh()
                 _, y = addRow(y, "note", "All quests turned in.", 0.3, 1, 0.3)
             end
             if summary then
-                _, y = addRow(y, "quest", Tracker.SummaryText(summary), 0.8, 0.8, 0.8)
+                _, y = addRow(y, "quest", C().SummaryText(summary), 0.8, 0.8, 0.8)
             end
         end
         if route and not compact and s:Get("objectiveFooter") and route.mode ~= "off" and route.objLeft and #route.objLeft > 0 then
@@ -750,19 +762,6 @@ function Tracker.Notes(route)
 end
 
 ---One line for a finished run: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
-function Tracker.SummaryText(sm)
-    local parts = { ns.Util.Plural(sm.quests, "quest") }
-    if sm.objectives > 0 then parts[#parts + 1] = ns.Util.Plural(sm.objectives, "objective") end
-    if sm.xp > 0 then parts[#parts + 1] = ns.Util.Number(sm.xp) .. " xp" end
-    if sm.money > 0 then parts[#parts + 1] = ns.Util.Money(sm.money) end
-    local text = table.concat(parts, ", ")
-    if sm.elapsed and sm.elapsed > 0 then
-        text = text .. " in " .. ns.Util.Clock(sm.elapsed)
-        if sm.planned and sm.planned > 0 then text = text .. (" (planned %s)"):format(ns.Util.Duration(sm.planned)) end
-    end
-    return text
-end
-
 function Tracker.Toggle()
     S():Set("tracker", not S():Get("tracker"))
     ns.Print(S():Get("tracker") and "tracker shown." or "tracker hidden.")

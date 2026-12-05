@@ -1,8 +1,8 @@
 -- Pieces the UI modules share: the tooltip for a route stop (with why the planner put it there),
 -- the tooltip for a quest (objectives, text, where it is turned in, rewards), opening a quest in
 -- the quest log and ticking it, the "what to do next" sentence, distances and travel times from
--- the player, reward text, and the on-screen message used by alerts. Loaded before the other UI
--- files.
+-- the player, reward text, what's left and what's done this run, and the on-screen message used by
+-- alerts. Loaded before the other UI files.
 local _, ns = ...
 
 local Common = {}
@@ -10,6 +10,8 @@ ns.UICommon = Common
 
 local OBJ_COLOR = { 1, 0.62, 0.25 }
 Common.OBJ_COLOR = OBJ_COLOR
+local function byte(v) return math.floor(v * 255 + 0.5) end
+Common.OBJ_HEX = ("|cff%02x%02x%02x"):format(byte(OBJ_COLOR[1]), byte(OBJ_COLOR[2]), byte(OBJ_COLOR[3]))
 
 function Common.ZoneName(c)
     local info = c and c.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(c.map)
@@ -73,6 +75,41 @@ function Common.RewardText(xp, money)
     if money and money > 0 then parts[#parts + 1] = ns.Util.Money(money) end
     if #parts == 0 then return "" end
     return "|cff999999" .. table.concat(parts, "  ") .. "|r"
+end
+
+---What the route has left, for the tracker's title and the minimap button: "2 quests  5 obj", with
+---the objectives in orange when colored. "" when nothing is left.
+function Common.LeftText(colored)
+    local _, leftQ, _, leftO = ns.Route.Counts()
+    local parts = {}
+    if leftQ > 0 then parts[#parts + 1] = ns.Util.Plural(leftQ, "quest") end
+    if leftO > 0 then
+        local obj = leftO .. " obj"
+        parts[#parts + 1] = colored and (Common.OBJ_HEX .. obj .. "|r") or obj
+    end
+    return table.concat(parts, "  ")
+end
+
+---A run's summary: "14 quests, 3 objectives, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
+---@param sm table { quests, objectives, xp, money, elapsed?, planned? } (see ROUTE_COMPLETE)
+function Common.SummaryText(sm)
+    local parts = { ns.Util.Plural(sm.quests, "quest") }
+    if sm.objectives > 0 then parts[#parts + 1] = ns.Util.Plural(sm.objectives, "objective") end
+    if sm.xp > 0 then parts[#parts + 1] = ns.Util.Number(sm.xp) .. " xp" end
+    if sm.money > 0 then parts[#parts + 1] = ns.Util.Money(sm.money) end
+    local text = table.concat(parts, ", ")
+    if sm.elapsed and sm.elapsed > 0 then
+        text = text .. " in " .. ns.Util.Clock(sm.elapsed)
+        if sm.planned and sm.planned > 0 then text = text .. (" (planned %s)"):format(ns.Util.Duration(sm.planned)) end
+    end
+    return text
+end
+
+---"This run: 3 quests, 1 objective, 1,200 xp, 5s" for tooltips, or nil before anything is done.
+function Common.RunText()
+    local P = ns.Route.progress
+    if P.turnedIn + P.objectives == 0 then return nil end
+    return "This run: " .. Common.SummaryText({ quests = P.turnedIn, objectives = P.objectives, xp = P.xp, money = P.money })
 end
 
 -- Tooltip ---------------------------------------------------------------------------------

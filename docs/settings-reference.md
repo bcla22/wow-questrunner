@@ -97,7 +97,7 @@ The movable list of stops. Right-click its title in game for quick options. In g
 | Each stop shows | `trackerMeasure` | `time` | `time`: Travel time<br>`distance`: Distance<br>`both`: Time and distance | Travel time counts flights, boats and objective work; distance is a straight line. *Used only while "Show travel time or distance for each stop" is on.* |
 | List quest names under each stop | `trackerQuests` | on | on, off | *Used only while "Show the turn-in tracker" is on.* |
 | Show XP and money for each quest | `trackerRewards` | on | on, off | Next to each quest, and the route's total in the title's tooltip. *Used only while "Show the turn-in tracker" is on.* |
-| Show finished stops (ticked off) | `trackerDone` | on | on, off | *Used only while "Show the turn-in tracker" is on.* |
+| Show stops just finished (ticked off) | `trackerDone` | on | on, off | Each finished stop stays ticked off at the top for a minute and a half, three at most. *Used only while "Show the turn-in tracker" is on.* |
 | List objectives left out (and why) | `objectiveFooter` | on | on, off | *Used only while "Show the turn-in tracker" is on.* |
 | Say when the route changes | `replanNotice` | on | on, off | After a re-plan that changes the order or adds stops, the tracker shows the new stop count and time for a few seconds. *Used only while "Show the turn-in tracker" is on.* |
 | Stops shown | `trackerMaxStops` | 10 | 3 to 20, steps of 1 | *Used only while "Show the turn-in tracker" is on.* |

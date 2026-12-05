@@ -15,11 +15,11 @@ From top to bottom:
 
 | Part | What it is |
 |---|---|
-| **Title** | "Turn-ins", then quests turned in out of the total (`3/7`). When objectives are in the route, objectives done out of the total in orange (`2/5 obj`). Then the estimated time left (`~12 min`). |
+| **Title** | "Turn-ins", then what the route has left: quests to turn in (`4 quests`), objectives in orange when there are any (`3 obj`), and the estimated time (`~12 min`). Hover it for what this run has done. |
 | **Objectives switch** | Three small buttons under the title: **Turn-ins**, **Along the way** and **All**. The lit one is the current [Objectives of open quests](route-planning.md#open-quest-objectives) setting; click another to switch and re-plan. Hover a button for what it includes. Setting: **Show the objectives switch**. |
 | **What to do next** | One line saying what the next step is: "Fly Stormwind to Lakeshire", "Kill Murloc Forager 4/10", "Talk to Marshal Dughan to turn in 3 quests", "Hearth to Goldshire, then ...", "Take the boat at Auberdine docks to Menethil Harbor". Setting: **Show what to do next**. |
 | **Re-plan notice** | For a few seconds after a re-plan that changes the order or adds stops: "Route re-planned, ...: 6 stops, ~14 min". Setting: **Say when the route changes**. |
-| **Finished stops** | Stops done this run, ticked off and greyed out. Setting: **Show finished stops**. |
+| **Finished stops** | Stops you just finished, ticked off and greyed out, as a confirmation. Each stays for a minute and a half, three at most. Setting: **Show stops just finished**. |
 | **Stops** | Numbered, in route order, each with its travel time or distance on the right. A turn-in stop is named after its NPC. An objective stop is named after its quest, in orange. A flight, boat or hearth leg gets an extra line saying how to get there. |
 | **Quests** | Under each turn-in stop, the quests turned in there, each with its XP and money. Under an objective stop, the objective with its progress (`Murloc Forager slain 4/10`) and its zone. With quest lines off, the objective follows the quest name on the stop's own line. Settings: **List quest names under each stop**, **Show XP and money for each quest**. |
 | **Notes** | At the bottom: quests and objectives the route left out, grouped by reason. See [below](#notes-about-quests-left-out). Setting: **List objectives left out**. |
@@ -29,8 +29,7 @@ or both. Travel time counts flights, boats and the work at objective stops. For 
 updates live from where you stand. For later stops it is counted from the stop before.
 
 **Stops shown** (`trackerMaxStops`, default 10) is how many upcoming stops are listed. Compact
-mode lists at most three. Finished stops show the last six, with "... N earlier stops done"
-above them.
+mode lists at most three, and leaves out finished stops.
 
 When the route is finished, the tracker says "All quests turned in." with the run's summary under
 it: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)". If quests are left that the route
@@ -43,7 +42,7 @@ can't take you to, it says "Nothing left the route can take you to; see below." 
 | Drag | the title | move it (unless **Lock tracker position** is on) |
 | Click | the title | collapse or expand it |
 | Right-click | the title | open the [route menu](#menus) |
-| Hover | the title | see rewards ready to collect and earned this run |
+| Hover | the title | see rewards ready to collect, and the quests, objectives, XP and money done this run |
 | Click | a button under the title | switch objectives between turn-ins only, along the way and all open quests |
 | Click | a stop | go there next (the route is planned again with it first) |
 | Right-click | a stop | open the [stop menu](#menus) |
