@@ -571,8 +571,62 @@ check(msg and msg.channel == "PARTY" and msg.text:find("^QuestRunner: %d+ stops"
 H.group = nil
 noErrors("announce")
 
--- Objective done, then turn everything in ----------------------------------------------------
+-- TomTom arrow follows objective progress -----------------------------------------------------
 local q4 = H.QuestByID(4)
+do
+    -- A stand-in for TomTom: waypoints are tables, as TomTom's are; the crazy arrow shows one title.
+    local wps, added, arrowTitle = {}, 0, nil
+    G.TomTom = {
+        AddWaypoint = function(_, map, x, y, opts)
+            local uid = { title = opts.title }
+            wps[uid], added = true, added + 1
+            if opts.crazy then arrowTitle = opts.title end
+            return uid
+        end,
+        RemoveWaypoint = function(_, uid) wps[uid] = nil end,
+        SetCrazyArrow = function(_, uid, dist, title) arrowTitle = title end,
+    }
+    local function count()
+        local c = 0
+        for _ in pairs(wps) do c = c + 1 end
+        return c
+    end
+    local function setKills(kills)
+        q4.objectives[1].have, q4.objectives[1].text = kills, ("Murloc Forager slain: %d/10"):format(kills)
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(1)
+    end
+    local _, objLeg = legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 4 end)
+    if check(objLeg, "an objective stop for the TomTom arrow") then
+        Route.SetNext(objLeg.stop.key)
+        H.Advance(0.5)
+        check(count() == 1 and arrowTitle and arrowTitle:find("2/10"), "TomTom arrow shows the objective count: " .. tostring(arrowTitle))
+        local before = added
+        setKills(5)
+        check(arrowTitle and arrowTitle:find("5/10"), "TomTom arrow follows the new count: " .. tostring(arrowTitle))
+        check(added == before and count() == 1, "a new count retitles the waypoint instead of replacing it")
+        G.TomTom.SetCrazyArrow = nil
+        setKills(6)
+        check(arrowTitle and arrowTitle:find("6/10") and count() == 1, "without SetCrazyArrow the waypoint is replaced: " .. tostring(arrowTitle))
+        before = added
+        local reach = S:Get("arrivalDistance")
+        S:Set("arrivalDistance", reach + 5)
+        -- An area target arrives by its own radius, so only a point target depends on the setting.
+        local area = Route.NavTarget(Route.Next()).area
+        check(added == (area and before or before + 1) and count() == 1,
+            "the arrival distance setting replaces the waypoint only when it applies")
+        S:Set("arrivalDistance", reach)
+    end
+    S:Set("arrowSource", "builtin")
+    check(count() == 0, "switching to the built-in arrow removes the TomTom waypoint")
+    G.TomTom = nil
+    S:Set("arrowSource", "tomtom")
+    Route.Plan("test")
+    H.Advance(0.5)
+end
+noErrors("tomtom arrow")
+
+-- Objective done, then turn everything in ----------------------------------------------------
 q4.objectives[1].have, q4.objectives[1].text, q4.complete = 10, "Murloc Forager slain: 10/10", true
 H.banners = {}
 H.Fire("QUEST_LOG_UPDATE")

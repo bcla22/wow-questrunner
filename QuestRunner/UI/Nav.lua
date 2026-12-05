@@ -7,7 +7,7 @@ ns.Nav = Nav
 
 local ARROW_TEX = "Interface\\AddOns\\QuestRunner\\Media\\arrow.png"
 
-local tomtomUid, tomtomKey
+local tomtomUid, tomtomKey, tomtomTitle
 local arrowFrame
 
 local function tomtomAvailable()
@@ -22,10 +22,11 @@ local function clearTomTom()
     if tomtomUid and tomtomAvailable() then
         pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid)
     end
-    tomtomUid, tomtomKey = nil, nil
+    tomtomUid, tomtomKey, tomtomTitle = nil, nil, nil
 end
 
-local function legTitle(leg)
+-- label: the second value of Route.NavTarget(leg), which the caller already has.
+local function legTitle(leg, label)
     local landing = ns.Flights.InFlightTo()
     if landing then
         return ("QuestRunner: landing at %s (for %s)"):format(landing.name, leg.stop.name)
@@ -37,7 +38,6 @@ local function legTitle(leg)
         return ("QuestRunner: %s at %s to %s (for %s)"):format(t.kind, t.from.name, t.to.name, leg.stop.name)
     end
     if leg.stop.kind == "objective" then
-        local _, label = ns.Route.NavTarget(leg)
         return ("QuestRunner: %s (%s)"):format(label, leg.stop.quest.title)
     end
     local n = #leg.stop.quests
@@ -45,18 +45,33 @@ local function legTitle(leg)
 end
 
 local function setTomTom(leg)
-    local target = ns.Route.NavTarget(leg)
+    local target, label = ns.Route.NavTarget(leg)
     local map, mx, my = ns.Flights.MapPosition(target)
     if not map then clearTomTom(); return end
-    local key = leg.stop.key .. "@" .. map .. ":" .. mx .. ":" .. my
-    if key == tomtomKey then return end
+    -- The key holds everything that places the waypoint; a change to it replaces the waypoint.
+    local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
+    local key = leg.stop.key .. "@" .. map .. ":" .. mx .. ":" .. my .. "|" .. arrival
+    -- The title carries the objective's live count (0/10, 1/10, ...), so it changes while the
+    -- key stays the same. Retitle the waypoint in place when TomTom lets us, so a kill doesn't
+    -- reset the arrow; otherwise replace the waypoint.
+    local title = legTitle(leg, label)
+    if key == tomtomKey then
+        if title == tomtomTitle then return end
+        if TomTom.SetCrazyArrow then
+            if type(tomtomUid) == "table" then tomtomUid.title = title end
+            if pcall(TomTom.SetCrazyArrow, TomTom, tomtomUid, arrival, title) then
+                tomtomTitle = title
+                return
+            end
+        end
+    end
     clearTomTom()
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, map, mx, my, {
-        title = legTitle(leg), from = "QuestRunner", persistent = false,
+        title = title, from = "QuestRunner", persistent = false,
         minimap = false, world = false, crazy = true, silent = true,
-        cleardistance = 0, arrivaldistance = (target.area and target.radius) or ns.Settings:Get("arrivalDistance"),
+        cleardistance = 0, arrivaldistance = arrival,
     })
-    if ok then tomtomUid, tomtomKey = uid, key end
+    if ok then tomtomUid, tomtomKey, tomtomTitle = uid, key, title end
 end
 
 -- Built-in arrow --------------------------------------------------------------------------
@@ -164,7 +179,4 @@ ns.On("FLIGHT_STARTED", Nav.Refresh)
 ns.On("FLIGHT_LANDED", Nav.Refresh)
 ns.On("ROUTE_UPDATED", Nav.Refresh)
 ns.On("PROGRESS_UPDATED", Nav.Refresh)
-ns.On("SETTING_CHANGED", function(key)
-    if key == "arrivalDistance" then clearTomTom() end
-    Nav.Refresh()
-end)
+ns.On("SETTING_CHANGED", Nav.Refresh)
