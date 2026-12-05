@@ -67,6 +67,9 @@ The Publish workflow's `curseforge` job uploads each new release with
 [`tools/curseforge.py`](../tools/curseforge.py), a small standard-library script that calls
 CurseForge's upload API. It takes the zip, title (`QuestRunner X.Y.Z`) and notes from the GitHub
 Release it just created, sets the release type to "release" and posts the notes as Markdown.
+It also attaches the file's dependencies, QuestieDB (required) and Shortest Path Forever
+(optional): CurseForge gives an API upload none of its own, so they are listed in the script's
+`RELATIONS`. Change that list when the `.toc`'s dependencies change.
 
 It needs, under **Settings → Secrets and variables → Actions** (or in a `curseforge`
 environment limited to `main`, which keeps the token to that one job):
