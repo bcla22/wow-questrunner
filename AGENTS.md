@@ -230,3 +230,22 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   pages are relative with `.md`, and `make test` checks that every link and anchor resolves.
 - Code style: 4-space indents, `local` everything, module tables named after the file
   (`local Route = {}; ns.Route = Route`), cache hot globals as upvalues in hot paths.
+
+## Filing issues
+
+Issues track bugs and new features. The templates are in `.github/ISSUE_TEMPLATE/`:
+`bug_report.md` (label `bug`, title `bug: ...`) and `feature_request.md` (label `enhancement`,
+title `feat: ...`). They are plain Markdown templates, not issue forms, so they can be filled from
+the command line.
+
+- Only file an issue when the user asks for one, and show them the title and body first.
+- Keep every `##` heading of the template, in order, and write `n/a` or `unknown` under one you
+  can't fill. Drop the `<!-- -->` guidance comments. Never invent versions, error text or
+  `/qr debug` output: only use what the user gave or what the session showed.
+- Write the body to a file in the scratchpad and create the issue with it:
+  `gh issue create --title "bug: ..." --label bug --body-file <file>`
+  (or `--label enhancement` for a feature).
+- Under "Suspected cause" or "Scope", name the files and functions you found while looking
+  into it (`Core/Route.lua`, `Route.Plan`), so the issue can be picked up in a later session.
+- Wrong NPC positions, spawns or quest finishers come from Questie's data and belong in
+  Questie's issues, not here.
