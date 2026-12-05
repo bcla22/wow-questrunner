@@ -5,7 +5,8 @@
   python3 tools/curseforge.py --list-versions forever   # find the game version id to upload under
 
 The file is released as a "release" (not alpha/beta), named --name, with the changelog as
-Markdown. The token, project id and game version ids come from the CURSEFORGE_API_TOKEN,
+Markdown, and with the dependencies in RELATIONS (a file uploaded through the API gets none
+unless the upload names them, and CurseForge doesn't carry them over from the previous file). The token, project id and game version ids come from the CURSEFORGE_API_TOKEN,
 CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSIONS environment variables: docs/releasing.md
 (CurseForge) says what each is and where to get it.
 
@@ -24,6 +25,14 @@ import uuid
 API = "https://wow.curseforge.com/api"
 USER_AGENT = "wow-questrunner-release/1.0"
 TIMEOUT = 120
+
+# The CurseForge projects QuestRunner depends on, by slug (the name in the project's address,
+# curseforge.com/wow/addons/<slug>). Keep in step with ## Dependencies / ## OptionalDeps in
+# QuestRunner.toc and the requirements in docs/installation.md.
+RELATIONS = [
+    {"slug": "questiedb", "type": "requiredDependency"},
+    {"slug": "shortest-path-forever", "type": "optionalDependency"},
+]
 
 
 def request(path, token, data=None, content_type=None):
@@ -122,6 +131,7 @@ def main(argv=None):
         "changelogType": "markdown",
         "gameVersions": game_version_ids(need("CURSEFORGE_GAME_VERSIONS")),
         "releaseType": "release",
+        "relations": {"projects": RELATIONS},
     }
 
     if args.dry_run:
