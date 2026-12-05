@@ -5,10 +5,12 @@
   python3 tools/curseforge.py --list-versions forever   # find the game version id to upload under
 
 The file is released as a "release" (not alpha/beta), named --name, with the changelog as
-Markdown, and with the dependencies in RELATIONS (a file uploaded through the API gets none
-unless the upload names them, and CurseForge doesn't carry them over from the previous file). The token, project id and game version ids come from the CURSEFORGE_API_TOKEN,
-CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSIONS environment variables: docs/releasing.md
-(CurseForge) says what each is and where to get it.
+Markdown. It goes public as soon as CurseForge approves it, and carries the dependencies in
+RELATIONS (a file uploaded through the API gets none unless the upload names them, and
+CurseForge doesn't carry them over from the previous file). The token, project id and game
+version ids come from the CURSEFORGE_API_TOKEN, CURSEFORGE_PROJECT_ID and
+CURSEFORGE_GAME_VERSIONS environment variables: docs/releasing.md (CurseForge) says what each
+is and where to get it.
 
 The Publish workflow (.github/workflows/publish.yml) runs this after it creates the GitHub
 Release, with that Release's zip, title and notes. Only the standard library.
@@ -131,6 +133,9 @@ def main(argv=None):
         "changelogType": "markdown",
         "gameVersions": game_version_ids(need("CURSEFORGE_GAME_VERSIONS")),
         "releaseType": "release",
+        # Public as soon as CurseForge approves it: the API's side of the upload form's "make
+        # public after approval" box. The docs give no default, so say it outright.
+        "isMarkedForManualRelease": False,
         "relations": {"projects": RELATIONS},
     }
 
