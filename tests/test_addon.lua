@@ -531,12 +531,12 @@ do
         SetCrazyArrow = function(_, uid, dist, title) arrowTitle = title end,
     }
     local function count()
-        local n = 0
-        for _ in pairs(wps) do n = n + 1 end
-        return n
+        local c = 0
+        for _ in pairs(wps) do c = c + 1 end
+        return c
     end
-    local function setKills(n)
-        q4.objectives[1].have, q4.objectives[1].text = n, ("Murloc Forager slain: %d/10"):format(n)
+    local function setKills(kills)
+        q4.objectives[1].have, q4.objectives[1].text = kills, ("Murloc Forager slain: %d/10"):format(kills)
         H.Fire("QUEST_LOG_UPDATE")
         H.Advance(1)
     end
