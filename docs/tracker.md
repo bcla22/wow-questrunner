@@ -58,8 +58,8 @@ can't take you to, it says "Nothing left the route can take you to; see below." 
 
 ## Compact mode
 
-**Compact tracker** (`trackerCompact`) shows only the next three stops and what to do next,
-without quest names or finished stops. Toggle it from the title's right-click menu.
+**Compact tracker** (`trackerCompact`) shows only the next three stops, what to do next and the
+objectives switch, without quest names or finished stops. Toggle it from the title's right-click menu.
 
 ## Menus
 

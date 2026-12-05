@@ -278,28 +278,34 @@ local function create()
     bar:SetPoint("TOPRIGHT", -6, -HEADER_H + 2)
     bar:SetHeight(MODE_H - 2)
     f.modeBar, f.modeButtons, f.modeH = bar, {}, 0
+    local function showModeTip(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Objectives of open quests: " .. self.mode.label)
+        GameTooltip:AddLine(self.mode.tip, 1, 1, 1, true)
+        if S():Get("objectives") ~= self.mode.value then
+            GameTooltip:AddLine("Click: switch to this and re-plan", 0.5, 1, 0.5)
+        end
+        GameTooltip:Show()
+    end
     for i, mode in ipairs(MODES) do
         local b = CreateFrame("Button", nil, bar)
         b:SetHeight(MODE_H - 2)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetAllPoints()
+        -- Kept inside the button and on one line, so a narrow tracker truncates the label
+        -- instead of spilling it over the next button.
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        b.text:SetPoint("CENTER")
+        b.text:SetPoint("LEFT", 2, 0)
+        b.text:SetPoint("RIGHT", -2, 0)
+        b.text:SetWordWrap(false)
         b.text:SetText(mode.label)
         b.mode = mode
         b:RegisterForClicks("LeftButtonUp")
-        b:SetScript("OnClick", function(self)
+        b:SetScript("OnClick", ns.Safe(function(self)
             if S():Get("objectives") ~= self.mode.value then S():Set("objectives", self.mode.value) end
-        end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine("Objectives of open quests: " .. self.mode.label)
-            GameTooltip:AddLine(self.mode.tip, 1, 1, 1, true)
-            if S():Get("objectives") ~= self.mode.value then
-                GameTooltip:AddLine("Click: switch to this and re-plan", 0.5, 1, 0.5)
-            end
-            GameTooltip:Show()
-        end)
+            showModeTip(self) -- the mouse is still over it: drop the "Click: switch" hint
+        end))
+        b:SetScript("OnEnter", ns.Safe(showModeTip))
         b:SetScript("OnLeave", GameTooltip_Hide)
         f.modeButtons[i] = b
     end
