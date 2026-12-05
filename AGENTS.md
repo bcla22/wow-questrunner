@@ -228,6 +228,9 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   `docs/` (the index is `docs/README.md`), and an internal change updates the developer pages
   (`how-it-works.md`, `route-solver.md`, `quest-data.md`, `architecture.md`). Links between
   pages are relative with `.md`, and `make test` checks that every link and anchor resolves.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/):
+  `type: summary` or `type(scope): summary`, with a type of `feat`, `fix`, `docs`, `chore`,
+  `refactor`, `test`, `ci` or `perf`.
 - Code style: 4-space indents, `local` everything, module tables named after the file
   (`local Route = {}; ns.Route = Route`), cache hot globals as upvalues in hot paths.
 
