@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the CI checks (luacheck, make test) on what is staged. Turn on with `make hooks`.
+# Skip once with `git commit --no-verify`.
+repo=$(git rev-parse --show-toplevel) || exit 1
+if ! "$repo/tools/check.sh" --staged; then
+    echo "pre-commit: checks failed; fix them, or commit with --no-verify to skip" >&2
+    exit 1
+fi

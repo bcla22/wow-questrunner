@@ -40,6 +40,8 @@ Run from the repository root. `make help` lists them all.
 |---|---|
 | `make test` | Lua syntax check of every addon file, solver and Util tests, an end-to-end run of the whole addon in a mock client, and the docs check |
 | `make lint` | luacheck over the addon and tests (config in [`.luacheckrc`](../.luacheckrc)) |
+| `make check` | Exactly what CI runs: luacheck, then `make test` ([`tools/check.sh`](../tools/check.sh)) |
+| `make hooks` | Turn on the git pre-commit hook, which runs `make check` on what is staged |
 | `make docs` | Regenerate [`docs/settings-reference.md`](settings-reference.md) from `Core/Settings.lua`, and check every docs link |
 | `make deploy` | Copy `QuestRunner/` into the game's AddOns folder, then `/reload` in game |
 | `make flights` | Regenerate `Data/Flights.lua` and `Data/Transports.lua` from OpenMap |
@@ -97,6 +99,17 @@ CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs luacheck and
 every push to `main` and every pull request, as one job named `Lint and tests`. The `main`
 branch ruleset requires that check, so don't rename the job without updating
 [`.github/rulesets/`](../.github/rulesets/).
+
+`make check` ([`tools/check.sh`](../tools/check.sh)) runs the same two steps locally; keep it in
+step with `ci.yml`. Two hooks run it for you:
+
+- **Before each commit.** Run `make hooks` once per clone to point git at
+  [`.githooks/`](../.githooks/). The pre-commit hook checks a copy of what is staged, so unstaged
+  edits don't hide a failure. `git commit --no-verify` skips it once.
+- **When Claude Code finishes a turn.** [`.claude/settings.json`](../.claude/settings.json)
+  registers a Stop hook ([`.claude/hooks/stop-check.sh`](../.claude/hooks/stop-check.sh)). If the
+  checks fail, it hands the output back and Claude keeps working until they pass, giving up after
+  six tries in a row. If luacheck or lupa is missing, it says so and doesn't block.
 
 ## Keeping the docs current
 

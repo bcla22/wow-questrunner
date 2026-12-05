@@ -12,7 +12,7 @@ DEPLOY     = QuestRunner
 PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
 
 .DEFAULT_GOAL := help
-.PHONY: help deploy test lint docs flights textures package package-minor package-major package-dry clean
+.PHONY: help deploy test lint check hooks docs flights textures package package-minor package-major package-dry clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -35,6 +35,12 @@ test: ## Syntax check, solver and Util tests, end-to-end addon run in a mock cli
 lint: ## Run luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
 	@command -v "$(LUACHECK)" >/dev/null || { echo "luacheck not found (luarocks install luacheck, or set LUACHECK=path)"; exit 1; }
 	"$(LUACHECK)" .
+
+check: ## Run exactly what CI runs: luacheck, then make test
+	tools/check.sh
+
+hooks: ## Turn on the git pre-commit hook, which runs make check on what is staged
+	git config core.hooksPath .githooks
 
 docs: ## Regenerate the settings reference in docs/ and check every docs link (needs lupa)
 	$(PYTHON) tools/build_docs.py
