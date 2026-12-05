@@ -229,6 +229,38 @@ do
     S:Set("trackerQuests", true)
 end
 
+-- A turn-in stop for one quest is listed under the quest's name, the NPC on the line below; a
+-- stop that hands in several quests (Marshal Dughan) stays under the NPC.
+local function turnInStopRow(many)
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.leg and w.leg.stop.kind ~= "objective" and w:IsVisible() and descendantOf(w, tracker)
+            and (#w.leg.stop.quests > 1) == many then return w end
+    end
+end
+do
+    local trow = turnInStopRow(false)
+    if check(trow, "a tracker row for a one-quest turn-in stop") then
+        local st, t = trow.leg.stop, trow.text._text or ""
+        local title = st.quests[1].title
+        check(t:find(title, 1, true) and not t:find(st.name, 1, true), "one-quest turn-in stop line is the quest name: " .. t)
+        local listed = trackerTexts()
+        local qAt = listed:find(("%d. %s"):format(trow.index, title), 1, true)
+        check(qAt and listed:find("\n" .. st.name, qAt, true), "the NPC comes under the quest name: " .. listed:gsub("\n", " | "))
+        local tt = G.GameTooltip
+        tt:ClearLines()
+        ns.UICommon.LegTooltip(tt, trow.leg, trow.index)
+        check(tt._lines[1] and tt._lines[1]:find(title, 1, true) and tt._lines[2] and tt._lines[2]:find(st.name, 1, true),
+            "the stop tooltip shows the quest, then the NPC: " .. table.concat(tt._lines, " | "))
+        S:Set("trackerQuests", false)
+        trow = turnInStopRow(false)
+        check(trow and (trow.text._text or ""):find(title .. " - " .. st.name, 1, true),
+            "without quest lines the NPC follows the quest name on the stop line")
+        S:Set("trackerQuests", true)
+    end
+    local mrow = turnInStopRow(true)
+    check(mrow and (mrow.text._text or ""):find("Marshal Dughan", 1, true), "a stop with several quests keeps the NPC as its line")
+end
+
 S:Set("trackerCompact", true)
 check(stopRows() <= 3 and stopRows() < full, ("compact mode shows at most 3 stops (%d, was %d)"):format(stopRows(), full))
 check(not trackerTexts():find("Wolves of Elwynn"), "compact mode hides quest names")

@@ -37,6 +37,12 @@ function Common.Arrived(leg)
     return d <= reach
 end
 
+---The quest a turn-in stop hands in when it's the only one, else nil. Such a stop is named after
+---the quest, with the NPC under it; a stop for several quests is named after its NPC.
+function Common.SingleTurnIn(stop)
+    return stop.kind ~= "objective" and #stop.quests == 1 and stop.quests[1] or nil
+end
+
 function Common.Progress(stop)
     if stop.kind ~= "objective" then return nil end
     return ns.QuestLog.ObjectiveNow(stop.quest.questID, stop.objIndex)
@@ -121,6 +127,8 @@ local function add(tt, text, r, g, b) tt:AddLine(text, r or 1, g or 1, b or 1, t
 function Common.LegTooltip(tt, leg, index, opts)
     local st = leg.stop
     local U = ns.Util
+    -- One quest to hand in: its name first, then the NPC, as the tracker lists it.
+    local single = Common.SingleTurnIn(st)
     if st.kind == "objective" then
         local now = Common.Progress(st)
         -- Quest name first, then the objective, as the tracker lists it.
@@ -140,7 +148,7 @@ function Common.LegTooltip(tt, leg, index, opts)
             add(tt, ("In the route because it adds only about %s of travel."):format(U.Duration(st.detour)), 0.6, 0.8, 0.6)
         end
     else
-        tt:AddLine(("%d. %s"):format(index, st.name))
+        tt:AddLine(("%d. %s"):format(index, single and single.title or st.name))
     end
     local showRewards = ns.Settings:Get("trackerRewards")
     for _, q in ipairs(st.quests) do
@@ -149,7 +157,7 @@ function Common.LegTooltip(tt, leg, index, opts)
             local r = Common.RewardText(ns.QuestLog.Rewards(q.questID))
             if r ~= "" then suffix = suffix .. "  " .. r end
         end
-        add(tt, q.title .. suffix)
+        add(tt, (single and st.name or q.title) .. suffix)
     end
     if leg.cand.dungeon then add(tt, "Inside a dungeon: the route goes to the entrance.", 0.7, 0.7, 0.7) end
     if leg.viaHearth then
