@@ -170,6 +170,9 @@ behaviour.
   [Questie](https://github.com/Questie/Questie)'s QuestieDB database. QuestRunner does not ship
   any of it.
 - Flight network and boat/zeppelin routes: OpenMap's data (MIT, see `QuestRunner/NOTICE.md`).
+- Walking distances and paths around terrain: asked at runtime from
+  [Shortest Path Forever](https://github.com/cjber/shortest-path-forever)'s public API, when it is
+  installed. QuestRunner does not ship any of its code or data.
 - [HereBeDragons](https://github.com/Nevcairiel/HereBeDragons) by Nevcairiel, from Questie's
   private copy. Also LibStub (public domain) and CallbackHandler-1.0 (Ace3).
 - Auto turn-in follows the flow and safety lists of Questie's AutoQuesting.
