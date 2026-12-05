@@ -96,7 +96,9 @@ section("Contents")
 def({ key = "tracker", type = "bool", default = true, label = "Show the turn-in tracker",
     tip = "A movable list of the stops in order, with progress. Drag it by its title." })
 def({ key = "trackerCompact", type = "bool", default = false, parent = "tracker", label = "Compact tracker",
-    tip = "Only the next three stops and what to do next, without quest names or finished stops." })
+    tip = "Only the next three stops, what to do next and the objectives switch, without quest names or finished stops." })
+def({ key = "trackerModeBar", type = "bool", default = true, parent = "tracker", label = "Show the objectives switch",
+    tip = "Three small buttons under the title (Turn-ins, Along the way, All) that set \"Objectives of open quests\" in one click." })
 def({ key = "trackerAction", type = "bool", default = true, parent = "tracker", label = "Show what to do next",
     tip = "A line under the title saying what the next step is, such as \"Fly Stormwind to Lakeshire\" or \"Kill Murloc 4/10\"." })
 def({ key = "trackerDistance", type = "bool", default = true, parent = "tracker", label = "Show travel time or distance for each stop" })

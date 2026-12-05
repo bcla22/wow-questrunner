@@ -7,6 +7,7 @@
 -- NPC; click it to open it in the quest log. The notes at the bottom (quests left out of the route)
 -- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
+-- Under the title, a small switch (Turn-ins / Along the way / All) sets the `objectives` setting.
 local _, ns = ...
 
 local Tracker = {}
@@ -29,6 +30,13 @@ local OBJ_ICON = {
     event = "|TInterface\\Icons\\INV_Misc_Map_01:12:12:0:0|t ",
 }
 local OBJ_COLOR = { 1, 0.62, 0.25 }
+local MODE_H = 16          -- height of the objectives switch under the title
+-- The objectives switch: one button per value of the `objectives` setting.
+local MODES = {
+    { value = "off", label = "Turn-ins", tip = "Only quests ready to turn in." },
+    { value = "along", label = "Along the way", tip = "Turn-ins, plus open quests' objectives when they cost little extra travel." },
+    { value = "all", label = "All", tip = "Every open quest's objectives and turn-in." },
+}
 
 local function C() return ns.UICommon end
 local function zoneName(c) return C().ZoneName(c) end
@@ -263,7 +271,46 @@ local function create()
     f.count:SetPoint("RIGHT")
     f.header = header
 
-    -- What to do next, pinned under the title so it never scrolls away.
+    -- The objectives switch, pinned under the title. Refresh sizes the buttons and marks the
+    -- active one.
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", 6, -HEADER_H + 2)
+    bar:SetPoint("TOPRIGHT", -6, -HEADER_H + 2)
+    bar:SetHeight(MODE_H - 2)
+    f.modeBar, f.modeButtons, f.modeH = bar, {}, 0
+    local function showModeTip(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Objectives of open quests: " .. self.mode.label)
+        GameTooltip:AddLine(self.mode.tip, 1, 1, 1, true)
+        if S():Get("objectives") ~= self.mode.value then
+            GameTooltip:AddLine("Click: switch to this and re-plan", 0.5, 1, 0.5)
+        end
+        GameTooltip:Show()
+    end
+    for i, mode in ipairs(MODES) do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetHeight(MODE_H - 2)
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        -- Kept inside the button and on one line, so a narrow tracker truncates the label
+        -- instead of spilling it over the next button.
+        b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.text:SetPoint("LEFT", 2, 0)
+        b.text:SetPoint("RIGHT", -2, 0)
+        b.text:SetWordWrap(false)
+        b.text:SetText(mode.label)
+        b.mode = mode
+        b:RegisterForClicks("LeftButtonUp")
+        b:SetScript("OnClick", ns.Safe(function(self)
+            if S():Get("objectives") ~= self.mode.value then S():Set("objectives", self.mode.value) end
+            showModeTip(self) -- the mouse is still over it: drop the "Click: switch" hint
+        end))
+        b:SetScript("OnEnter", ns.Safe(showModeTip))
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        f.modeButtons[i] = b
+    end
+
+    -- What to do next, pinned under the title (and the switch) so it never scrolls away.
     f.action = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.action:SetPoint("TOPLEFT", 8, -HEADER_H)
     f.action:SetPoint("TOPRIGHT", -8, -HEADER_H)
@@ -393,8 +440,35 @@ function Tracker.Refresh()
     if eta > 0 then count = count .. ("  |cffaaaaaa~%d min|r"):format(math.max(1, math.floor(eta / 60 + 0.5))) end
     frame.count:SetText(count)
 
-    -- The action line.
     local collapsedNow = QuestRunnerDB.ui.trackerCollapsed
+
+    -- The objectives switch.
+    local showBar = s:Get("trackerModeBar") and not collapsedNow
+    frame.modeBar:SetShown(showBar)
+    frame.modeH = showBar and MODE_H or 0
+    if showBar then
+        local current = s:Get("objectives")
+        local bw = (frame:GetWidth() - 12 - 2 * (#MODES - 1)) / #MODES
+        for i, b in ipairs(frame.modeButtons) do
+            b:SetWidth(bw)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", frame.modeBar, "TOPLEFT", (i - 1) * (bw + 2), 0)
+            local active = b.mode.value == current
+            b.active = active
+            if active then
+                b.bg:SetColorTexture(0.3, 1, 0.3, 0.25)
+                b.text:SetTextColor(0.3, 1, 0.3)
+            else
+                b.bg:SetColorTexture(1, 1, 1, 0.08)
+                b.text:SetTextColor(0.7, 0.7, 0.7)
+            end
+        end
+    end
+    frame.action:ClearAllPoints()
+    frame.action:SetPoint("TOPLEFT", 8, -(HEADER_H + frame.modeH))
+    frame.action:SetPoint("TOPRIGHT", -8, -(HEADER_H + frame.modeH))
+
+    -- The action line.
     local actionText = (#legs > 0 and s:Get("trackerAction") and not collapsedNow) and C().ActionText(legs[1]) or nil
     frame.actionText = actionText
     if actionText and actionText ~= "" then
@@ -544,7 +618,7 @@ function Tracker.Refresh()
     local contentH = math.max(1, -y - HEADER_H + 4)
     frame.content:SetSize(frame:GetWidth(), contentH)
     local collapsed = QuestRunnerDB.ui.trackerCollapsed
-    local top = HEADER_H + frame.actionH
+    local top = HEADER_H + frame.modeH + frame.actionH
     frame.scroll:SetPoint("TOPLEFT", 0, -top)
     local fullH = top + contentH + 4
     local h = fullH

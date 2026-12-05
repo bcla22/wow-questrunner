@@ -16,6 +16,7 @@ From top to bottom:
 | Part | What it is |
 |---|---|
 | **Title** | "Turn-ins", then quests turned in out of the total (`3/7`). When objectives are in the route, objectives done out of the total in orange (`2/5 obj`). Then the estimated time left (`~12 min`). |
+| **Objectives switch** | Three small buttons under the title: **Turn-ins**, **Along the way** and **All**. The lit one is the current [Objectives of open quests](route-planning.md#open-quest-objectives) setting; click another to switch and re-plan. Hover a button for what it includes. Setting: **Show the objectives switch**. |
 | **What to do next** | One line saying what the next step is: "Fly Stormwind to Lakeshire", "Kill Murloc Forager 4/10", "Talk to Marshal Dughan to turn in 3 quests", "Hearth to Goldshire, then ...", "Take the boat at Auberdine docks to Menethil Harbor". Setting: **Show what to do next**. |
 | **Re-plan notice** | For a few seconds after a re-plan that changes the order or adds stops: "Route re-planned, ...: 6 stops, ~14 min". Setting: **Say when the route changes**. |
 | **Finished stops** | Stops done this run, ticked off and greyed out. Setting: **Show finished stops**. |
@@ -43,6 +44,7 @@ can't take you to, it says "Nothing left the route can take you to; see below." 
 | Click | the title | collapse or expand it |
 | Right-click | the title | open the [route menu](#menus) |
 | Hover | the title | see rewards ready to collect and earned this run |
+| Click | a button under the title | switch objectives between turn-ins only, along the way and all open quests |
 | Click | a stop | go there next (the route is planned again with it first) |
 | Right-click | a stop | open the [stop menu](#menus) |
 | Hover | a stop | see why the route goes that way: the spawn area, "Fly X to Y, about 3 min quicker than running.", "Use your hearthstone before this stop, it saves about 6 min.", and the time to get there |
@@ -56,8 +58,8 @@ can't take you to, it says "Nothing left the route can take you to; see below." 
 
 ## Compact mode
 
-**Compact tracker** (`trackerCompact`) shows only the next three stops and what to do next,
-without quest names or finished stops. Toggle it from the title's right-click menu.
+**Compact tracker** (`trackerCompact`) shows only the next three stops, what to do next and the
+objectives switch, without quest names or finished stops. Toggle it from the title's right-click menu.
 
 ## Menus
 
