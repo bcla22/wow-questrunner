@@ -550,6 +550,10 @@ do
     local text = trackerTexts()
     local qAt = text:find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble", 1, true)
     check(qAt and text:find("Murloc Forager slain", qAt, true), "a finished objective is listed under its quest's name: " .. text:gsub("\n", " | "))
+    S:Set("trackerQuests", false)
+    check(trackerTexts():find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble - Murloc Forager slain", 1, true),
+        "without quest lines a finished objective keeps its name after the quest's")
+    S:Set("trackerQuests", true)
 end
 noErrors("objective done")
 

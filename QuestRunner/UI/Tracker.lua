@@ -442,9 +442,14 @@ function Tracker.Refresh()
                 local d = done[i]
                 local _
                 if d.objective then
-                    -- Quest name first, the objective done under it.
-                    _, y = addRow(y, "stop", CHECK .. (d.quests[1] or d.name), 0.5, 0.5, 0.5)
-                    if showQuests and d.quests[1] and d.name ~= d.quests[1] then
+                    -- Quest name first, the objective done under it, or after the name when
+                    -- quest lines are hidden (so two done objectives of one quest stay apart).
+                    local title = d.quests[1]
+                    local other = title and d.name ~= title
+                    local label = title or d.name
+                    if other and not showQuests then label = label .. " - " .. d.name end
+                    _, y = addRow(y, "stop", CHECK .. label, 0.5, 0.5, 0.5)
+                    if showQuests and other then
                         _, y = addRow(y, "quest", d.name, 0.45, 0.45, 0.45)
                     end
                 else
@@ -476,7 +481,9 @@ function Tracker.Refresh()
                 -- The quest's name is the stop; the objective goes on the line under it, or after
                 -- the name when quest lines are hidden.
                 label = st.quest.title
-                if not showQuests then label = label .. " - " .. objectiveText(st) end
+                if not showQuests and (st.name ~= st.quest.title or progressText(st) ~= "") then
+                    label = label .. " - " .. objectiveText(st)
+                end
             end
             local row
             row, y = addRow(y, "stop", ("%d. %s%s"):format(i, tag, label), r, g, b)
