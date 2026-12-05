@@ -22,13 +22,13 @@ Without Questie, QuestRunner prints one message in chat and plans nothing:
 
 ## With the CurseForge app
 
-1. Search for **QuestRunner** under World of Warcraft, with the WoW Forever game version
-   selected.
+1. Open [QuestRunner on CurseForge](https://www.curseforge.com/projects/1839136) and click Install, or search for **QuestRunner**
+   under World of Warcraft in the app, with the WoW Forever game version selected.
 2. Install it. The app installs Questie too, and keeps both up to date.
 
 ## By hand
 
-1. Download the latest `QuestRunner-X.Y.Z.zip` from CurseForge or from the
+1. Download the latest `QuestRunner-X.Y.Z.zip` from [CurseForge](https://www.curseforge.com/projects/1839136) (Files tab) or from the
    [Releases](https://github.com/bcla22/wow-questrunner/releases) page.
 2. Extract it and copy the `QuestRunner` folder into
    `World of Warcraft/_forever_/Interface/AddOns/`. Install Questie the same way if you don't
