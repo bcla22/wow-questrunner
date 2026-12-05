@@ -217,9 +217,9 @@ do
     if check(orow, "a tracker row for the objective stop") then
         local t = orow.text._text or ""
         check(t:find("Murloc Trouble") and not t:find("Murloc Forager"), "objective stop line is the quest name: " .. t)
-        local text = trackerTexts()
-        local qAt = text:find("1. Murloc Trouble", 1, true)
-        local oAt = qAt and text:find("Murloc Forager slain 2/10", qAt, true)
+        local listed = trackerTexts()
+        local qAt = listed:find("1. Murloc Trouble", 1, true)
+        local oAt = qAt and listed:find("Murloc Forager slain 2/10", qAt, true)
         check(oAt, "the objective and its progress come under the quest name")
     end
     S:Set("trackerQuests", false)
@@ -547,9 +547,9 @@ H.Advance(1)
 check(table.concat(H.banners, "\n"):find("Done: Murloc Forager"), "objective done alert: " .. table.concat(H.banners, " | "))
 check(legIndex(function(l) return l.stop.name == "Farmer Ray" end), "the finished quest's turn-in is in the route")
 do
-    local text = trackerTexts()
-    local qAt = text:find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble", 1, true)
-    check(qAt and text:find("Murloc Forager slain", qAt, true), "a finished objective is listed under its quest's name: " .. text:gsub("\n", " | "))
+    local listed = trackerTexts()
+    local qAt = listed:find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble", 1, true)
+    check(qAt and listed:find("Murloc Forager slain", qAt, true), "a finished objective is listed under its quest's name: " .. listed:gsub("\n", " | "))
     S:Set("trackerQuests", false)
     check(trackerTexts():find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble - Murloc Forager slain", 1, true),
         "without quest lines a finished objective keeps its name after the quest's")
