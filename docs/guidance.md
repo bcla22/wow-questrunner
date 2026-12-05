@@ -21,9 +21,15 @@ With [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever)
 round instead of straight at the stop. The path is found again from where you are every
 25 yards or so, so cutting a corner or taking your own line doesn't send you back to a bend you've
 passed. If you leave the path, the arrow points straight again until a new path arrives a few
-seconds later. The built-in arrow then shows the yards left along the
-path. TomTom's waypoint moves from bend to bend, so its distance is to the next bend. Once
-you're inside an objective's area, or close to the stop, both arrows point straight at it again.
+seconds later. Both arrows show the yards left along the whole path, not the straight line.
+QuestRunner steers TomTom's arrow itself while you follow a path, so TomTom's distance (in the
+units set in TomTom) and arrival time count the way round. Its waypoint stays on the stop. A
+waypoint of your own (`/way`, a map click) takes the arrow back until the route moves on to the
+next stop. If
+another addon is already steering TomTom's arrow, or your TomTom is too old to allow it, the
+waypoint moves from bend to bend instead. TomTom's distance is then to the next bend, and the
+yards left are at the end of the title ("... - 340 yd to go"). Once you're inside an objective's
+area, or close to the stop, both arrows point straight at it again.
 
 The built-in arrow shows the distance in yards. It says "in the area" once you're inside an
 objective's area, "arrived" at a stop, "use your hearthstone" or "travel to the other continent"
