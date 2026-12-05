@@ -552,6 +552,14 @@ do
         G.TomTom.SetCrazyArrow = nil
         setKills(6)
         check(arrowTitle and arrowTitle:find("6/10") and count() == 1, "without SetCrazyArrow the waypoint is replaced: " .. tostring(arrowTitle))
+        before = added
+        local reach = S:Get("arrivalDistance")
+        S:Set("arrivalDistance", reach + 5)
+        -- An area target arrives by its own radius, so only a point target depends on the setting.
+        local area = Route.NavTarget(Route.Next()).area
+        check(added == (area and before or before + 1) and count() == 1,
+            "the arrival distance setting replaces the waypoint only when it applies")
+        S:Set("arrivalDistance", reach)
     end
     S:Set("arrowSource", "builtin")
     check(count() == 0, "switching to the built-in arrow removes the TomTom waypoint")
