@@ -7,7 +7,7 @@ ns.Nav = Nav
 
 local ARROW_TEX = "Interface\\AddOns\\QuestRunner\\Media\\arrow.png"
 
-local tomtomUid, tomtomKey
+local tomtomUid, tomtomKey, tomtomTitle
 local arrowFrame
 
 local function tomtomAvailable()
@@ -22,7 +22,7 @@ local function clearTomTom()
     if tomtomUid and tomtomAvailable() then
         pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid)
     end
-    tomtomUid, tomtomKey = nil, nil
+    tomtomUid, tomtomKey, tomtomTitle = nil, nil, nil
 end
 
 local function legTitle(leg)
@@ -49,14 +49,26 @@ local function setTomTom(leg)
     local map, mx, my = ns.Flights.MapPosition(target)
     if not map then clearTomTom(); return end
     local key = leg.stop.key .. "@" .. map .. ":" .. mx .. ":" .. my
-    if key == tomtomKey then return end
+    -- The title carries the objective's live count (0/10, 1/10, ...), so it changes while the
+    -- stop and spot stay the same. Retitle the waypoint in place when TomTom lets us, so a kill
+    -- doesn't reset the arrow; otherwise replace the waypoint.
+    local title = legTitle(leg)
+    if key == tomtomKey and title == tomtomTitle then return end
+    local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
+    if key == tomtomKey and tomtomUid and TomTom.SetCrazyArrow then
+        if type(tomtomUid) == "table" then tomtomUid.title = title end
+        if pcall(TomTom.SetCrazyArrow, TomTom, tomtomUid, arrival, title) then
+            tomtomTitle = title
+            return
+        end
+    end
     clearTomTom()
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, map, mx, my, {
-        title = legTitle(leg), from = "QuestRunner", persistent = false,
+        title = title, from = "QuestRunner", persistent = false,
         minimap = false, world = false, crazy = true, silent = true,
-        cleardistance = 0, arrivaldistance = (target.area and target.radius) or ns.Settings:Get("arrivalDistance"),
+        cleardistance = 0, arrivaldistance = arrival,
     })
-    if ok then tomtomUid, tomtomKey = uid, key end
+    if ok then tomtomUid, tomtomKey, tomtomTitle = uid, key, title end
 end
 
 -- Built-in arrow --------------------------------------------------------------------------
