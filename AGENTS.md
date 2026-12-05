@@ -74,6 +74,7 @@ docs/                     the user and developer guide (Markdown, rendered on Gi
 tests/test_solver.lua     solver tests, run outside the game through lupa
 tests/test_util.lua       Core/Util.lua tests
 tests/test_changelog.py   tools/changelog.py (release notes) tests, run by make test
+tests/test_curseforge.py  tools/curseforge.py (CurseForge upload) tests, run by make test
 tests/wow_mock.lua        a mock WoW client: widgets, events, timers, quest log, HBD stand-in
 tests/test_addon.lua      loads the whole addon into the mock and plays a session end to end
 tools/                    Python scripts; paths.py holds the repo and game paths
@@ -204,7 +205,8 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   release, so don't bump versions in a normal change.
 - `make package` bumps the version and rewrites the `.toc`. Only run it when asked to cut
   a release locally.
-- The same zip is uploaded to CurseForge (by hand for now, under the WoW Forever game version).
+- The same zip and notes are uploaded to CurseForge by the Publish workflow's `curseforge` job
+  (`tools/curseforge.py`, configured by the `CURSEFORGE_*` secret and variables).
   CurseForge requires the zip to hold only addon folders: keep `QuestRunner/` its single
   top-level entry, and never add scripts or executables (`.bat`, `.exe`, `.ps1`) to it.
   `QuestRunner/NOTICE.md` must ship, and must list every bundled third-party file and its license.

@@ -5,8 +5,13 @@
 # ordinary pushes cost no runner time. tools/package.py --require-tests runs the full test suite
 # before it builds and verifies the zip from exactly this commit (CI also runs on the same push),
 # then the vX.Y.Z tag and the Release are created together, with notes from tools/changelog.py.
-# If anything fails nothing is tagged, so re-running the failed run (or Actions > Publish > Run
-# workflow) tries again.
+# If anything fails before the tag, nothing is tagged, so re-running the failed run (or
+# Actions > Publish > Run workflow) tries again.
+#
+# Then the curseforge job uploads that Release's zip, title and notes to CurseForge
+# (tools/curseforge.py). It is a separate job so that, if CurseForge fails, Actions > the run >
+# "Re-run failed jobs" retries just the upload. A new Publish run won't: it sees the tag and stops.
+# Needs the CURSEFORGE_* secret and variables in docs/releasing.md#curseforge.
 name: Publish
 
 on:
@@ -31,6 +36,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write   # create the tag and the Release
+    outputs:
+      publish: ${{ steps.v.outputs.publish }}
+      version: ${{ steps.v.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -45,6 +53,7 @@ jobs:
           version=$(sed -n 's/^## Version: *\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' QuestRunner/QuestRunner.toc)
           if [ -z "$version" ]; then echo "::error::no X.Y.Z version in QuestRunner.toc"; exit 1; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             echo "v$version is already released; nothing to do"
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -70,3 +79,37 @@ jobs:
           python3 tools/changelog.py --version "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" "dist/QuestRunner-$VERSION.zip" \
             --target "$GITHUB_SHA" --title "QuestRunner $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  curseforge:
+    name: Upload to CurseForge
+    needs: publish
+    if: needs.publish.outputs.publish == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    environment: curseforge   # the token may be scoped to this environment instead of the repository
+    permissions:
+      contents: read          # check out the script and download the Release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The zip, title and notes exactly as published on GitHub, so both sites carry the same release.
+      - name: Fetch the GitHub Release
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "v$VERSION" --pattern "QuestRunner-$VERSION.zip" --dir "$RUNNER_TEMP/release"
+          gh release view "v$VERSION" --json body --jq .body > "$RUNNER_TEMP/release/notes.md"
+          echo "RELEASE_NAME=$(gh release view "v$VERSION" --json name --jq .name)" >> "$GITHUB_ENV"
+
+      - name: Upload
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
+        run: |
+          python3 tools/curseforge.py "$RUNNER_TEMP/release/QuestRunner-$VERSION.zip" \
+            --name "$RELEASE_NAME" --changelog "$RUNNER_TEMP/release/notes.md"

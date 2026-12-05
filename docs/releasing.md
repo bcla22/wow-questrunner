@@ -23,10 +23,12 @@ How a QuestRunner release is cut, built and published to GitHub and CurseForge.
    - runs the checks,
    - builds and verifies `QuestRunner-X.Y.Z.zip` with `tools/package.py --current`,
    - creates the `vX.Y.Z` tag and a GitHub Release with the zip attached and the
-     [release notes](#release-notes).
+     [release notes](#release-notes),
+   - uploads that zip and those notes to [CurseForge](#curseforge) as "QuestRunner X.Y.Z".
 
-To cancel, close the pull request. If Publish fails, nothing is tagged, so re-running it tries
-again.
+To cancel, close the pull request. If Publish fails before the tag, nothing is tagged, so
+re-running it tries again. If only the CurseForge upload fails, the GitHub Release is already out:
+open the run and use **Re-run failed jobs**, which retries just the upload.
 
 ## Release notes
 
@@ -61,9 +63,32 @@ To change the notes of a published release, edit it on its GitHub Release page.
 
 ## CurseForge
 
-Upload the same zip from the GitHub Release by hand (for now), choosing the **WoW Forever** game
-version. CurseForge requires the zip to hold only addon folders, and the package script builds it
-that way:
+The Publish workflow's `curseforge` job uploads each new release with
+[`tools/curseforge.py`](../tools/curseforge.py), a small standard-library script that calls
+CurseForge's upload API. It takes the zip, title (`QuestRunner X.Y.Z`) and notes from the GitHub
+Release it just created, sets the release type to "release" and posts the notes as Markdown.
+
+It needs, under **Settings → Secrets and variables → Actions** (or in a `curseforge`
+environment limited to `main`, which keeps the token to that one job):
+
+| Name | Kind | Value |
+|---|---|---|
+| `CURSEFORGE_API_TOKEN` | secret | An API token from authors.curseforge.com → API Tokens |
+| `CURSEFORGE_PROJECT_ID` | variable | The project's numeric id, from "About Project" on its page or the authors site address (`#/projects/<id>/...`) |
+| `CURSEFORGE_GAME_VERSIONS` | variable | The WoW Forever game version id, comma separated if more than one |
+
+To find the game version id, run with a token in your shell:
+
+```sh
+CURSEFORGE_API_TOKEN=... python3 tools/curseforge.py --list-versions forever
+```
+
+(`--list-versions` with no text lists them all.) Each WoW Forever client version (1.60.1,
+1.60.2, ...) has its own id, so update the variable when the client moves on. `--dry-run` shows
+what an upload would send without sending it.
+
+CurseForge requires the zip to hold only addon folders, and the package script builds it that
+way:
 
 - `QuestRunner/` is the zip's single top-level entry,
 - `LICENSE` and `NOTICE.md` are inside it,
