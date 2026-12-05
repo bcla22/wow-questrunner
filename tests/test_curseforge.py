@@ -58,7 +58,7 @@ class Upload(unittest.TestCase):
         meta = json.loads(body.split(b"\r\n\r\n", 1)[1].split(b"\r\n--", 1)[0])
         self.assertEqual(meta, {"displayName": "QuestRunner 1.2.0", "changelog": "## Fixes\n- b",
                                 "changelogType": "markdown", "gameVersions": [101, 102],
-                                "releaseType": "release",
+                                "releaseType": "release", "isMarkedForManualRelease": False,
                                 "relations": {"projects": [
                                     {"slug": "questiedb", "type": "requiredDependency"},
                                     {"slug": "shortest-path-forever", "type": "optionalDependency"}]}})
