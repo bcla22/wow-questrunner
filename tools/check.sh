@@ -42,7 +42,7 @@ fi
 
 status=0
 echo "== luacheck ."
-(cd "$dir" && "$LUACHECK" -q .) || status=1
+(cd "$dir" && "$LUACHECK" -q --no-color .) || status=1
 echo "== make test"
 make -s -C "$dir" test PYTHON="$PYTHON" || status=1
 
