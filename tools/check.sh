@@ -38,6 +38,9 @@ if [ "${1:-}" = "--staged" ]; then
     dir=$(mktemp -d)
     trap 'rm -rf "$dir"' EXIT
     git checkout-index -a --prefix="$dir/"
+    # The copy is not a repository: drop the hook's GIT_INDEX_FILE etc. so nothing run on it
+    # (such as a test's own throwaway repository) is pointed back at this one.
+    unset $(git rev-parse --local-env-vars)
 fi
 
 status=0

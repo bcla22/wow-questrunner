@@ -15,17 +15,47 @@ How a QuestRunner release is cut, built and published to GitHub and CurseForge.
    ```
 
    This opens a `release: vX.Y.Z` pull request that bumps the version in the `.toc`, with CI
-   running on it.
+   running on it. Its description previews the [release notes](#release-notes) as they stand
+   when it opens; Publish writes them again on merge, so anything merged in between is included.
 2. **Merge that pull request.** The Publish workflow
    ([`.github/workflows/publish.yml`](../.github/workflows/publish.yml)) runs when a push to
    `main` changes the `.toc`. If that version has no tag yet, it:
    - runs the checks,
    - builds and verifies `QuestRunner-X.Y.Z.zip` with `tools/package.py --current`,
-   - creates the `vX.Y.Z` tag and a GitHub Release with the zip attached and notes generated from
-     the commits since the last release.
+   - creates the `vX.Y.Z` tag and a GitHub Release with the zip attached and the
+     [release notes](#release-notes).
 
 To cancel, close the pull request. If Publish fails, nothing is tagged, so re-running it tries
 again.
+
+## Release notes
+
+[`tools/changelog.py`](../tools/changelog.py) writes the notes from the
+[Conventional Commits](https://www.conventionalcommits.org/) on `main` since the last `vX.Y.Z`
+tag. Only changes players notice are listed, newest first:
+
+| Heading | Commits |
+|---|---|
+| Breaking changes | Any type marked with `!` (`feat!: ...`), or with a `BREAKING CHANGE: ...` footer, whose text is added to the line |
+| Features | `feat` |
+| Fixes | `fix` |
+| Performance | `perf` |
+
+`docs`, `chore`, `ci`, `refactor`, `test` and `release` commits are left out, and so is anything
+that doesn't follow the format. An empty heading is dropped, and a release with nothing to list
+says so. A scope is shown in bold (`**tracker:** add an objectives switch`). A squash-merged pull
+request links to the pull request, and a commit pushed straight to `main` links to the commit.
+The notes end with a "Full Changelog" link to every commit since the previous release (for the
+first release, to every commit).
+
+So the summary of a `feat`, `fix` or `perf` commit is what players read: say what changed for
+them. To see the notes the next release would get:
+
+```sh
+make changelog        # or: python3 tools/changelog.py
+```
+
+To change the notes of a published release, edit it on its GitHub Release page.
 
 ## CurseForge
 

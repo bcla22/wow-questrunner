@@ -50,7 +50,8 @@ On GitHub the Release and Publish workflows run this script for you; the main RE
 |---|---|
 | `paths.py` | Repository and game paths shared by the scripts (`WOW_DIR`). |
 | `build_data.py` | OpenMap → `QuestRunner/Data/Flights.lua` and `Transports.lua` (above). |
-| `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`), and the docs check (`build_docs.py --check`). Needs `pip install lupa`. |
+| `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`), the Python tests (`tests/test_*.py`, such as `changelog.py`'s), and the docs check (`build_docs.py --check`). Needs `pip install lupa`. |
 | `build_docs.py` | Writes the settings tables in `docs/settings-reference.md` from `QuestRunner/Core/Settings.lua`, and checks every relative link, anchor and image in `README.md` and `docs/`. `--check` changes nothing and fails if anything is stale or broken; `run_tests.py` runs it. `make docs`. Needs `lupa`. |
 | `make_textures.py` | Redraws `QuestRunner/Media/pin.png`, `arrow.png`, `ring.png` and `area.png`. |
 | `package.py` | Bump version, check, zip and verify a release (above). |
+| `changelog.py` | Release notes from the Conventional Commits since the last `vX.Y.Z` tag ([what they list](../docs/releasing.md#release-notes)). The Release and Publish workflows use it; `make changelog` previews it. |

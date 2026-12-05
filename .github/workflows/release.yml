@@ -68,6 +68,10 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      # Before pushing, so a failure here leaves no branch behind to block the next run.
+      - name: Write the release notes
+        run: python3 tools/changelog.py --version "$VERSION" > "$RUNNER_TEMP/notes.md"
+
       - name: Push the release branch
         run: |
           git config user.name "github-actions[bot]"
@@ -79,18 +83,18 @@ jobs:
 
       - name: Open the PR
         run: |
-          # HEAD is the release commit; list what came before it, back to the last release.
-          prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
-          if [ -n "$prev" ]; then range="$prev..HEAD~1"; else range="HEAD~1"; fi
           {
             echo "Merging this PR publishes **QuestRunner $VERSION**: the Publish workflow tags \`v$VERSION\`"
             echo "and creates the GitHub Release with \`QuestRunner-$VERSION.zip\` attached."
             echo
             echo "To cancel, close this PR and delete the branch."
             echo
-            echo "### Changes since ${prev:-the first commit}"
+            echo "The release notes below come from \`tools/changelog.py\` (see docs/releasing.md). Publish"
+            echo "writes them again on merge, so anything merged to \`main\` in the meantime is added."
             echo
-            git log --no-merges --format='- %s (%h)' "$range"
+            echo "---"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
           } > "$RUNNER_TEMP/body.md"
           gh pr create --base main --head "release/v$VERSION" \
             --title "release: v$VERSION" --body-file "$RUNNER_TEMP/body.md"
