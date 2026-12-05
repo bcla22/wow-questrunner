@@ -721,6 +721,80 @@ do
     local bend, along = ns.Walks.Steer(target)
     check(calls.live > 0 and bend and along and along > 0, ("the arrow follows the live path (%d asked, bend %s)"):format(calls.live, tostring(bend)))
     check(calls.paths > 0, "the next legs' paths are asked for (" .. calls.paths .. ")")
+    -- TomTom along the path: QuestRunner takes its arrow over, points it at the bend and puts the
+    -- yards left along the path where TomTom shows its distance; the waypoint stays on the stop.
+    do
+        local wp, hijack, shown, dir, targetChanged
+        G.TomTom = {
+            AddWaypoint = function(_, map, x, y, opts)
+                wp = { title = opts.title, map = map, x = x, y = y }
+                if targetChanged then targetChanged("ArrowTargetChanged", wp) end
+                return wp
+            end,
+            RemoveWaypoint = function(_, uid) if wp == uid then wp = nil end end,
+            SetCrazyArrow = function(_, uid, dist, title)
+                uid.title = title
+                if targetChanged then targetChanged("ArrowTargetChanged", uid) end
+            end,
+            RegisterCallback = function(_, event, fn) if event == "ArrowTargetChanged" then targetChanged = fn end end,
+            HijackCrazyArrow = function(_, fn) hijack = fn end,
+            ReleaseCrazyArrow = function() hijack = nil end,
+            CrazyArrowIsHijacked = function() return hijack ~= nil end,
+            SetCrazyArrowDirection = function(_, angle) dir = angle end,
+            SetCrazyArrowColor = function() end,
+            SetCrazyArrowTitle = function(_, title, status, tta) shown = { title = title, status = status, tta = tta } end,
+            GetFormattedDistance = function(_, yd) return ("%d yards away"):format(yd) end,
+        }
+        S:Set("arrowSource", "tomtom")
+        H.Advance(0.5)
+        local map, mx, my = ns.Flights.MapPosition(target)
+        check(hijack and wp and wp.map == map and wp.x == mx and wp.y == my,
+            "on a walking path QuestRunner holds TomTom's arrow, with the waypoint on the stop")
+        if hijack then hijack(nil, 0.1) end
+        local _, along1 = ns.Walks.Steer(target)
+        check(shown and dir and shown.status == ("%d yards away"):format(along1) and shown.title == wp.title,
+            ("TomTom's distance is the yards left along the path: %s (along %d)"):format(shown and shown.status or "nothing shown", along1))
+        H.player = { x = H.player.x + 3, y = H.player.y + 5, inst = 0 }
+        H.Advance(0.6)
+        if hijack then hijack(nil, 0.1) end
+        local _, along2 = ns.Walks.Steer(target)
+        check(along2 and shown.status == ("%d yards away"):format(along2), "and keeps it current as you move: " .. tostring(shown.status))
+        -- The player's own waypoint (/way) takes the arrow: QuestRunner lets go and leaves it be.
+        local ours = wp
+        if check(targetChanged, "QuestRunner listens for TomTom's arrow target") then
+            targetChanged("ArrowTargetChanged", {})
+            if hijack then hijack(nil, 0.1) end
+            H.Advance(0.6)
+            check(not hijack and wp == ours, "a waypoint of the player's own keeps TomTom's arrow")
+            targetChanged("ArrowTargetChanged", ours)
+            H.Advance(0.6)
+            check(hijack, "and QuestRunner takes it again once its waypoint is the target")
+        end
+        -- Another addon holding the arrow, or a TomTom without the API: the waypoint goes on the
+        -- bend, and the yards left are in its title.
+        S:Set("arrowSource", "builtin")
+        check(not hijack and not wp, "the built-in arrow hands TomTom's arrow back")
+        G.TomTom.HijackCrazyArrow = nil
+        S:Set("arrowSource", "tomtom")
+        H.Advance(0.5)
+        local left = wp and tonumber(wp.title:match("(%d+) yd to go$"))
+        check(not hijack and left and math.abs(left - along2) <= 10,
+            ("without the API TomTom's title gives the yards left: %s (along %d)"):format(wp and wp.title or "no waypoint", along2))
+        -- At the stop the path ends: the arrow goes back to TomTom, with the waypoint on the stop.
+        G.TomTom.HijackCrazyArrow = function(_, fn) hijack = fn end
+        H.Advance(0.6)
+        local was = H.player
+        if check(hijack, "with the API back, QuestRunner takes TomTom's arrow again") then
+            H.player = { x = target.x, y = target.y, inst = target.inst }
+            hijack(nil, 0.1)
+            check(not hijack and wp and wp.map == map and wp.x == mx and wp.y == my,
+                "at the stop TomTom's arrow is handed back, pointing at the stop")
+        end
+        S:Set("arrowSource", "builtin")
+        G.TomTom = nil
+        H.player = { x = was.x - 3, y = was.y - 5, inst = 0 }
+        H.Advance(4)
+    end
     -- Running on along it: the live path is asked for again from where you are.
     local asked = calls.live
     H.Advance(4)
