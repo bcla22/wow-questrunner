@@ -10,7 +10,9 @@ dist/
 *.zip
 
 # Editors, OS, tooling
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .vscode/
 .idea/
 .DS_Store

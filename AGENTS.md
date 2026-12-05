@@ -171,6 +171,8 @@ Run everything from the repository root.
 make test       # syntax check, solver + Util tests, end-to-end addon run in a mock client, docs check (needs lupa)
 make docs       # regenerate docs/settings-reference.md from Core/Settings.lua and check every docs link
 make lint       # luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
+make check      # exactly what CI runs: luacheck, then make test (tools/check.sh)
+make hooks      # turn on the pre-commit hook (.githooks/pre-commit runs make check on the staged tree)
 make deploy     # rsync QuestRunner/ into $WOW_DIR/Interface/AddOns
 make flights    # regenerate Data/Flights.lua and Data/Transports.lua from OpenMap
 make textures   # redraw Media/*.png
@@ -206,7 +208,10 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
 
 ## Working rules
 
-- Run `make test` after any Lua change and report the result. Add solver tests in
+- Run `make test` after any Lua change and report the result. In Claude Code, a Stop hook
+  (`.claude/settings.json`, `.claude/hooks/stop-check.sh`) runs `make check` at the end of every
+  turn and hands failures back, so fix them before finishing. `tools/check.sh` must stay in step
+  with `ci.yml`. Add solver tests in
   `tests/test_solver.lua` when you change `Core/Solver.lua`, and Util tests in
   `tests/test_util.lua` for `Core/Util.lua`.
 - `tests/test_addon.lua` runs the real addon files against `tests/wow_mock.lua`. Extend the
