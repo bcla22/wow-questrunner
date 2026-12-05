@@ -38,6 +38,8 @@ if [ "${1:-}" = "--staged" ]; then
     dir=$(mktemp -d)
     trap 'rm -rf "$dir"' EXIT
     git checkout-index -a --prefix="$dir/"
+    # Drop the hook's GIT_INDEX_FILE etc., so git run by the tests can't reach this repository.
+    unset $(git rev-parse --local-env-vars)
 fi
 
 status=0

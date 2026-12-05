@@ -4,8 +4,9 @@
 # changes the .toc version releases the same way. It only starts when the .toc changes, so
 # ordinary pushes cost no runner time. tools/package.py --require-tests runs the full test suite
 # before it builds and verifies the zip from exactly this commit (CI also runs on the same push),
-# then the vX.Y.Z tag and the Release are created together. If anything fails nothing is tagged,
-# so re-running the failed run (or Actions > Publish > Run workflow) tries again.
+# then the vX.Y.Z tag and the Release are created together, with notes from tools/changelog.py.
+# If anything fails nothing is tagged, so re-running the failed run (or Actions > Publish > Run
+# workflow) tries again.
 name: Publish
 
 on:
@@ -66,5 +67,6 @@ jobs:
       - name: Create the tag and the GitHub Release
         if: steps.v.outputs.publish == 'true'
         run: |
+          python3 tools/changelog.py --version "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" "dist/QuestRunner-$VERSION.zip" \
-            --target "$GITHUB_SHA" --title "QuestRunner $VERSION" --generate-notes
+            --target "$GITHUB_SHA" --title "QuestRunner $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

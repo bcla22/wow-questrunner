@@ -38,7 +38,7 @@ Run from the repository root. `make help` lists them all.
 
 | Target | Does |
 |---|---|
-| `make test` | Lua syntax check of every addon file, solver and Util tests, an end-to-end run of the whole addon in a mock client, and the docs check |
+| `make test` | Lua syntax check of every addon file, solver and Util tests, an end-to-end run of the whole addon in a mock client, the release notes tests, and the docs check |
 | `make lint` | luacheck over the addon and tests (config in [`.luacheckrc`](../.luacheckrc)) |
 | `make check` | Exactly what CI runs: luacheck, then `make test` ([`tools/check.sh`](../tools/check.sh)) |
 | `make hooks` | Turn on the git pre-commit hook, which runs `make check` on what is staged |
@@ -46,6 +46,7 @@ Run from the repository root. `make help` lists them all.
 | `make deploy` | Copy `QuestRunner/` into the game's AddOns folder, then `/reload` in game |
 | `make flights` | Regenerate `Data/Flights.lua` and `Data/Transports.lua` from OpenMap |
 | `make textures` | Redraw `Media/*.png` |
+| `make changelog` | Preview the next release's notes. See [Releasing](releasing.md#release-notes). |
 | `make package-dry`, `make package` | Preview or build a release zip. See [Releasing](releasing.md). |
 | `make clean` | Remove Python caches and `dist/` |
 

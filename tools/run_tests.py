@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Offline checks for QuestRunner: Lua 5.1 syntax of every addon file, the solver and Util tests,
-an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua), and the docs check
-(docs/settings-reference.md matches Core/Settings.lua, every link in the docs resolves).
+an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua), the Python tests
+(tests/test_*.py, such as the release notes writer's) and the docs check (docs/settings-reference.md matches
+Core/Settings.lua, every link in the docs resolves).
 
 Needs the `lupa` package (a Lua runtime for Python): pip install lupa
 Usage: python3 tools/run_tests.py
 """
-import pathlib
+import io
 import sys
+import unittest
 
 try:
     from lupa import lua51
@@ -47,6 +49,7 @@ def main():
                          (REPO / "tests/test_util.lua").read_text(encoding="utf-8"))
 
     failures += run_addon()
+    failures += run_python_tests()
     failures += check_docs()
     sys.exit(1 if bad or failures else 0)
 
@@ -73,6 +76,17 @@ def run_addon():
     except Exception as e:  # a Lua error escaping the addon's own error handling
         print("ERROR:", e)
         return 1
+
+
+def run_python_tests():
+    suite = unittest.defaultTestLoader.discover(str(REPO / "tests"), pattern="test_*.py")
+    out = io.StringIO()
+    result = unittest.TextTestRunner(stream=out, verbosity=0).run(suite)
+    failed = len(result.failures) + len(result.errors)
+    if failed:
+        print(out.getvalue())
+    print(f"python: {result.testsRun} tests, {failed} failures")
+    return failed
 
 
 def check_docs():
