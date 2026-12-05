@@ -11,6 +11,9 @@ log: the objectives of quests you still have open and the quests you're ready to
 counts flight paths, boats, zeppelins and your hearthstone, draws the route on your maps, guides
 you stop by stop and turns quests in when you reach the NPC.
 
+**[Download from CurseForge](https://www.curseforge.com/projects/1839136)** (or install it with the CurseForge app, see
+[Installation](#installation)).
+
 **[Read the full documentation](docs/README.md)**: every feature, every setting, troubleshooting,
 and how it works inside.
 
@@ -57,12 +60,12 @@ Every feature can be switched off on its own in `/qr config`. See
 
 ## Installation
 
-**With the CurseForge app:** search for QuestRunner under World of Warcraft (WoW Forever) and
-install it. The app installs Questie for you too, and keeps both up to date.
+**With the CurseForge app:** open [QuestRunner on CurseForge](https://www.curseforge.com/projects/1839136) and click Install, or
+search for QuestRunner under World of Warcraft (WoW Forever) in the app and install it. The app installs Questie for you too, and keeps both up to date.
 
 **By hand:**
 
-1. Download the latest `QuestRunner-X.Y.Z.zip` from CurseForge or from the
+1. Download the latest `QuestRunner-X.Y.Z.zip` from [CurseForge](https://www.curseforge.com/projects/1839136) (Files tab) or from the
    [Releases](https://github.com/bcla22/wow-questrunner/releases) page.
 2. Extract it and copy the `QuestRunner` folder into
    `World of Warcraft/_forever_/Interface/AddOns/`. Install Questie the same way if you don't
