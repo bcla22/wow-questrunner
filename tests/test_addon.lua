@@ -206,6 +206,29 @@ check(both:find("yd") and (both:find("min")), "both mode shows time and yards")
 S:Set("trackerMeasure", "time")
 
 local full = stopRows()
+-- An objective stop is listed under its quest's name, with the objective on the line below.
+local function objectiveStopRow()
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.leg and w.leg.stop.kind == "objective" and w:IsVisible() and descendantOf(w, tracker) then return w end
+    end
+end
+do
+    local orow = objectiveStopRow()
+    if check(orow, "a tracker row for the objective stop") then
+        local t = orow.text._text or ""
+        check(t:find("Murloc Trouble") and not t:find("Murloc Forager"), "objective stop line is the quest name: " .. t)
+        local listed = trackerTexts()
+        local qAt = listed:find("1. Murloc Trouble", 1, true)
+        local oAt = qAt and listed:find("Murloc Forager slain 2/10", qAt, true)
+        check(oAt, "the objective and its progress come under the quest name")
+    end
+    S:Set("trackerQuests", false)
+    orow = objectiveStopRow()
+    check(orow and (orow.text._text or ""):find("Murloc Trouble %- .*Murloc Forager slain 2/10"),
+        "without quest lines the objective follows the quest name on the stop line")
+    S:Set("trackerQuests", true)
+end
+
 S:Set("trackerCompact", true)
 check(stopRows() <= 3 and stopRows() < full, ("compact mode shows at most 3 stops (%d, was %d)"):format(stopRows(), full))
 check(not trackerTexts():find("Wolves of Elwynn"), "compact mode hides quest names")
@@ -556,6 +579,15 @@ H.Fire("QUEST_LOG_UPDATE")
 H.Advance(1)
 check(table.concat(H.banners, "\n"):find("Done: Murloc Forager"), "objective done alert: " .. table.concat(H.banners, " | "))
 check(legIndex(function(l) return l.stop.name == "Farmer Ray" end), "the finished quest's turn-in is in the route")
+do
+    local listed = trackerTexts()
+    local qAt = listed:find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble", 1, true)
+    check(qAt and listed:find("Murloc Forager slain", qAt, true), "a finished objective is listed under its quest's name: " .. listed:gsub("\n", " | "))
+    S:Set("trackerQuests", false)
+    check(trackerTexts():find("ReadyCheck-Ready:12:12:0:0|t Murloc Trouble - Murloc Forager slain", 1, true),
+        "without quest lines a finished objective keeps its name after the quest's")
+    S:Set("trackerQuests", true)
+end
 noErrors("objective done")
 
 local guard = 0

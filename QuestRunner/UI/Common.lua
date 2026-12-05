@@ -86,10 +86,13 @@ function Common.LegTooltip(tt, leg, index, opts)
     local U = ns.Util
     if st.kind == "objective" then
         local now = Common.Progress(st)
-        tt:AddLine(("%d. %s%s"):format(index, st.name,
-            now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""),
-            OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3])
-        add(tt, st.quest.title)
+        -- Quest name first, then the objective, as the tracker lists it.
+        tt:AddLine(("%d. %s"):format(index, st.quest.title), OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3])
+        local progress = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
+        if st.name ~= st.quest.title or progress ~= "" then
+            local text = ((st.name ~= st.quest.title and st.name or "") .. progress):gsub("^ ", "")
+            add(tt, text)
+        end
         local c = leg.cand
         local where = Common.ZoneName(c)
         add(tt, ("%s%s%s"):format(c.name and (c.name .. ", ") or "", U.Plural(c.count or 1, "spawn"),
