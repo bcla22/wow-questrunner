@@ -3,7 +3,8 @@
 #
 # Bumps the .toc version on a release/vX.Y.Z branch, checks the zip builds, and opens a
 # "release: vX.Y.Z" pull request. Merging that PR is what releases: publish.yml sees a version on
-# main with no tag, then tags it and publishes the GitHub Release. Nothing here touches main.
+# main with no tag, then tags it, publishes the GitHub Release and uploads it to CurseForge.
+# Nothing here touches main.
 #
 # Needs: Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
 name: Release
@@ -85,7 +86,7 @@ jobs:
         run: |
           {
             echo "Merging this PR publishes **QuestRunner $VERSION**: the Publish workflow tags \`v$VERSION\`"
-            echo "and creates the GitHub Release with \`QuestRunner-$VERSION.zip\` attached."
+            echo "and creates the GitHub Release with \`QuestRunner-$VERSION.zip\` attached, then uploads it to CurseForge."
             echo
             echo "To cancel, close this PR and delete the branch."
             echo

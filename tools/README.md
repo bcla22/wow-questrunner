@@ -55,3 +55,4 @@ On GitHub the Release and Publish workflows run this script for you; the main RE
 | `make_textures.py` | Redraws `QuestRunner/Media/pin.png`, `arrow.png`, `ring.png` and `area.png`. |
 | `package.py` | Bump version, check, zip and verify a release (above). |
 | `changelog.py` | Release notes from the Conventional Commits since the last `vX.Y.Z` tag ([what they list](../docs/releasing.md#release-notes)). The Release and Publish workflows use it; `make changelog` previews it. |
+| `curseforge.py` | Uploads a release zip, name and notes to CurseForge; the Publish workflow runs it. `--list-versions TEXT` finds game version ids, `--dry-run` uploads nothing. Needs the `CURSEFORGE_*` variables in [Releasing](../docs/releasing.md#curseforge). |
