@@ -49,7 +49,9 @@ The notes end with a "Full Changelog" link to every commit since the previous re
 first release, to every commit).
 
 So the summary of a `feat`, `fix` or `perf` commit is what players read: say what changed for
-them. To see the notes the next release would get:
+them. Always give those commits a scope for the area they change (`fix(nav): ...`), so every line
+is labelled the same way. [AGENTS.md](../AGENTS.md#working-rules) lists the scopes to use. To see
+the notes the next release would get:
 
 ```sh
 make changelog        # or: python3 tools/changelog.py

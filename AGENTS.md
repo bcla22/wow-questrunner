@@ -240,7 +240,11 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   `type: summary` or `type(scope): summary`, with a type of `feat`, `fix`, `docs`, `chore`,
   `refactor`, `test`, `ci` or `perf`. They become the release notes (`tools/changelog.py`): only
   `feat`, `fix`, `perf` and breaking changes (`feat!:`, or a `BREAKING CHANGE:` footer) are
-  listed, so write those summaries for players.
+  listed, so write those summaries for players. Always give `feat`, `fix` and `perf` commits a
+  scope naming the player-facing area they change, so every line of the notes is labelled the
+  same way: `tracker`, `nav` (arrow, TomTom), `map`, `minimap`, `route`, `travel` (flights,
+  boats, hearth), `alerts`, `turnin`, `settings`, `units`, `target`, `item`. Use one of these
+  when it fits rather than inventing a near-synonym, and add to this list when a new area appears.
 - Code style: 4-space indents, `local` everything, module tables named after the file
   (`local Route = {}; ns.Route = Route`), cache hot globals as upvalues in hot paths.
 
