@@ -108,7 +108,8 @@ def({ key = "trackerMeasure", type = "choice", default = "time", parent = "track
 def({ key = "trackerQuests", type = "bool", default = true, parent = "tracker", label = "List quest names under each stop" })
 def({ key = "trackerRewards", type = "bool", default = true, parent = "tracker", label = "Show XP and money for each quest",
     tip = "Next to each quest, and the route's total in the title's tooltip." })
-def({ key = "trackerDone", type = "bool", default = true, parent = "tracker", label = "Show finished stops (ticked off)" })
+def({ key = "trackerDone", type = "bool", default = true, parent = "tracker", label = "Show stops just finished (ticked off)",
+    tip = "Each finished stop stays ticked off at the top for a minute and a half, three at most." })
 def({ key = "objectiveFooter", type = "bool", default = true, parent = "tracker", label = "List objectives left out (and why)" })
 def({ key = "replanNotice", type = "bool", default = true, parent = "tracker", label = "Say when the route changes",
     tip = "After a re-plan that changes the order or adds stops, the tracker shows the new stop count and time for a few seconds." })

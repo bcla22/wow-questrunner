@@ -41,8 +41,8 @@ redraws the route. Nothing needs setting up.
 
 ## Minimap button and data broker
 
-The minimap button shows progress (`3/7`) and, in its tooltip, what to do next, the time left and
-what you've earned this run.
+The minimap button's tooltip shows what to do next, the time left, and the quests, objectives, XP
+and money done this run.
 
 | Click | Does |
 |---|---|
@@ -52,7 +52,7 @@ what you've earned this run.
 | Drag | Move the button around the minimap's edge |
 
 If a data broker display (Titan Panel, Bazooka, ChocolateBar, ...) is installed, the same entry
-appears there, with status text such as `3/7 · 12 min`, `done` or `no route`. Setting: **Minimap
+appears there, with status text such as `4 quests  3 obj  12 min` (what's left), `done` or `no route`. Setting: **Minimap
 button**.
 
 ## Flight master map

@@ -71,5 +71,5 @@ ns.On("ROUTE_COMPLETE", function(sm)
     local s = S()
     if not s:Get("enabled") then return end
     if s:Get("alertComplete") then C().Alert("complete", "Route done.", 0.3, 1, 0.3) end
-    if s:Get("summary") then ns.Print("run summary: " .. ns.Tracker.SummaryText(sm) .. ".") end
+    if s:Get("summary") then ns.Print("run summary: " .. ns.UICommon.SummaryText(sm) .. ".") end
 end)

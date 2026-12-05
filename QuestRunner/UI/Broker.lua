@@ -1,4 +1,5 @@
--- Minimap button and data broker entry: progress and time left at a glance. Left-click shows or
+-- Minimap button and data broker entry: what's left and the time it takes at a glance, and what
+-- this run has done in the tooltip. Left-click shows or
 -- hides the tracker, right-click opens the route menu, Shift-click re-plans. The button can be
 -- dragged around the minimap's edge. When a LibDataBroker display (Titan Panel, Bazooka,
 -- ChocolateBar, ...) is installed, the same entry appears there; LibDataBroker is optional and only
@@ -15,16 +16,14 @@ local button, ldbObject
 
 local function S() return ns.Settings end
 
----Short status: "3/7 · 12 min", "done", or "no route".
+---Short status: "4 quests  2 obj  12 min", "done", or "no route".
 function Broker.Text()
     local route = ns.Route.current
-    local doneQ, leftQ, doneO, leftO = ns.Route.Counts()
     if not route or #route.legs == 0 then
+        local doneQ, _, doneO = ns.Route.Counts()
         return (doneQ + doneO > 0) and "done" or "no route"
     end
-    local text = ("%d/%d"):format(doneQ, doneQ + leftQ)
-    if doneO + leftO > 0 then text = text .. (" +%d obj"):format(leftO) end
-    return text .. "  " .. ns.Util.Duration(ns.Route.RemainingTime())
+    return ns.UICommon.LeftText(false) .. "  " .. ns.Util.Duration(ns.Route.RemainingTime())
 end
 
 function Broker.Tooltip(tt)
@@ -37,8 +36,8 @@ function Broker.Tooltip(tt)
     else
         tt:AddLine("Nothing to turn in right now.", 1, 1, 1)
     end
-    local P = ns.Route.progress
-    if P.xp > 0 or P.money > 0 then tt:AddLine("Earned this run: " .. ns.UICommon.RewardText(P.xp, P.money)) end
+    local run = ns.UICommon.RunText()
+    if run then tt:AddLine(run, 0.8, 0.8, 0.8, true) end
     tt:AddLine("Left-click: show / hide the tracker", 0.5, 1, 0.5)
     tt:AddLine("Right-click: menu", 0.5, 1, 0.5)
     tt:AddLine("Shift-click: re-plan", 0.5, 1, 0.5)
