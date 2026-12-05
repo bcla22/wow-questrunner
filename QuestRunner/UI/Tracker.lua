@@ -5,7 +5,8 @@
 -- changes the route a short notice says how. When the route is done it shows the run's summary.
 -- Drag by the title; click the title to collapse; click a stop to go there next; right-click the
 -- title or a stop for a menu (UI/Menu.lua). An objective stop is listed under its quest's name, the
--- objective and its progress on the line below. Hover a quest for its objectives, text and turn-in
+-- objective and its progress on the line below; so is a turn-in stop for one quest, with the NPC
+-- (and the reward) below. A stop that hands in several quests is listed under the NPC. Hover a quest for its objectives, text and turn-in
 -- NPC; click it to open it in the quest log. The notes at the bottom (quests left out of the route)
 -- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
@@ -527,9 +528,9 @@ function Tracker.Refresh()
             expiring(doneEnds)
             for _, d in ipairs(recent) do
                 local _
-                if d.objective then
-                    -- Quest name first, the objective done under it, or after the name when
-                    -- quest lines are hidden (so two done objectives of one quest stay apart).
+                if d.objective or #d.quests == 1 then
+                    -- Quest name first, the objective done (or the NPC it was handed in to) under
+                    -- it, or after the name when quest lines are hidden.
                     local title = d.quests[1]
                     local other = title and d.name ~= title
                     local label = title or d.name
@@ -540,10 +541,10 @@ function Tracker.Refresh()
                     end
                 else
                     _, y = addRow(y, "stop", CHECK .. d.name, 0.5, 0.5, 0.5)
-                end
-                if showQuests and not d.objective then
-                    for _, title in ipairs(d.quests) do
-                        _, y = addRow(y, "quest", title, 0.45, 0.45, 0.45)
+                    if showQuests then
+                        for _, title in ipairs(d.quests) do
+                            _, y = addRow(y, "quest", title, 0.45, 0.45, 0.45)
+                        end
                     end
                 end
             end
@@ -562,13 +563,17 @@ function Tracker.Refresh()
             local r, g, b = 1, 0.82, 0
             if isObj then r, g, b = OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] end
             if i == 1 then r, g, b = 0.3, 1, 0.3 end
-            local label = st.name
-            if isObj then
-                -- The quest's name is the stop; the objective goes on the line under it, or after
-                -- the name when quest lines are hidden.
-                label = st.quest.title
-                if not showQuests and (st.name ~= st.quest.title or progressText(st) ~= "") then
+            -- An objective stop, or a turn-in stop for one quest, is named after its quest: the
+            -- objective (or the NPC) goes on the line under it, or after the name when quest lines
+            -- are hidden. A stop that hands in several quests is named after its NPC.
+            local single = C().SingleTurnIn(st)
+            local quest = isObj and st.quest or single
+            local label = quest and quest.title or st.name
+            if quest and not showQuests then
+                if isObj and (st.name ~= quest.title or progressText(st) ~= "") then
                     label = label .. " - " .. objectiveText(st)
+                elseif single and st.name ~= quest.title then
+                    label = label .. " - " .. st.name
                 end
             end
             local row
@@ -606,7 +611,7 @@ function Tracker.Refresh()
                         if reward ~= "" then suffix = "  " .. reward end
                     end
                     local qrow
-                    qrow, y = addRow(y, "quest", q.title .. suffix, 0.85, 0.85, 0.85)
+                    qrow, y = addRow(y, "quest", (single and st.name or q.title) .. suffix, 0.85, 0.85, 0.85)
                     Tracker.QuestRow(qrow, q)
                 end
             end
