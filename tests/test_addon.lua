@@ -212,6 +212,39 @@ check(not trackerTexts():find("Wolves of Elwynn"), "compact mode hides quest nam
 S:Set("trackerCompact", false)
 noErrors("tracker modes")
 
+-- The objectives switch under the title sets `objectives` and re-plans.
+do
+    local function modeButton(value)
+        for _, b in ipairs(tracker.modeButtons) do if b.mode.value == value then return b end end
+    end
+    local function hasObjective()
+        for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "objective" then return true end end
+        return false
+    end
+    check(tracker.modeBar:IsVisible() and #tracker.modeButtons == 3, "the objectives switch is shown under the title")
+    check(modeButton("along").active and not modeButton("off").active, "the switch marks the current setting (along)")
+    check(trackerTexts():find("Along the way"), "the switch's buttons are labelled")
+    local off = modeButton("off")
+    off._scripts.OnEnter(off)
+    check(table.concat(G.GameTooltip._lines, "\n"):find("Only quests ready to turn in"), "a switch button explains itself on hover")
+    off._scripts.OnClick(off, "LeftButton")
+    H.Advance(2)
+    check(S:Get("objectives") == "off", "clicking Turn-ins sets objectives to off")
+    check(off.active and not modeButton("along").active, "the switch follows the setting")
+    check(Route.current and #Route.current.legs > 0 and not hasObjective(), "turn-ins only: no objective stops after the re-plan")
+    S:Set("objectives", "all")
+    check(modeButton("all").active, "changing the setting elsewhere updates the switch")
+    local along = modeButton("along")
+    along._scripts.OnClick(along, "LeftButton")
+    H.Advance(2)
+    check(S:Get("objectives") == "along" and hasObjective(), "back to along the way: the objective returns")
+    S:Set("trackerModeBar", false)
+    check(not tracker.modeBar:IsShown(), "the switch can be hidden")
+    S:Set("trackerModeBar", true)
+    H.banners = {} -- the re-plans above may announce a new next stop; later checks read the last banner
+    noErrors("objectives switch")
+end
+
 local function findItem(node, pattern)
     for _, it in ipairs(node.items) do
         if it.text and it.text:find(pattern) then return it end

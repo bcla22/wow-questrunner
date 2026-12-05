@@ -91,6 +91,7 @@ The movable list of stops. Right-click its title in game for quick options. In g
 |---|---|---|---|---|
 | Show the turn-in tracker | `tracker` | on | on, off | A movable list of the stops in order, with progress. Drag it by its title. |
 | Compact tracker | `trackerCompact` | off | on, off | Only the next three stops and what to do next, without quest names or finished stops. *Used only while "Show the turn-in tracker" is on.* |
+| Show the objectives switch | `trackerModeBar` | on | on, off | Three small buttons under the title (Turn-ins, Along the way, All) that set "Objectives of open quests" in one click. *Used only while "Show the turn-in tracker" is on.* |
 | Show what to do next | `trackerAction` | on | on, off | A line under the title saying what the next step is, such as "Fly Stormwind to Lakeshire" or "Kill Murloc 4/10". *Used only while "Show the turn-in tracker" is on.* |
 | Show travel time or distance for each stop | `trackerDistance` | on | on, off | *Used only while "Show the turn-in tracker" is on.* |
 | Each stop shows | `trackerMeasure` | `time` | `time`: Travel time<br>`distance`: Distance<br>`both`: Time and distance | Travel time counts flights, boats and objective work; distance is a straight line. *Used only while "Show travel time or distance for each stop" is on.* |

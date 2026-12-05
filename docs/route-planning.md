@@ -29,7 +29,9 @@ These are listed at the bottom of the tracker, with the reason.
 
 ## Open quest objectives
 
-The **Objectives of open quests** setting (`objectives`) decides how many open quests join:
+The **Objectives of open quests** setting (`objectives`) decides how many open quests join. Switch it in one click with the buttons under the
+[tracker's](tracker.md#what-it-shows) title (Turn-ins, Along the way, All), or from the tracker's
+right-click menu:
 
 | Mode | What happens |
 |---|---|
