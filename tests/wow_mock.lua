@@ -342,12 +342,12 @@ return function()
     G.GetQuestLogSpecialItemCooldown = function() return 0, 0, 1 end
     G.IsQuestLogSpecialItemInRange = function() return 1 end
 
-    -- HereBeDragons stand-in: map percentages -> world yards, 1000 yd per map. Map 1411 is on
-    -- continent 1, everything else on continent 0.
-    local function mapInst(map) return map == 1411 and 1 or 0 end
+    -- HereBeDragons stand-in: map percentages -> world yards, 1000 yd per map. Maps 1411 and 1414
+    -- (its continent) are on continent 1, everything else on continent 0 (1415 is its continent).
+    local function mapInst(map) return (map == 1411 or map == 1414) and 1 or 0 end
     G.__HBD = {
-        mapData = {},
-        GetAllMapIDs = function() return {} end,
+        mapData = { [1415] = { mapType = 2, instance = 0 }, [1414] = { mapType = 2, instance = 1 } },
+        GetAllMapIDs = function() return { 1415, 1414 } end,
         GetPlayerWorldPosition = function() local p = H.player; return p.x, p.y, p.inst end,
         GetWorldCoordinatesFromZone = function(_, mx, my, map) return mx * 1000, my * 1000, mapInst(map) end,
         GetZoneCoordinatesFromWorldInstance = function(_, x, y, inst, map)
@@ -362,6 +362,7 @@ return function()
     G.__HBDPins = {
         AddMinimapIconWorld = function() H.minimapIcons = H.minimapIcons + 1 end,
         RemoveAllMinimapIcons = function() H.minimapIcons = 0 end,
+        GetMinimapView = function() return 1000, false end, -- yards to the edge, not rotating
     }
 
     -- LibDataBroker, as another addon would provide it.

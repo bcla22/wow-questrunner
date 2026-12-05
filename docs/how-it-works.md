@@ -35,7 +35,10 @@ flowchart LR
 4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
    known flight points and the boats and zeppelins your faction can use. It precomputes the
    fastest time between every pair of network nodes, and returns a `cost(a, b)` function in
-   seconds plus an `explain(a, b)` that lists the steps.
+   seconds plus an `explain(a, b)` that lists the steps. Walks are straight lines times the
+   ground path factor, or the real distance where
+   **[`Core/Walks.lua`](../QuestRunner/Core/Walks.lua)** has measured it with Shortest Path
+   Forever (optional; see [Walking paths](route-solver.md#walking-paths)).
 5. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
    used now and where it goes.
 6. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
@@ -86,6 +89,7 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `FLIGHTS_CHANGED` | | New flight points were learned |
 | `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
 | `HEARTH_USED` | | The player arrived by hearthstone |
+| `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the bend the arrow heads for changed (maps and arrow redraw) |
 
 ## When planning happens
 

@@ -1,5 +1,5 @@
 -- Small helpers shared by the UI: time, money and number text, the "what to do next" sentence, how
--- a re-plan changed the route, and dashed-line geometry.
+-- a re-plan changed the route, dashed-line geometry and where a point stands along a walking path.
 --
 -- Pure Lua like the solver: no game API calls, so tests/test_util.lua can run it outside the client.
 -- Callers gather the game state and pass it in.
@@ -150,6 +150,102 @@ function Util.Dashes(x1, y1, x2, y2, dash, gap, maxDashes)
         t = t + period
     end
     return out
+end
+
+---Where a point stands along a path (a list of {x, y} points): how far it is from the path, the
+---segment it is nearest (the index of that segment's first point), the nearest spot on it, and how
+---long the path is from that spot to its end. nil for a path of fewer than two points.
+---@return number? off, integer? index, number? sx, number? sy, number? remaining
+function Util.PathProgress(points, px, py)
+    local n = points and #points or 0
+    if n < 2 then return nil end
+    local bestD, bestI, bestX, bestY = math.huge, 1, points[1].x, points[1].y
+    for i = 1, n - 1 do
+        local a, b = points[i], points[i + 1]
+        local dx, dy = b.x - a.x, b.y - a.y
+        local len2 = dx * dx + dy * dy
+        local t = 0
+        if len2 > 0 then t = max(0, min(1, ((px - a.x) * dx + (py - a.y) * dy) / len2)) end
+        local sx, sy = a.x + dx * t, a.y + dy * t
+        local ex, ey = px - sx, py - sy
+        local d = ex * ex + ey * ey
+        if d < bestD then bestD, bestI, bestX, bestY = d, i, sx, sy end
+    end
+    local nx, ny = points[bestI + 1].x - bestX, points[bestI + 1].y - bestY
+    local remaining = sqrt(nx * nx + ny * ny)
+    for i = bestI + 1, n - 1 do
+        local a, b = points[i], points[i + 1]
+        local dx, dy = b.x - a.x, b.y - a.y
+        remaining = remaining + sqrt(dx * dx + dy * dy)
+    end
+    return sqrt(bestD), bestI, bestX, bestY, remaining
+end
+
+---The first point of a path still ahead of someone at (px, py): after the stretch they are nearest,
+---skipping any bend they are already past, i.e. beyond it both along the way into it and along
+---the way out (a corner they cut). nil for a path of fewer than two points.
+---idx: PathProgress's segment index, when the caller has it already.
+---@return integer? index
+function Util.PathAhead(points, px, py, idx)
+    if not idx then idx = select(2, Util.PathProgress(points, px, py)) end
+    if not idx then return nil end
+    local k = idx + 1
+    while k < #points do
+        local a, b, c = points[k - 1], points[k], points[k + 1]
+        local ex, ey = px - b.x, py - b.y
+        local into = ex * (b.x - a.x) + ey * (b.y - a.y)
+        local out = ex * (c.x - b.x) + ey * (c.y - b.y)
+        if into <= 0 or out <= 0 then break end
+        k = k + 1
+    end
+    return k
+end
+
+-- One edge of the Liang-Barsky clip: narrows [t0, t1], or nil when the segment misses.
+local function clipEdge(p, q, t0, t1)
+    if p == 0 then
+        if q < 0 then return nil end
+        return t0, t1
+    end
+    local t = q / p
+    if p < 0 then
+        if t > t1 then return nil end
+        if t > t0 then t0 = t end
+    else
+        if t < t0 then return nil end
+        if t < t1 then t1 = t end
+    end
+    return t0, t1
+end
+
+---The part of a segment inside a circle of radius r round (0, 0), or inside the square from -r to
+---r when `square` (the minimap's view). nil when none of it is.
+---@return number? x1, number? y1, number? x2, number? y2
+function Util.ClipSegment(x1, y1, x2, y2, r, square)
+    local dx, dy = x2 - x1, y2 - y1
+    local t0, t1 = 0, 1
+    if square then
+        t0, t1 = clipEdge(-dx, x1 + r, t0, t1)
+        if t0 then t0, t1 = clipEdge(dx, r - x1, t0, t1) end
+        if t0 then t0, t1 = clipEdge(-dy, y1 + r, t0, t1) end
+        if t0 then t0, t1 = clipEdge(dy, r - y1, t0, t1) end
+        if not t0 then return nil end
+    else
+        local a = dx * dx + dy * dy
+        local c = x1 * x1 + y1 * y1 - r * r
+        if a == 0 then
+            if c > 0 then return nil end
+            return x1, y1, x2, y2
+        end
+        local b = 2 * (x1 * dx + y1 * dy)
+        local disc = b * b - 4 * a * c
+        if disc < 0 then return nil end
+        local s = sqrt(disc)
+        t0 = max(t0, (-b - s) / (2 * a))
+        t1 = min(t1, (-b + s) / (2 * a))
+    end
+    if t0 > t1 then return nil end
+    return x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1
 end
 
 ---Picks evenly spread items, at most n of them (spawn dots on the map).

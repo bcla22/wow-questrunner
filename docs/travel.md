@@ -23,6 +23,31 @@ Real paths wind around hills, rivers and walls, so walking time is multiplied by
 path factor** (`walkFactor`, default 1.3). Raise it if the route runs where flying would be
 quicker. Set it to 1 to treat every walk as a straight line.
 
+### Walking paths from Shortest Path Forever
+
+If the [Shortest Path Forever](https://www.curseforge.com/projects/1708599) addon is installed,
+QuestRunner asks it how far each walk really is. Its walking maps are built from the game's
+terrain, so they go around mountains, cliffs, walls and water. **Use Shortest Path Forever's
+walking paths** (`walkingPaths`, on by default) turns this on or off. Off, or without the addon,
+walks are straight lines times the ground path factor.
+
+With walking paths on:
+
+- The route is first planned with straight lines, so it shows up straight away. Shortest Path
+  Forever then measures the walks in the background. Where a walk turns out much longer than
+  guessed, the route is planned again, at most every 20 seconds.
+- The walk from where you stand, and the next few legs, are drawn on the world map along their
+  bends ([Maps and minimap](maps.md#walking-paths)). The arrow and the minimap line point at the
+  next bend instead of straight at the stop ([Guidance](guidance.md#the-arrow)).
+- The ground path factor still applies wherever Shortest Path Forever has no answer: inside
+  dungeons, before a walk is measured, or where it finds no way on foot.
+- Shortest Path Forever doesn't answer during combat. Measuring carries on when combat ends.
+- Walks between flight points and docks are still straight lines.
+
+Only Shortest Path Forever's walking estimates are used. Its own guidance, arrow and journeys
+stay as they are, and QuestRunner never starts one. `/qr debug` has a `walking paths:` line that
+shows what it is doing.
+
 ## Flight paths
 
 With **Use flight paths when faster** (`useFlights`) on, a leg goes by air when running to a flight

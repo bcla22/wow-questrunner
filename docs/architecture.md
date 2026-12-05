@@ -80,7 +80,9 @@ changes apply without a reload. Stored values that no longer validate are droppe
 
 TomTom ([`UI/Nav.lua`](../QuestRunner/UI/Nav.lua)), OpenMap's stitched map (`OpenMapAPI`, in
 [`UI/MapLines.lua`](../QuestRunner/UI/MapLines.lua)), OpenMap's recorded flight points
-(`OpenMapCharDB`, in [`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)), and LibDataBroker
+(`OpenMapCharDB`, in [`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)), Shortest Path
+Forever's walking estimates and paths (`ShortestPathForever.API`, in
+[`Core/Walks.lua`](../QuestRunner/Core/Walks.lua)), and LibDataBroker
 ([`UI/Broker.lua`](../QuestRunner/UI/Broker.lua)) are all detected at runtime and must stay
 optional. Questie is the one required dependency: see [quest data](quest-data.md).
 

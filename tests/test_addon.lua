@@ -628,6 +628,137 @@ do
 end
 noErrors("tomtom arrow")
 
+-- Shortest Path Forever's walking paths ---------------------------------------------------------
+do
+    check(not ns.Walks.Active(), "no walking paths without Shortest Path Forever")
+    -- A stand-in for its API: every walk is three times the straight line (a ridge in the way), and
+    -- each path bends through a point beside the middle. Answers come later, as SPF's do. The mock's
+    -- maps are all 1000 yd across from the same corner, so a place is world yards / 1000.
+    local calls = { estimates = 0, paths = 0, live = 0 }
+    local refuse
+    local navVersion = "nav/test"
+    G.ShortestPathForever = { API = { version = 2, minor = 16,
+        NavVersion = function() return navVersion end,
+        EstimateWalks = function(owner, from, targets, cb)
+            if refuse then return nil, refuse end
+            calls.estimates = calls.estimates + 1
+            check(type(owner) == "string" and #targets >= 1 and #targets <= 256, "EstimateWalks gets an owner and 1-256 targets")
+            G.C_Timer.After(0.2, function()
+                local out = {}
+                for i, t in ipairs(targets) do
+                    out[i] = math.sqrt(((t.x - from.x) * 1000) ^ 2 + ((t.y - from.y) * 1000) ^ 2) * 3
+                end
+                cb(out)
+            end)
+            return function() end
+        end,
+        WalkPath = function(owner, from, to, cb)
+            if refuse then return nil, refuse end
+            if from == "player" then
+                calls.live = calls.live + 1
+                from = { map = 1415, x = H.player.x / 1000, y = H.player.y / 1000 }
+            else
+                calls.paths = calls.paths + 1
+            end
+            local mid = { map = from.map, x = (from.x + to.x) / 2 + 0.05, y = (from.y + to.y) / 2 }
+            G.C_Timer.After(0.2, function()
+                cb({ waypoints = { from, mid, to }, yards = 999, navVersion = navVersion })
+            end)
+            return function() end
+        end,
+    } }
+    local wasAt = H.player
+    H.player = { x = 150, y = 300, inst = 0 }
+    S:Set("arrowSource", "builtin")
+    Route.Plan("test")
+    H.Advance(12)
+    check(ns.Walks.Active() and calls.estimates > 0, "walks are measured once SPF is there (" .. calls.estimates .. " searches)")
+    check(Route.current.reason == ns.Walks.REFINE_REASON and ns.Walks.stats.replans >= 1,
+        "walks well off the guess re-plan the route (" .. tostring(Route.current.reason) .. ")")
+    local a, b
+    for _, leg in ipairs(Route.current.legs) do
+        if leg.cand.inst == 0 then if a then b = b or leg.cand else a = leg.cand end end
+    end
+    local yards = a and b and ns.Walks.Yards(a, b)
+    local line = a and b and math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+    check(yards and math.abs(yards - line * 3) < 30, ("a walk between two stops is SPF's (%s yd, straight %s)"):format(tostring(yards), tostring(line)))
+    check(yards and math.abs(ns.Walks.Time(a, b) - yards / ns.Flights.GroundSpeed()) < 0.01, "and timed at your ground speed")
+
+    -- The arrow heads for the live path's bend, the map draws the bends.
+    local target = Route.NavTarget(Route.Next())
+    local bend, along = ns.Walks.Steer(target)
+    check(calls.live > 0 and bend and along and along > 0, ("the arrow follows the live path (%d asked, bend %s)"):format(calls.live, tostring(bend)))
+    check(calls.paths > 0, "the next legs' paths are asked for (" .. calls.paths .. ")")
+    -- Running on along it: the live path is asked for again from where you are.
+    local asked = calls.live
+    H.Advance(4)
+    check(calls.live == asked, "standing still keeps the live path")
+    H.player = { x = H.player.x + 15, y = H.player.y + 25, inst = 0 }
+    H.Advance(4)
+    check(calls.live > asked, "moving on asks for the live path again")
+    H.Advance(0.2)
+    local mm = ns.MinimapUI.stats
+    check(mm.path and mm.lines == 2 and not mm.edge, ("the minimap line follows the live path (%d pieces)"):format(mm.lines))
+    -- Zoomed in, the stop is off the minimap: its pin moves to where the path leaves it.
+    local view = G.__HBDPins.GetMinimapView
+    G.__HBDPins.GetMinimapView = function() return 40, false end
+    H.Advance(0.2)
+    check(mm.edge and mm.lines >= 1, "zoomed in, the next stop's pin sits where the path leaves the minimap")
+    G.__HBDPins.GetMinimapView = view
+    H.Advance(0.2)
+    check(not mm.edge, "zoomed out again, the pin is back on the stop")
+    ns.MapLines.Redraw()
+    H.Advance(0.5)
+    local withPaths = ns.MapLines.stats.lines
+    S:Set("walkingPaths", false)
+    H.Advance(1)
+    ns.MapLines.Redraw()
+    H.Advance(0.5)
+    check(ns.MapLines.stats.lines < withPaths, ("walks drawn with their bends (%d lines, %d straight)"):format(withPaths, ns.MapLines.stats.lines))
+    check(not ns.Walks.Active() and ns.Walks.Steer(target) == nil and ns.Walks.Time(a, b) == nil,
+        "turning walking paths off goes back to straight lines")
+    check(Route.current.reason ~= ns.Walks.REFINE_REASON, "and plans again")
+    check(not ns.MinimapUI.stats.path and ns.MinimapUI.stats.lines <= 1, "and the minimap line is straight again (" .. ns.MinimapUI.stats.lines .. ")")
+
+    -- Refused in combat: the searches wait for it to end.
+    refuse, H.combat = "combat", true
+    local before = calls.estimates
+    S:Set("walkingPaths", true)
+    H.Advance(2)
+    check(calls.estimates == before and ns.Walks.stats.refused == "combat", "no searches in combat")
+    refuse, H.combat = nil, false
+    H.Fire("PLAYER_REGEN_ENABLED")
+    H.Advance(4)
+    check(calls.estimates > before, "searches go on after combat")
+    -- New walking data: what was learnt is dropped and measured again.
+    H.Advance(25)
+    before = calls.estimates
+    navVersion = "nav/test2"
+    Route.Plan("test")
+    H.Advance(4)
+    check(calls.estimates > before, "new walking data is measured again")
+    -- No walking map here: straight lines, no errors.
+    refuse = "nodata"
+    S:Set("walkingPaths", false)
+    S:Set("walkingPaths", true)
+    H.Advance(4)
+    check(ns.Walks.stats.refused == "nodata" and Route.current, "a place without a walking map keeps straight lines")
+    refuse = nil
+    local printed = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    local said = table.concat(H.prints, "\n", printed + 1)
+    check(said:find("walking paths: Shortest Path Forever API 2.16, on"), "/qr debug reports walking paths")
+    G.ShortestPathForever = nil
+    S:Set("arrowSource", "tomtom")
+    Route.Plan("test")
+    H.Advance(1)
+    check(not ns.Walks.Active(), "walking paths stop when SPF is gone")
+    H.player = wasAt
+    Route.Plan("test")
+    H.Advance(1)
+end
+noErrors("walking paths")
+
 -- Objective done, then turn everything in ----------------------------------------------------
 q4.objectives[1].have, q4.objectives[1].text, q4.complete = 10, "Murloc Forager slain: 10/10", true
 H.banners = {}

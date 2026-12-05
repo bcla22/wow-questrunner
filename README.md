@@ -52,6 +52,8 @@ Every feature can be switched off on its own in `/qr config`. See
   chat and plans nothing.
 - **Optional:** [TomTom](https://www.curseforge.com/wow/addons/tomtom) for its arrow. OpenMap
   for its stitched map and the flight points it has recorded for your character.
+  [Shortest Path Forever](https://www.curseforge.com/projects/1708599) for real walking distances
+  and paths around mountains (a setting turns it off).
 
 ## Installation
 
@@ -122,7 +124,8 @@ These come from what the game lets an addon see.
 - **Hearthstone.** Your hearth location is learned when you bind at an innkeeper or arrive by
   hearthstone. It is never guessed.
 - **Ground travel.** Distances are straight lines. The "Ground path factor" setting (default 1.3)
-  makes up for paths that wind around mountains.
+  makes up for paths that wind around mountains. With Shortest Path Forever installed, walks are
+  measured along its walking maps instead, and the map line and arrow follow the way round.
 
 If something isn't working, see [Troubleshooting](docs/troubleshooting.md).
 
@@ -167,6 +170,9 @@ behaviour.
   [Questie](https://github.com/Questie/Questie)'s QuestieDB database. QuestRunner does not ship
   any of it.
 - Flight network and boat/zeppelin routes: OpenMap's data (MIT, see `QuestRunner/NOTICE.md`).
+- Walking distances and paths around terrain: asked at runtime from
+  [Shortest Path Forever](https://github.com/cjber/shortest-path-forever)'s public API, when it is
+  installed. QuestRunner does not ship any of its code or data.
 - [HereBeDragons](https://github.com/Nevcairiel/HereBeDragons) by Nevcairiel, from Questie's
   private copy. Also LibStub (public domain) and CallbackHandler-1.0 (Ace3).
 - Auto turn-in follows the flow and safety lists of Questie's AutoQuesting.

@@ -4,6 +4,8 @@
 --
 -- All costs are seconds. A leg costs the cheapest of running straight there, or running into the
 -- network, any mix of flights, boats/zeppelins and running between them, and running out again.
+-- Running is a straight line times the ground path factor, or the real way round where Shortest
+-- Path Forever has measured it (Core/Walks.lua); runs between flight points and docks stay straight.
 -- Crossing to another continent always goes through a boat or zeppelin your faction can take.
 local _, ns = ...
 
@@ -304,6 +306,30 @@ function Flights.MapPosition(p)
     return map, x, y
 end
 
+---Seconds to walk from a to b on one continent: the real way round where Shortest Path Forever has
+---measured it (Core/Walks.lua), else the straight line at walking speed (gs, default WalkSpeed).
+function Flights.WalkTime(a, b, gs)
+    local t = ns.Walks.Time(a, b)
+    if t then return t end
+    local dx, dy = a.x - b.x, a.y - b.y
+    return sqrt(dx * dx + dy * dy) / (gs or Flights.WalkSpeed())
+end
+
+---The network nodes on p's continent nearest it in a straight line, at most NEAREST of them:
+---{ { i = node index, d = squared yards }, ... }, nearest first. nodes: Network().nodes.
+function Flights.NearestNodes(p, nodes)
+    local list = {}
+    for i, node in ipairs(nodes) do
+        if node.inst == p.inst then
+            local dx, dy = node.x - p.x, node.y - p.y
+            list[#list + 1] = { i = i, d = dx * dx + dy * dy }
+        end
+    end
+    table.sort(list, function(a, b) return a.d < b.d end)
+    for k = #list, NEAREST + 1, -1 do list[k] = nil end
+    return list
+end
+
 ---Builds the planner's cost function (seconds) and an explainer for the legs it picked.
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
@@ -314,29 +340,21 @@ function Flights.MakeCost(continentCost)
     local nodes, T = network.nodes, network.T
     local nearestCache = setmetatable({}, { __mode = "k" })
     local pairCache = setmetatable({}, { __mode = "k" })
+    local function walk(a, b) return Flights.WalkTime(a, b, gs) end
 
+    -- The nearest network nodes, timed by the walk there (measured where Shortest Path Forever has).
     local function nearest(p)
         local list = nearestCache[p]
         if list then return list end
-        list = {}
-        for i, node in ipairs(nodes) do
-            if node.inst == p.inst then
-                local dx, dy = node.x - p.x, node.y - p.y
-                list[#list + 1] = { i = i, t = sqrt(dx * dx + dy * dy) / gs }
-            end
-        end
-        table.sort(list, function(a, b) return a.t < b.t end)
-        for k = #list, NEAREST + 1, -1 do list[k] = nil end
+        list = Flights.NearestNodes(p, nodes)
+        for _, e in ipairs(list) do e.t = walk(p, nodes[e.i]) end
         nearestCache[p] = list
         return list
     end
 
     local function best(a, b)
         local bestC = huge
-        if a.inst == b.inst then
-            local dx, dy = a.x - b.x, a.y - b.y
-            bestC = sqrt(dx * dx + dy * dy) / gs
-        end
+        if a.inst == b.inst then bestC = walk(a, b) end
         local bi, bj
         local nb = nearest(b)
         for _, ea in ipairs(nearest(a)) do

@@ -79,7 +79,8 @@ Which quests go into the route, and how travel between them is priced. In game: 
 | Use flight paths when faster | `useFlights` | on | on, off | Legs where running to a flight master, flying and running on is quicker than running straight there go by air. |
 | Assume all flight points are known | `flightsAssumeAll` | off | on, off | Off: only flight points this character has learned (seen at a flight master, or recorded by OpenMap). *Used only while "Use flight paths when faster" is on.* |
 | Ground travel speed | `travelSpeed` | `auto` | `auto`: Auto (mount from level 40)<br>`run`: Running<br>`mount`: Mount (60%)<br>`epic`: Epic mount (100%) | How fast you cover ground; the faster you are, the less often flying pays off. |
-| Ground path factor | `walkFactor` | 1.3 | 1 to 2, steps of 0.1 | Distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines. |
+| Ground path factor | `walkFactor` | 1.3 | 1 to 2, steps of 0.1 | Without walking paths, distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines. |
+| Use Shortest Path Forever's walking paths | `walkingPaths` | on | on, off | Needs the Shortest Path Forever addon. Walks are timed along its walking maps, around mountains, walls and water, and the map lines and arrow follow the way round. Off, or without it: straight lines times the ground path factor. |
 
 ## Tracker
 

@@ -12,6 +12,7 @@ install, how, and how updates work.
 | **[Questie](https://www.curseforge.com/wow/addons/questie)** with its QuestieDB database | Required | Every quest, NPC, object and spawn position. QuestRunner ships no quest data of its own: see [Where the quest data comes from](quest-data.md). |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Optional | Its arrow, in place of QuestRunner's small built-in one. See [Guidance](guidance.md#the-arrow). |
 | OpenMap | Optional | Its stitched world map (the route is drawn on it), and the flight points it has already recorded for your character. See [Maps and minimap](maps.md#openmaps-stitched-map) and [Travel](travel.md#how-flight-points-are-learned). |
+| [Shortest Path Forever](https://www.curseforge.com/projects/1708599) | Optional | Real walking distances and paths, around mountains and walls, instead of straight lines. See [Travel](travel.md#walking-paths-from-shortest-path-forever). |
 | A data broker display (Titan Panel, Bazooka, ChocolateBar, ...) | Optional | Shows the same progress entry as the minimap button. |
 
 Without Questie, QuestRunner prints one message in chat and plans nothing:

@@ -169,11 +169,11 @@ function Route.Clear()
     if Route.current then publish(nil) end
 end
 
--- Seconds to walk a straight line between two points on one continent, or nil.
+-- Seconds to walk between two points on one continent (the real way round when Shortest Path
+-- Forever has measured it, else a straight line), or nil.
 local function walkTime(a, b)
     if not (a and b) or a.inst ~= b.inst then return nil end
-    local dx, dy = a.x - b.x, a.y - b.y
-    return math.sqrt(dx * dx + dy * dy) / ns.Flights.WalkSpeed()
+    return ns.Flights.WalkTime(a, b)
 end
 
 local function buildResult(input, legs, total, method, unknown, skipped, reason)
@@ -315,6 +315,7 @@ function Route.Plan(reason, fixedFirstKey)
         result.mode = mode
         result.objLeft = objLeft or {}
         result.openHidden = openHidden
+        result.fixedFirstKey = fixedFirstKey
         ns.Debug(("planned (%s): %d stops, %ds, %s"):format(reason or "?", #legs, total, method))
         publish(result)
     end
@@ -377,6 +378,14 @@ function Route.Plan(reason, fixedFirstKey)
     solving = { co = co }
     solveFrame:SetScript("OnUpdate", step)
     step() -- small routes finish right away
+end
+
+---Plans again because Shortest Path Forever measured walks the route had guessed (Core/Walks.lua),
+---keeping a stop the player chose to do first.
+function Route.Refine()
+    if not S:Get("enabled") or not Route.current then return end
+    if solving then ns.After(2, Route.Refine); return end
+    Route.Plan(ns.Walks.REFINE_REASON, Route.current.fixedFirstKey)
 end
 
 ---Drops quests that are no longer ready and stops that have none left, keeping the order.
@@ -456,8 +465,15 @@ function Route.LegTime(leg, index)
             local ok, c = pcall(Route.costFn, landing, leg.cand)
             if ok and c then travel = rest + c end
         elseif px then
-            local ok, c = pcall(Route.costFn, { x = px, y = py, inst = pinst }, leg.cand)
-            if ok and c then travel = c end
+            -- On foot along a measured path: what is left of it. Otherwise priced from here.
+            local _, yards
+            if not leg.transit then _, yards = ns.Walks.Steer(leg.cand, px, py, pinst) end
+            if yards then
+                travel = yards / ns.Flights.GroundSpeed()
+            else
+                local ok, c = pcall(Route.costFn, { x = px, y = py, inst = pinst }, leg.cand)
+                if ok and c then travel = c end
+            end
         end
         -- Inside an objective area there is nothing left to travel.
         local cand = leg.cand
@@ -598,6 +614,7 @@ local throttledQuestsChanged = ns.Throttle(0.5, onQuestsChanged)
 local REPLAN_KEYS = {
     ["*"] = true, enabled = true, respectTracking = true, crossContinent = true, includeDungeons = true,
     useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
+    walkingPaths = true,
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
 }
 

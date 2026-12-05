@@ -9,7 +9,7 @@
 ## X-License: GPL-3.0-or-later
 ## X-Website: https://github.com/bcla22/wow-questrunner
 ## Dependencies: Questie
-## OptionalDeps: QuestieDB, TomTom, OpenMap
+## OptionalDeps: QuestieDB, TomTom, OpenMap, ShortestPathForever
 ## SavedVariables: QuestRunnerDB
 ## SavedVariablesPerCharacter: QuestRunnerCharDB
 
@@ -30,6 +30,7 @@ Core\Stops.lua
 Core\Objectives.lua
 Core\Hearth.lua
 Core\Flights.lua
+Core\Walks.lua
 Core\Route.lua
 
 UI\Common.lua

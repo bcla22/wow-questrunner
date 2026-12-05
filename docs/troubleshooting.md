@@ -49,7 +49,8 @@ usual reasons:
   while a flight map is open. See [Travel](travel.md#how-flight-points-are-learned).
 - **Check Use flight paths when faster** is on.
 - **Raise the ground path factor.** Straight-line distances underestimate winding paths. Try
-  1.5.
+  1.5. Or install [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever),
+  which measures the real way round.
 - **Check your ground speed.** With an epic mount, flights pay off less often. **Ground travel
   speed** set to `auto` assumes a normal mount from level 40.
 
@@ -103,6 +104,8 @@ objective not in route: The Fargodeep Mine [62] (Kobold Vermin slain) - too far 
 data: Questie 11.x.x, QuestieDB x.x.x
 OpenMap: ...
 map layer: ...
+walking paths: Shortest Path Forever API 2.16, on; 14 searches (0 failed), 812 walks known, 0 queued, 4 paths, 1 re-plans
+live path: 6 points, 412 yd
 ```
 
 | Line | Meaning |
@@ -114,6 +117,7 @@ map layer: ...
 | `not in data`, `unticked`, `skipped`, `objective not in route` | What was left out, and why |
 | `data:` | The Questie and QuestieDB versions being read |
 | `OpenMap:`, `map layer:` | How the route was last drawn on the world map, for drawing problems |
+| `walking paths:`, `live path:` | Whether [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) is installed and used, how many walks it has measured, any refusal (`combat`, `nodata` where it has no walking map), and the path the arrow follows |
 
 Include this output when you report a routing problem. For more detail, turn on **Debug output in
 chat** (`/qr set debug on`) to see each plan as it happens.
@@ -131,7 +135,8 @@ These come from what the game lets an addon see.
 
 > [!NOTE]
 > **Ground travel** is measured in straight lines, corrected by the ground path factor. Mountains,
-> rivers and buildings aren't known.
+> rivers and buildings aren't known, unless
+> [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) is installed.
 
 > [!NOTE]
 > **Targeting and the quest item button** can't change during combat. They catch up when combat
