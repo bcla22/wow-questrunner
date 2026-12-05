@@ -56,6 +56,7 @@ QuestRunner/              the addon; this folder is what ships
   Core/                   Init (namespace, events, messages), QuestData (quest data read live
                           from Questie), Settings, Util (pure text/geometry helpers), Solver,
                           QuestLog, Stops, Objectives, Hearth, Flights (travel network + costs),
+                          Walks (Shortest Path Forever's walking distances and paths, optional),
                           Route (planner), Slash (/qr, first-login tips)
   UI/                     Common (shared stop tooltip, next-action text, alerts output), Menu
                           (right-click menus), MapLines (world map), Minimap, Nav (arrow),
@@ -93,7 +94,8 @@ dist/  .venv/            local, untracked
   messages are `INIT`, `LOGIN`, `SETTING_CHANGED` (key, value; key `"*"` means everything may
   have changed), `ROUTE_UPDATED` (route or nil; a route that replaced another carries `.change`),
   `PROGRESS_UPDATED`, `OBJECTIVE_DONE` (progress entry), `ROUTE_COMPLETE` (run summary),
-  `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED` and `DATA_READY` (the
+  `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
+  walking paths, or a new bend for the arrow) and `DATA_READY` (the
   quest data can be read). UI modules listen for `ROUTE_UPDATED`
   and never call the planner's internals.
 - **Errors are contained.** Event handlers and message listeners run under `pcall`, and errors
@@ -125,8 +127,10 @@ dist/  .venv/            local, untracked
 - **Units.** Costs are seconds, distances world yards, speeds yards per second. The constants
   live at the top of `Core/Flights.lua` and `Core/Route.lua`.
 - **Optional integrations** are detected at runtime and must stay optional: TomTom
-  (`UI/Nav.lua`), OpenMap's stitched map (`UI/MapLines.lua` via `OpenMapAPI`) and OpenMap's
-  recorded flight points (`OpenMapCharDB`, read in `Core/Flights.lua`).
+  (`UI/Nav.lua`), OpenMap's stitched map (`UI/MapLines.lua` via `OpenMapAPI`), OpenMap's
+  recorded flight points (`OpenMapCharDB`, read in `Core/Flights.lua`) and Shortest Path
+  Forever's walking estimates and paths (`ShortestPathForever.API`, `Core/Walks.lua`, behind the
+  `walkingPaths` setting; only its query functions, never its guidance).
 - **Questie is a required dependency** (`## Dependencies: Questie`). See below.
 
 ## Libraries

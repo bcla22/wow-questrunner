@@ -157,6 +157,7 @@ SlashCmdList.QUESTRUNNER = function(msg)
     elseif cmd == "debug" then
         dumpRoute()
         ns.MapLines.Diagnose()
+        ns.Walks.Diagnose()
     else
         for _, line in ipairs(HELP) do ns.Print(line) end
     end

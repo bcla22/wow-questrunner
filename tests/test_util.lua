@@ -84,5 +84,47 @@ eq(#t, 10, "thin count")
 eq(t[1], 1, "thin keeps the first")
 eq(#Util.Thin({ 1, 2 }, 10), 2, "thin short list")
 
+-- Along a path: an L from (0,0) to (10,0) to (10,10).
+local path = { { x = 0, y = 0 }, { x = 10, y = 0 }, { x = 10, y = 10 } }
+local off, idx, sx, sy, rest = Util.PathProgress(path, 4, 3)
+eq(off, 3, "distance from the path")
+eq(idx, 1, "nearest segment")
+eq(sx == 4 and sy == 0, true, "nearest spot on the path")
+eq(rest, 16, "path left from there")
+off, idx, sx, sy, rest = Util.PathProgress(path, 12, 7)
+eq(off, 2, "beside the second segment")
+eq(idx, 2, "second segment")
+eq(rest, 3, "path left near the end")
+eq(sx == 10 and sy == 7, true, "nearest spot on the second segment")
+_, idx, _, _, rest = Util.PathProgress(path, 20, 20)
+eq(idx == 2 and rest == 0, true, "past the end: at the last point")
+eq(Util.PathProgress({ { x = 1, y = 1 } }, 0, 0), nil, "a path of one point")
+eq(Util.PathProgress({ { x = 1, y = 1 }, { x = 1, y = 1 } }, 1, 4), 3, "a path of two equal points")
+
+-- What is still ahead: an L from (0,0) to (10,0) to (10,10), then on to (20,10).
+local walk = { { x = 0, y = 0 }, { x = 10, y = 0 }, { x = 10, y = 10 }, { x = 20, y = 10 } }
+eq(Util.PathAhead(walk, 3, 1), 2, "on the first stretch: its end is next")
+eq(Util.PathAhead(walk, 9, 0.5), 2, "before the corner: the corner is next")
+eq(Util.PathAhead(walk, 11, 3), 3, "past the corner, beside the next stretch: the next bend")
+local zig = { { x = 0, y = 0 }, { x = 10, y = 0 }, { x = 20, y = 10 } }
+eq(Util.PathAhead(zig, 12, -1), 3, "beyond a corner both ways, nearer the way in: the corner is skipped")
+eq(Util.PathAhead(zig, 8, 1), 2, "short of the corner: the corner is next")
+eq(Util.PathAhead(walk, 12, 11), 4, "cut two corners: the end")
+eq(Util.PathAhead({ { x = 0, y = 0 } }, 0, 0), nil, "no path to follow")
+
+-- Clipping to the minimap's view.
+local function clip(...)
+    local x1, y1, x2, y2 = Util.ClipSegment(...)
+    if not x1 then return "none" end
+    return ("%.3f %.3f %.3f %.3f"):format(x1, y1, x2, y2)
+end
+eq(clip(0, 0, 2, 0, 1, false), "0.000 0.000 1.000 0.000", "a segment leaving the circle stops at its edge")
+eq(clip(2, 2, 3, 3, 1, false), "none", "a segment outside the circle")
+eq(clip(-2, 0.5, 2, 0.5, 1, false), "-0.866 0.500 0.866 0.500", "a segment crossing the circle is cut at both ends")
+eq(clip(0, 0, 2, 2, 1, true), "0.000 0.000 1.000 1.000", "a segment leaving the square stops at its corner")
+eq(clip(-3, 2, 3, 2, 1, true), "none", "a segment above the square")
+eq(clip(-0.5, -0.5, 0.5, 0.5, 1, true), "-0.500 -0.500 0.500 0.500", "a segment inside the square is whole")
+eq(clip(0.2, 0.2, 0.2, 0.2, 1, false), "0.200 0.200 0.200 0.200", "a point inside the circle")
+
 print(("util: %d checks, %d failures"):format(checks, failures))
 return failures

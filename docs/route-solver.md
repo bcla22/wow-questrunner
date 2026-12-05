@@ -70,7 +70,8 @@ The best result over all starts wins.
 `Flights.MakeCost` returns `cost(a, b)` in seconds: the cheapest of
 
 - **walking straight there:** distance ÷ (ground speed ÷ ground path factor), on the same
-  continent only, or
+  continent only, or the yards Shortest Path Forever measured along its walking map ÷ ground
+  speed, once known (see [Walking paths](#walking-paths)), or
 - **walking to one of the 6 network nodes nearest `a`**, travelling the network, and **walking
   from one of the 6 nodes nearest `b`**.
 
@@ -90,6 +91,35 @@ zeppelin), which the tracker and arrow show.
 
 Constants are at the top of [`Core/Flights.lua`](../QuestRunner/Core/Flights.lua) and
 [`Core/Route.lua`](../QuestRunner/Core/Route.lua).
+
+## Walking paths
+
+[`Core/Walks.lua`](../QuestRunner/Core/Walks.lua) feeds Shortest Path Forever's (SPF) walking
+distances into the same cost function when SPF is installed and `walkingPaths` is on. The solver
+itself doesn't change. It still only calls `cost(a, b)`.
+
+- **Measuring.** After each `ROUTE_UPDATED`, Walks queues one `EstimateWalks` search from every
+  point the route walks from: the start, every stop and the hearth. Each search goes to the
+  route's stop spawns and the 6 flight points or docks nearest that point, within 3000 yd and at
+  most 200 targets. SPF runs one search per caller at a time, under its own frame budget, so the
+  searches go one after another. A search refused in combat waits for `PLAYER_REGEN_ENABLED`.
+- **Caching.** Answers are kept for the session in 8-yard squares and used in both directions.
+  They are dropped when SPF's `NavVersion()` changes or the setting is switched. A walk SPF found
+  no way for keeps the straight-line guess.
+- **Pricing.** `Flights.MakeCost` asks `Flights.WalkTime` (which asks `Walks.Time`) first, for direct walks and for the walks
+  to and from network nodes. A measured walk costs yards ÷ ground speed, without the path factor.
+  Walks between two network nodes stay straight.
+- **Re-planning.** When an answer differs from the straight-line guess by more than 15% and
+  10 s, Walks calls `Route.Refine()` once the queue is empty, at most every 20 s. That plan keeps
+  a stop the player chose to do first. A refined route doesn't search from its own start again,
+  since that would only lead to another re-plan while you walk. So measuring ends once the
+  route's stops are known.
+- **Paths.** `WalkPath` gives the bends of the walks in the next 4 legs for the world map. A
+  separate live path from `"player"` to the arrow's target is asked for again every 25 yd you move
+  (at most every 3 s), or when you stray more than 20 yd from it. `Util.PathAhead` skips bends
+  you've already passed (beyond them both along the way in and the way out).
+  `Walks.Steer(target)` returns the next such bend at least 12 yd ahead and the yards left along
+  the path. The arrow, the minimap line and the first leg's time use it.
 
 ## Never freezing the game
 

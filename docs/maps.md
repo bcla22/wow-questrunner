@@ -31,12 +31,20 @@ When OpenMap is installed and its stitched (seamless) map is showing, QuestRunne
 route on it in the same way, above OpenMap's own map art. Moving or zooming OpenMap's view
 redraws the route. Nothing needs setting up.
 
+### Walking paths
+
+With [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) installed and
+**Use Shortest Path Forever's walking paths** on, walks are drawn along the way you'd actually
+walk, around mountains and walls. That covers the walk from where you stand and the walks of the
+next four legs. A walk that hasn't been measured yet is drawn straight and bends once its path
+arrives. Later legs, and flights, boats and zeppelins, stay straight lines.
+
 ## Minimap
 
 | Element | What it shows | Setting |
 |---|---|---|
 | **Stop pins** | Numbered pins for nearby stops. The next stop's pin sticks to the minimap's edge when it's out of range. | **Stop pins on the minimap** |
-| **Line to the next stop** | A line from you towards the next stop | **Line to the next stop** |
+| **Line to the next stop** | A line from you towards the next stop. With [walking paths](#walking-paths) it follows the way round, and when the stop is off the minimap its pin sits where the path leaves the edge (round and square minimaps; other shapes keep the straight line). | **Line to the next stop** |
 | **Spawn dots** | The next objective's spawn points, as on the world map | **Spawn points of the next objective** (map page, World map section) |
 
 ## Minimap button and data broker

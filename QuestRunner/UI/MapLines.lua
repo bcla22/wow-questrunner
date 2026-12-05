@@ -1,5 +1,7 @@
 -- World map: route polyline from the player through every stop, plus numbered pins. Legs on foot
 -- are solid, flights and boats dashed; legs after the next one fade the further along they are.
+-- With Shortest Path Forever's walking paths (Core/Walks.lua), walks follow its bends: the next
+-- few legs, and the walk from where you stand.
 -- The next objective's spawn points show as dots inside its area. Pins share the tracker's tooltip
 -- (UI/Common.lua); click one to go there next, right-click for its menu (UI/Menu.lua).
 --
@@ -266,6 +268,28 @@ local function draw()
         end
     end
 
+    -- A walk along its path's bends once Shortest Path Forever has found them, else straight. The
+    -- walk from where you stand follows the live path from the stretch you are on.
+    local function walkSegment(p1, p2, i, kind, fromHere)
+        local pts, first
+        if fromHere then
+            pts = ns.Walks.LivePath(p2)
+            if pts then first = ns.Util.PathAhead(pts, p1.x, p1.y) or #pts end
+        else
+            pts, first = ns.Walks.Path(p1, p2), 2
+        end
+        if not pts then
+            segment(p1, p2, i, kind)
+            return
+        end
+        local last = p1
+        for k = first, #pts - 1 do
+            segment(last, pts[k], i, kind)
+            last = pts[k]
+        end
+        segment(last, p2, i, kind)
+    end
+
     -- Spawn points of the next objective, as small dots.
     local function spawnDots(c)
         local size = DOT_SIZE / scale
@@ -291,15 +315,20 @@ local function draw()
             local landing = (i == 1) and ns.Flights.InFlightTo() or nil
             if landing then
                 segment(from, landing, i, "flight")
-                segment(landing, leg.cand, i, walkKind)
+                walkSegment(landing, leg.cand, i, walkKind)
             elseif leg.steps then
                 for k, st in ipairs(leg.steps) do
                     -- The first leg's opening walk starts where you are now, not where it was planned.
-                    local p1 = (k == 1 and i == 1 and st.kind == "walk") and from or st.from
-                    segment(p1, st.to, i, st.kind == "walk" and walkKind or st.kind)
+                    local here = k == 1 and i == 1 and st.kind == "walk"
+                    local p1 = here and from or st.from
+                    if st.kind == "walk" then
+                        walkSegment(p1, st.to, i, walkKind, here)
+                    else
+                        segment(p1, st.to, i, st.kind)
+                    end
                 end
             else
-                segment(from, leg.cand, i, walkKind)
+                walkSegment(from, leg.cand, i, walkKind, i == 1 and not leg.viaHearth)
             end
         end
         if isObj and (showLine or showPins) then areaAt(leg.cand, i) end
@@ -393,3 +422,4 @@ ns.On("ROUTE_UPDATED", MapLines.Redraw)
 ns.On("FLIGHT_STARTED", MapLines.Redraw)
 ns.On("FLIGHT_LANDED", MapLines.Redraw)
 ns.On("SETTING_CHANGED", MapLines.Redraw)
+ns.On("WALKS_UPDATED", MapLines.Redraw)

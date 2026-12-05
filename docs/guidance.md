@@ -16,6 +16,15 @@ next leg is a flight, boat or zeppelin. While you're flying, it points to where 
 | **Arrow to the next stop** (`arrow`) | On or off |
 | **Arrow source** (`arrowSource`) | **TomTom when installed** (the default) uses TomTom's arrow and waypoint. **Always built-in** uses QuestRunner's own small arrow even when TomTom is installed. |
 
+With [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) installed and
+**Use Shortest Path Forever's walking paths** on, the arrow points at the next bend of the way
+round instead of straight at the stop. The path is found again from where you are every
+25 yards or so, so cutting a corner or taking your own line doesn't send you back to a bend you've
+passed. If you leave the path, the arrow points straight again until a new path arrives a few
+seconds later. The built-in arrow then shows the yards left along the
+path. TomTom's waypoint moves from bend to bend, so its distance is to the next bend. Once
+you're inside an objective's area, or close to the stop, both arrows point straight at it again.
+
 The built-in arrow shows the distance in yards. It says "in the area" once you're inside an
 objective's area, "arrived" at a stop, "use your hearthstone" or "travel to the other continent"
 when that's the next step, and "position unavailable here" inside instances. Drag it to move it.

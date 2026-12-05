@@ -1,5 +1,7 @@
 -- Navigation arrow to the next stop: TomTom's arrow when installed (and chosen), otherwise a
--- small built-in arrow.
+-- small built-in arrow. With Shortest Path Forever's walking paths (Core/Walks.lua) either arrow
+-- points at the next bend of the way round instead of straight at the stop; the built-in one still
+-- counts the yards left along the path to the stop.
 local _, ns = ...
 
 local Nav = {}
@@ -44,12 +46,17 @@ local function legTitle(leg, label)
     return ("QuestRunner: %s (%d quest%s)"):format(leg.stop.name, n, n == 1 and "" or "s")
 end
 
+local BEND_ARRIVAL = 10 -- yd: TomTom's arrival distance at a bend of the path
+
 local function setTomTom(leg)
     local target, label = ns.Route.NavTarget(leg)
+    local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
+    -- Along a walking path the waypoint sits on its next bend.
+    local bend = ns.Walks.Steer(target)
+    if bend then target, arrival = bend, BEND_ARRIVAL end
     local map, mx, my = ns.Flights.MapPosition(target)
     if not map then clearTomTom(); return end
     -- The key holds everything that places the waypoint; a change to it replaces the waypoint.
-    local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
     local key = leg.stop.key .. "@" .. map .. ":" .. mx .. ":" .. my .. "|" .. arrival
     -- The title carries the objective's live count (0/10, 1/10, ...), so it changes while the
     -- key stays the same. Retitle the waypoint in place when TomTom lets us, so a kill doesn't
@@ -122,6 +129,9 @@ local function createArrow()
             return
         end
         local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
+        -- Along a walking path: point at its next bend, and count the yards left along it.
+        local bend, along = ns.Walks.Steer(c, px, py, pinst)
+        if bend then angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y) end
         local facing = GetPlayerFacing()
         if not angle or not facing then
             self.arrow:Hide()
@@ -136,7 +146,7 @@ local function createArrow()
         else
             local t = math.min(distance / 400, 1)
             self.arrow:SetVertexColor(1, 1 - 0.5 * t, 0.2 + 0.1 * (1 - t))
-            self.dist:SetText(("%d yd%s"):format(distance, leg.viaHearth and "  (hearth first)" or ""))
+            self.dist:SetText(("%d yd%s"):format(along or distance, leg.viaHearth and "  (hearth first)" or ""))
         end
     end))
     return f
@@ -180,3 +190,4 @@ ns.On("FLIGHT_LANDED", Nav.Refresh)
 ns.On("ROUTE_UPDATED", Nav.Refresh)
 ns.On("PROGRESS_UPDATED", Nav.Refresh)
 ns.On("SETTING_CHANGED", Nav.Refresh)
+ns.On("WALKS_UPDATED", Nav.Refresh)

@@ -52,6 +52,8 @@ Every feature can be switched off on its own in `/qr config`. See
   chat and plans nothing.
 - **Optional:** [TomTom](https://www.curseforge.com/wow/addons/tomtom) for its arrow. OpenMap
   for its stitched map and the flight points it has recorded for your character.
+  [Shortest Path Forever](https://www.curseforge.com/projects/1708599) for real walking distances
+  and paths around mountains (a setting turns it off).
 
 ## Installation
 
@@ -122,7 +124,8 @@ These come from what the game lets an addon see.
 - **Hearthstone.** Your hearth location is learned when you bind at an innkeeper or arrive by
   hearthstone. It is never guessed.
 - **Ground travel.** Distances are straight lines. The "Ground path factor" setting (default 1.3)
-  makes up for paths that wind around mountains.
+  makes up for paths that wind around mountains. With Shortest Path Forever installed, walks are
+  measured along its walking maps instead, and the map line and arrow follow the way round.
 
 If something isn't working, see [Troubleshooting](docs/troubleshooting.md).
 

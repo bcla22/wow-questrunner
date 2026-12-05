@@ -89,7 +89,9 @@ def({ key = "travelSpeed", type = "choice", default = "auto", label = "Ground tr
     tip = "How fast you cover ground; the faster you are, the less often flying pays off." })
 def({ key = "walkFactor", type = "number", default = 1.3, min = 1, max = 2, step = 0.1,
     label = "Ground path factor",
-    tip = "Distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines." })
+    tip = "Without walking paths, distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines." })
+def({ key = "walkingPaths", type = "bool", default = true, label = "Use Shortest Path Forever's walking paths",
+    tip = "Needs the Shortest Path Forever addon. Walks are timed along its walking maps, around mountains, walls and water, and the map lines and arrow follow the way round. Off, or without it: straight lines times the ground path factor." })
 
 page("tracker", "Tracker", "The movable list of stops. Right-click its title in game for quick options.")
 section("Contents")
