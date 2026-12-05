@@ -2,7 +2,7 @@
 ## Title: QuestRunner
 ## Notes: Finish quests faster: one optimized route for every objective and turn-in, counting flights, boats and your hearthstone. Draws it on your maps, guides you along it and turns quests in for you.
 ## Author: sanguine_0
-## Version: 1.2.0
+## Version: 1.3.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## Category: Quests
 ## X-Category: Quests
