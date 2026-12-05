@@ -36,7 +36,6 @@ class Parse(unittest.TestCase):
     def test_breaking(self):
         e = changelog.parse(SHA, "feat(settings)!: rename alerts (#9)")
         self.assertEqual((e["section"], e["note"]), ("breaking", None))
-        # Any type can break, through the footer too; the footer runs to a blank line or the next footer.
         e = changelog.parse(SHA, "refactor: move settings",
                             "Body.\n\nBREAKING CHANGE: alert settings\nreset to defaults\nRefs: #4\n\nMore.")
         self.assertEqual((e["section"], e["note"]), ("breaking", "alert settings reset to defaults"))
@@ -131,7 +130,6 @@ class FromGit(unittest.TestCase):
         self.assertTrue(out.endswith("compare/v1.0.0...v1.1.0\n"))
 
     def test_preview(self):
-        # No version yet: the link ends at HEAD's commit.
         self.commit("feat: old")
         self.git("tag", "v1.0.0")
         self.commit("chore: tidy")
@@ -141,7 +139,6 @@ class FromGit(unittest.TestCase):
                          f"https://github.com/owner/repo/compare/v1.0.0...{head}\n")
 
     def test_a_tagged_release(self):
-        # Notes for a release that is already tagged, as when HEAD is the release commit.
         self.commit("feat: old")
         self.git("tag", "v1.0.0")
         self.commit("fix: new")
