@@ -8,7 +8,9 @@
 -- objective and its progress on the line below; so is a turn-in stop for one quest, with the NPC
 -- (and the reward) below. A stop that hands in several quests is listed under the NPC. Hover a quest for its objectives, text and turn-in
 -- NPC; click it to open it in the quest log. The notes at the bottom (quests left out of the route)
--- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it. Drag the corner grip to resize: the width is kept, the
+-- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it.
+-- When the route is empty because Along the way left every open quest out as too far, the tracker
+-- stays up (`trackerStayOpen`) to say so and offers a click that switches to All. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
 -- Under the title, a small switch (Turn-ins / Along the way / All) sets the `objectives` setting.
 local _, ns = ...
@@ -37,6 +39,8 @@ local OBJ_ICON = {
     event = "|TInterface\\Icons\\INV_Misc_Map_01:12:12:0:0|t ",
 }
 local OBJ_COLOR = { 1, 0.62, 0.25 }
+local NOTE_COLOR = { 0.6, 0.6, 0.6 }
+local GO_COLOR = { 0.3, 1, 0.3 }
 local MODE_H = 16          -- height of the objectives switch under the title
 -- The objectives switch: one button per value of the `objectives` setting.
 local MODES = {
@@ -108,7 +112,8 @@ local function rowOnEnter(self)
             if k > 8 then GameTooltip:AddLine(("+ %d more"):format(#n.quests - 8), 0.7, 0.7, 0.7); break end
             GameTooltip:AddLine("- " .. q.title .. (q.reason and ("  |cff999999" .. q.reason .. "|r") or ""), 0.9, 0.9, 0.9)
         end
-        if n.quests and #n.quests > 0 then GameTooltip:AddLine("Click: options for these quests", 0.5, 1, 0.5) end
+        if n.click then GameTooltip:AddLine(n.click, 0.5, 1, 0.5)
+        elseif n.quests and #n.quests > 0 then GameTooltip:AddLine("Click: options for these quests", 0.5, 1, 0.5) end
         GameTooltip:Show()
         return
     end
@@ -127,6 +132,10 @@ end
 
 local function rowOnClick(self, button)
     if self.note then
+        if self.note.action then
+            if button ~= "RightButton" then GameTooltip:Hide(); self.note.action() end
+            return
+        end
         if self.note.quests and #self.note.quests > 0 then ns.Menu.Open(self, ns.Menu.NoteItems(self.note)) end
         return
     end
@@ -617,11 +626,19 @@ function Tracker.Refresh()
             end
         end
 
+        local notes = route and Tracker.Notes(route) or {}
         if #legs == 0 then
             local _
-            local leftOver = false
-            for _, n in ipairs(route and Tracker.Notes(route) or {}) do if n.keepsOpen then leftOver = true end end
-            if leftOver then
+            -- What the notes below say decides the line: quests too far for Along the way, ready
+            -- quests the route can't take, or nothing left at all.
+            local far, leftOver = false, false
+            for _, n in ipairs(notes) do
+                if n.far then far = true elseif n.keepsOpen then leftOver = true end
+            end
+            if far then
+                _, y = addRow(y, "note", (leftOver and "No open quest is close enough for Along the way; see below."
+                    or "Nothing to turn in, and no open quest is close enough for Along the way; see below."), 1, 0.82, 0)
+            elseif leftOver then
                 _, y = addRow(y, "note", "Nothing left the route can take you to; see below.", 0.8, 0.8, 0.8)
             else
                 _, y = addRow(y, "note", "All quests turned in.", 0.3, 1, 0.3)
@@ -645,7 +662,6 @@ function Tracker.Refresh()
             end
         end
         if route then
-            local notes = Tracker.Notes(route)
             if compact then
                 -- Compact keeps only the notes that ask the player to do something.
                 local keep = {}
@@ -654,7 +670,8 @@ function Tracker.Refresh()
             end
             for _, n in ipairs(notes) do
                 local nrow
-                nrow, y = addRow(y, "note", n.text, 0.6, 0.6, 0.6)
+                local c = n.color or NOTE_COLOR
+                nrow, y = addRow(y, "note", n.text, c[1], c[2], c[3])
                 nrow.note = n
                 nrow:EnableMouse(true)
             end
@@ -694,6 +711,8 @@ function Tracker.QuestRow(row, q, reason)
 end
 
 -- What each kind of "left out" quest means, and what the player can do about it.
+local function routeAll() S():Set("objectives", "all") end
+
 local SKIP_ADVICE = {
     ["on another continent"] = "Turn on \"Include finishers on other continents\" (/qr config route) to route these.",
     ["inside a dungeon"] = "Turn on \"Include finishers inside dungeons\" (/qr config route) to route to the entrance.",
@@ -702,10 +721,32 @@ local SKIP_ADVICE = {
 
 ---The notes at the bottom of the tracker: quests left out of the route, each with an explanation
 ---(tooltip), the quests concerned, and what clicking does.
----@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool }
+---@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool,
+---  keepsOpen = bool (keeps the tracker up on an empty route), action = fn? and click = hint? (a
+---  left click runs action instead of opening the menu), color = {r, g, b}?, far = bool }
 function Tracker.Notes(route)
     local U = ns.Util
     local notes = {}
+    -- Along the way with nothing else to do leaves every open quest out as too far: offer All, so
+    -- the tracker doesn't just vanish (`trackerStayOpen`).
+    if route.mode == "along" and #route.legs == 0 and S():Get("trackerStayOpen") then
+        local far = {}
+        for _, l in ipairs(route.objLeft or {}) do
+            if l.tooFar then far[#far + 1] = { questID = l.quest.questID, title = l.quest.title, reason = l.reason } end
+        end
+        if #far > 0 then
+            notes[#notes + 1] = {
+                text = ("Click to route %s anyway (All)"):format(U.Plural(#far, "quest")),
+                title = "Too far for Along the way",
+                tip = {
+                    ("Along the way only adds a quest's objectives when they cost at most %d extra minutes of travel. With nothing to turn in, the route starts where you stand, so every quest further than that is left out."):format(S():Get("objectiveDetour")),
+                    "Click to switch to All, which routes every open quest. Switch back with the buttons under the title once you have quests to turn in, or allow a longer detour with /qr config route.",
+                },
+                quests = far, keepsOpen = true, urgent = true, far = true, color = GO_COLOR,
+                click = "Click: route them all", action = routeAll,
+            }
+        end
+    end
     if #route.unknown > 0 then
         notes[#notes + 1] = {
             text = ("%s with no known turn-in NPC (hover)"):format(U.Plural(#route.unknown, "ready quest")),
@@ -768,8 +809,16 @@ end
 
 ---One line for a finished run: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
 function Tracker.Toggle()
-    S():Set("tracker", not S():Get("tracker"))
-    ns.Print(S():Get("tracker") and "tracker shown." or "tracker hidden.")
+    local on = not S():Get("tracker")
+    S():Set("tracker", on)
+    if not on then
+        ns.Print("tracker hidden.")
+    elseif shouldShow() then
+        ns.Print("tracker shown.")
+    else
+        -- On, but nothing to list: say so instead of "shown" with nothing on screen.
+        ns.Print("tracker on. It appears once there is something to route; /qr debug says why there isn't.")
+    end
 end
 
 ns.On("ROUTE_UPDATED", Tracker.Refresh)
