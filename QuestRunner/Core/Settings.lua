@@ -113,6 +113,8 @@ def({ key = "trackerRewards", type = "bool", default = true, parent = "tracker",
 def({ key = "trackerDone", type = "bool", default = true, parent = "tracker", label = "Show stops just finished (ticked off)",
     tip = "Each finished stop stays ticked off at the top for a minute and a half, three at most." })
 def({ key = "objectiveFooter", type = "bool", default = true, parent = "tracker", label = "List objectives left out (and why)" })
+def({ key = "trackerStayOpen", type = "bool", default = true, parent = "tracker", label = "Stay open when no objective is on the way",
+    tip = "With nothing to turn in, Along the way can leave every open quest out as too far, and the route is empty. The tracker then stays up to say so, lists what was left out, and offers a click to route them all (switching to All). Off: it hides until there is a route." })
 def({ key = "replanNotice", type = "bool", default = true, parent = "tracker", label = "Say when the route changes",
     tip = "After a re-plan that changes the order or adds stops, the tracker shows the new stop count and time for a few seconds." })
 def({ key = "trackerMaxStops", type = "number", default = 10, min = 3, max = 20, step = 1, parent = "tracker", label = "Stops shown" })

@@ -268,7 +268,7 @@ end
 ---@param legs table[] its solved legs
 ---@param mode "along"|"all"
 ---@return table[] chosen { group, stops = { stops to add, objectives first } }
----@return table[] left { quest, text, reason } groups turned down
+---@return table[] left { quest, text, reason, tooFar? } groups turned down
 function Objectives.Select(input, legs, groups, mode, limitSec)
     local D = ns.Solver.CostFn(input)
     local chosen, left = {}, {}
@@ -309,7 +309,8 @@ function Objectives.Select(input, legs, groups, mode, limitSec)
             seq = work
             chosen[#chosen + 1] = { group = o.g, stops = stops, detour = d }
         else
-            left[#left + 1] = { quest = o.g.quest, text = o.g.quest.title,
+            -- tooFar: reachable, only over the detour limit (All would route it).
+            left[#left + 1] = { quest = o.g.quest, text = o.g.quest.title, tooFar = d ~= huge or nil,
                 reason = d == huge and "no way there" or ("too far (+%d min)"):format(math.max(1, floor(d / 60 + 0.5))) }
         end
     end

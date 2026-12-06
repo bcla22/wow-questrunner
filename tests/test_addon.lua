@@ -175,6 +175,13 @@ local function descendantOf(w, root)
     end
     return false
 end
+-- The note row whose text matches pattern.
+local function noteRow(pattern)
+    for _, w in ipairs(H.frames) do
+        if w._kind == "Button" and w.note and w.note.text:find(pattern) and w:IsVisible() and descendantOf(w, tracker) then return w end
+    end
+end
+
 local function trackerTexts()
     local out = {}
     for _, w in ipairs(H.frames) do
@@ -300,6 +307,54 @@ do
     noErrors("objectives switch")
 end
 
+-- An empty route: nothing to turn in, and Along the way left every open quest out as too far. The
+-- tracker stays up to say so and offers to route them all (trackerStayOpen), instead of hiding. The
+-- dungeon quest can't be routed by All, so it isn't counted.
+do
+    local real = Route.current
+    local st = real.legs[1].stop
+    local q = st.quest or st.quests[1]
+    local empty = setmetatable({ legs = {}, mode = "along", unknown = {}, skipped = {}, hidden = {}, userSkipped = {},
+        objLeft = { { quest = q, text = q.title, reason = "too far (+16 min)", tooFar = true },
+            { quest = q, text = "x", reason = "dungeon quest" } } }, { __index = real })
+    local function showEmpty()
+        Route.current = empty
+        ns.Tracker.Refresh()
+    end
+    showEmpty()
+    local shown = trackerTexts()
+    check(tracker:IsShown() and shown:find("Nothing to turn in, and no open quest is close enough"),
+        "an empty route with quests too far keeps the tracker up: " .. shown:gsub("\n", " | "))
+    check(not shown:find("All quests turned in"), "and doesn't claim everything is turned in")
+    S:Set("tracker", false)
+    ns.Tracker.Toggle()
+    check(H.Printed("tracker shown."), "/qr list says shown when there's something to show")
+    showEmpty()
+    local fix = noteRow("route 1 quest anyway")
+    if check(fix, "a row offers to route the far quest (not the dungeon one)") then
+        fix._scripts.OnEnter(fix)
+        local tip = table.concat(G.GameTooltip._lines, "\n")
+        check(tip:find("Too far for Along the way") and tip:find(q.title, 1, true) and tip:find("Click: route them all"),
+            "its tooltip explains and lists the quest: " .. tip:gsub("\n", " | "))
+        fix._scripts.OnClick(fix, "RightButton")
+        check(S:Get("objectives") == "along", "a right-click doesn't switch modes")
+    end
+    S:Set("trackerStayOpen", false)
+    showEmpty()
+    check(not tracker:IsShown(), "with the setting off the empty tracker hides")
+    S:Set("trackerStayOpen", true)
+    showEmpty()
+    if fix then
+        fix._scripts.OnClick(fix, "LeftButton")
+        H.Advance(2)
+        check(S:Get("objectives") == "all" and Route.current ~= empty and #Route.current.legs > 0, "clicking it switches to All and re-plans")
+    end
+    S:Set("objectives", "along")
+    H.Advance(2)
+    check(Route.current and #Route.current.legs > 0, "back to along the way")
+    noErrors("empty route stays open")
+end
+
 local function findItem(node, pattern)
     for _, it in ipairs(node.items) do
         if it.text and it.text:find(pattern) then return it end
@@ -343,11 +398,6 @@ do
 end
 
 -- Notes: a quest that isn't in the data explains itself and offers to open it.
-local function noteRow(pattern)
-    for _, w in ipairs(H.frames) do
-        if w._kind == "Button" and w.note and w.note.text:find(pattern) and w:IsVisible() and descendantOf(w, tracker) then return w end
-    end
-end
 do
     local nr = noteRow("no known turn%-in NPC")
     if check(nr, "note for the quest that isn't in the data") then

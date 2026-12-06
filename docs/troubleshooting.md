@@ -22,7 +22,9 @@ Work down this list:
    when you come out.
 6. **Are you on a flight?** Planning waits until you land.
 7. **Is there anything to route?** With objectives **off**, only quests ready to turn in count.
-   Try `/qr objectives along`.
+   Try `/qr objectives along`. With **Along the way** and nothing to turn in, quests further
+   than the detour limit are all left out: the tracker says so and offers to route them anyway
+   (see [Tracker](tracker.md#what-it-shows)), or use `/qr objectives all`.
 8. **Is automatic planning off?** With **Plan automatically when quests become ready** off, use
    `/qr plan`.
 

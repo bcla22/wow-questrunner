@@ -35,6 +35,15 @@ When the route is finished, the tracker says "All quests turned in." with the ru
 it: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)". If quests are left that the route
 can't take you to, it says "Nothing left the route can take you to; see below." instead.
 
+With objectives on **Along the way** and nothing to turn in, the route starts where you stand, so
+every open quest further than the detour limit is left out and the route is empty. Rather than
+disappear, the tracker stays up and says "Nothing to turn in, and no open quest is close enough
+for Along the way; see below." At the bottom, a green note ("Click to route 5 quests anyway
+(All)") switches objectives to **All open quests** in one click. Hover it to see which quests it
+means. Turn off
+**Stay open when no objective is on the way** (`trackerStayOpen`) if you'd rather the tracker
+hide until there is a route.
+
 ## Using it
 
 | Do this | On | To |

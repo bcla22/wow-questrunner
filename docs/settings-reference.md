@@ -100,6 +100,7 @@ The movable list of stops. Right-click its title in game for quick options. In g
 | Show XP and money for each quest | `trackerRewards` | on | on, off | Next to each quest, and the route's total in the title's tooltip. *Used only while "Show the turn-in tracker" is on.* |
 | Show stops just finished (ticked off) | `trackerDone` | on | on, off | Each finished stop stays ticked off at the top for a minute and a half, three at most. *Used only while "Show the turn-in tracker" is on.* |
 | List objectives left out (and why) | `objectiveFooter` | on | on, off | *Used only while "Show the turn-in tracker" is on.* |
+| Stay open when no objective is on the way | `trackerStayOpen` | on | on, off | With nothing to turn in, Along the way can leave every open quest out as too far, and the route is empty. The tracker then stays up to say so, lists what was left out, and offers a click to route them all (switching to All). Off: it hides until there is a route. *Used only while "Show the turn-in tracker" is on.* |
 | Say when the route changes | `replanNotice` | on | on, off | After a re-plan that changes the order or adds stops, the tracker shows the new stop count and time for a few seconds. *Used only while "Show the turn-in tracker" is on.* |
 | Stops shown | `trackerMaxStops` | 10 | 3 to 20, steps of 1 | *Used only while "Show the turn-in tracker" is on.* |
 
