@@ -167,12 +167,11 @@ function Walks.Yards(a, b)
     return lookup(keyOf(a), keyOf(b))
 end
 
----Seconds to walk from a to b along SPF's walking map at your ground speed (speed, when the caller
----has it already), or nil where it isn't known or SPF found no way (callers keep their
----straight-line guess: Flights.WalkTime).
-function Walks.Time(a, b, speed)
+---Seconds to walk from a to b along SPF's walking map at your ground speed, or nil where it isn't
+---known or SPF found no way (callers keep their straight-line guess: Flights.WalkTime).
+function Walks.Time(a, b)
     local y = Walks.Yards(a, b)
-    if y then return y / (speed or ns.Flights.GroundSpeed()) end
+    if y then return y / ns.Flights.GroundSpeed() end
     return nil
 end
 

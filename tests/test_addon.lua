@@ -601,26 +601,26 @@ do
     check(QL.ObjectiveNow(999, 1) == nil, "a quest not in the log has no progress")
 end
 
--- Where to head (NavPoint) is NavTarget's point for every leg; the next leg's time and the
--- remaining time are worked out once per frame, and again after a message that changes them.
+-- The next leg's time and the remaining time are kept while nothing they depend on changes:
+-- worked out again after any message, or when you move.
 do
-    for i, leg in ipairs(Route.current.legs) do
-        check(Route.NavPoint(leg) == (Route.NavTarget(leg)), ("leg %d: NavPoint is NavTarget's point"):format(i))
-    end
     local real, calls = Route.costFn, 0
     Route.costFn = function(a, b) calls = calls + 1; return real(a, b) end
-    H.Advance(0.1)
+    ns.Fire("PROGRESS_UPDATED")
     local first = Route.RemainingTime()
     local n = calls
+    H.Advance(1)
     check(n > 0 and Route.RemainingTime() == first and Route.LegTime(Route.current.legs[1], 1) and calls == n,
-        ("the remaining time is worked out once a frame (%d cost calls, then %d)"):format(n, calls - n))
+        ("standing still, the remaining time is kept (%d cost calls, then %d)"):format(n, calls - n))
     ns.Fire("PROGRESS_UPDATED")
     Route.RemainingTime()
     check(calls > n, "and again after progress changes")
     n = calls
-    H.Advance(0.1)
+    local x0 = H.player.x
+    H.player.x = x0 + 5
     Route.RemainingTime()
-    check(calls > n, "and on the next frame")
+    check(calls > n, "and after moving")
+    H.player.x = x0
     Route.costFn = real
     noErrors("time memo")
 end

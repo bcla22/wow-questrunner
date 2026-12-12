@@ -500,34 +500,37 @@ function Route.Next()
     return r and r.legs[1] or nil
 end
 
+-- Where to head for a leg right now, and true when that is the flight point you are landing at.
+local function navPoint(leg)
+    local landing = ns.Flights.InFlightTo()
+    if landing and leg == Route.Next() then return landing, true end
+    local t = leg.transit
+    if t then return t.from, false end
+    return leg.cand, false
+end
+
 ---Where to head for a leg right now, without the label (Route.NavTarget's point): for callers that
 ---run often, such as the arrow's update.
 function Route.NavPoint(leg)
-    local landing = ns.Flights.InFlightTo()
-    if landing and leg == Route.Next() then return landing end
-    local t = leg.transit
-    if t then return t.from end
-    return leg.cand
+    return (navPoint(leg))
 end
 
 ---Where to head for a leg right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label
 function Route.NavTarget(leg)
-    local landing = ns.Flights.InFlightTo()
-    if landing and leg == Route.Next() then
-        return landing, "Landing at " .. landing.name
-    end
+    local p, landing = navPoint(leg)
+    if landing then return p, "Landing at " .. p.name end
     local t = leg.transit
     if t then
-        if t.kind == "flight" then return t.from, "Flight master, " .. t.from.name end
-        return t.from, ("%s to %s, at %s"):format(t.kind == "zeppelin" and "Zeppelin" or "Boat", t.to.name, t.from.name)
+        if t.kind == "flight" then return p, "Flight master, " .. t.from.name end
+        return p, ("%s to %s, at %s"):format(t.kind == "zeppelin" and "Zeppelin" or "Boat", t.to.name, t.from.name)
     end
     if leg.stop.kind == "objective" then
         local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)
         local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
-        return leg.cand, leg.stop.name .. prog
+        return p, leg.stop.name .. prog
     end
-    return leg.cand, leg.stop.name
+    return p, leg.stop.name
 end
 
 ---Seconds of work at an objective stop that are left (kills or items still needed).
@@ -539,22 +542,21 @@ function Route.WorkTime(leg)
     return st.work or 0
 end
 
--- The next leg's time and the route's remaining time, kept for the rest of the frame: the tracker,
--- broker, arrow and menus all ask after the same event, and the next leg is priced from where you
--- stand. Forgotten on a new frame, a quest log change, and any message that changes the answer
--- (Route's listeners run before the UI's, which load later).
-local memo = { at = nil, version = nil, leg1 = nil, leg1Time = nil, legs = nil, remaining = nil }
+-- The next leg's time and the route's remaining time are asked for by the tracker, broker, arrow
+-- and menus, often while nothing changed. They are kept (memo: leg1, leg1Time, legs, remaining)
+-- for as long as what they depend on stays the same: where you stand, where you are flying to,
+-- your ground speed, the quest log (QL.version) and every internal message (ns.generation).
+local memo = {}
 local function memoFresh()
-    local now, v = GetTime(), QL and QL.version
-    if memo.at ~= now or memo.version ~= v then
-        memo.at, memo.version = now, v
-        memo.leg1, memo.leg1Time, memo.legs, memo.remaining = nil, nil, nil, nil
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local landing, speed = ns.Flights.InFlightTo(), ns.Flights.GroundSpeed()
+    local v, gen = QL and QL.version, ns.generation
+    local m = memo
+    if m.px ~= px or m.py ~= py or m.pinst ~= pinst or m.landing ~= landing or m.speed ~= speed
+        or m.version ~= v or m.gen ~= gen then
+        m.px, m.py, m.pinst, m.landing, m.speed, m.version, m.gen = px, py, pinst, landing, speed, v, gen
+        m.leg1, m.leg1Time, m.legs, m.remaining = nil, nil, nil, nil
     end
-end
-local function memoForget() memo.at = nil end
-for _, msg in ipairs({ "ROUTE_UPDATED", "PROGRESS_UPDATED", "SETTING_CHANGED", "FLIGHT_STARTED", "FLIGHT_LANDED",
-    "WALKS_UPDATED", "HEARTH_USED" }) do
-    ns.On(msg, memoForget)
 end
 
 local function legTime(leg, index)

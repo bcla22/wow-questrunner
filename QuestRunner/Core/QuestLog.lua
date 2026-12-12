@@ -100,12 +100,7 @@ end
 local GROUP_TAGS = { [1] = "elite or group quest", [41] = "PvP quest", [62] = "raid quest", [81] = "dungeon quest",
     [88] = "raid quest", [89] = "raid quest" }
 
-local groupCache = {} -- questID -> reason or false: a quest's tags and group size never change
-
-local function groupReason(i, questID)
-    local cached = groupCache[questID]
-    if cached ~= nil then return cached or nil end
-    local reason = nil
+local function readGroupReason(i, questID)
     local tag
     if C_QuestLog and C_QuestLog.GetQuestTagInfo then
         local ok, info = pcall(C_QuestLog.GetQuestTagInfo, questID)
@@ -115,20 +110,26 @@ local function groupReason(i, questID)
         local ok, id = pcall(GetQuestTagInfo, questID)
         if ok then tag = id end
     end
-    if tag and GROUP_TAGS[tag] then
-        reason = GROUP_TAGS[tag]
-    else
-        local suggested
-        if GetQuestLogTitle then
-            suggested = select(3, GetQuestLogTitle(i))
-        elseif C_QuestLog and C_QuestLog.GetInfo then
-            local info = C_QuestLog.GetInfo(i)
-            suggested = info and info.suggestedGroup
-        end
-        if (tonumber(suggested) or 0) > 1 then reason = "group quest (" .. suggested .. " players)" end
+    if tag and GROUP_TAGS[tag] then return GROUP_TAGS[tag] end
+    local suggested
+    if GetQuestLogTitle then
+        suggested = select(3, GetQuestLogTitle(i))
+    elseif C_QuestLog and C_QuestLog.GetInfo then
+        local info = C_QuestLog.GetInfo(i)
+        suggested = info and info.suggestedGroup
     end
-    groupCache[questID] = reason or false
-    return reason
+    if (tonumber(suggested) or 0) > 1 then return "group quest (" .. suggested .. " players)" end
+    return nil
+end
+
+local groupCache = {} -- questID -> reason or false: a quest's tags and group size never change
+local function groupReason(i, questID)
+    local c = groupCache[questID]
+    if c == nil then
+        c = readGroupReason(i, questID) or false
+        groupCache[questID] = c
+    end
+    return c or nil
 end
 
 ---Objectives of a quest as the quest log shows them right now.
@@ -344,9 +345,11 @@ ns.RegisterEvent("PLAYER_LEVEL_UP", function() QL.ClearRewardCache() end)
 
 -- Registered as the file loads, so these run before any module's own handler of the same event.
 for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
-    "QUEST_WATCH_LIST_CHANGED", "UNIT_QUEST_LOG_CHANGED" }) do
+    "QUEST_WATCH_LIST_CHANGED" }) do
     ns.RegisterEvent(event, QL.Changed)
 end
+-- Also fires for every party member's log: only yours matters.
+ns.RegisterEvent("UNIT_QUEST_LOG_CHANGED", function(_, unit) if unit == "player" then QL.Changed() end end)
 
 -- Quest items -----------------------------------------------------------------------------
 
