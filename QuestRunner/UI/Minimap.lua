@@ -7,6 +7,9 @@
 -- pins (HBDPins:GetMinimapView: the view radius, and whether the minimap turns with you), so the
 -- line meets the next stop's pin. When the stop is off the minimap, its pin sits on the edge where
 -- the path leaves, not in the stop's straight-line direction, so the line still ends on it.
+--
+-- The line is looked at 20 times a second but drawn again only when what it depends on changed
+-- (where you stand, the view, the next pin's place, the live path), and not at all without a route.
 local _, ns = ...
 
 local MinimapUI = {}
@@ -24,7 +27,8 @@ local lineFrame
 local lines, usedLines = {}, 0
 local nextPin, nextTarget, nextAlpha
 local edgePin -- the next stop's pin where the walking path leaves the minimap
-MinimapUI.stats = { lines = 0, path = false, edge = false }
+local lineDirty = true -- the line must be drawn again whatever changed
+MinimapUI.stats = { lines = 0, path = false, edge = false, draws = 0 }
 
 local function newPin()
     local pin = CreateFrame("Frame", nil, Minimap)
@@ -81,8 +85,11 @@ function MinimapUI.Refresh()
     used, usedDots = 0, 0
     nextPin, nextTarget = nil, nil
     if edgePin then edgePin:Hide() end
+    lineDirty = true
 
     local S = ns.Settings
+    -- Nothing to draw: the line frame hides, which also stops its OnUpdate.
+    if lineFrame then lineFrame:Hide() end
     local route = ns.Route.current
     if not route or #route.legs == 0 then return end
     local showPins, showLine = S:On("minimapPins"), S:On("minimapLine")
@@ -114,6 +121,7 @@ function MinimapUI.Refresh()
             end
         end
     end
+    if lineFrame and nextPin then lineFrame:Show() end
 end
 
 local function putLine(x1, y1, x2, y2, r, g, b)
@@ -217,8 +225,38 @@ local function placeEdgePin(ox, oy)
     return true
 end
 
+-- What the line was last drawn for (lineDirty, at the top, forces the next look to draw).
+local seen = {}
+local function sameView()
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local radius, rotating
+    if ns.HBDPins.GetMinimapView then radius, rotating = ns.HBDPins:GetMinimapView() end
+    local facing = rotating and ns.Plain(GetPlayerFacing()) or nil
+    local ox, oy
+    if nextPin then
+        local _
+        _, _, _, ox, oy = nextPin:GetPoint(1)
+    end
+    local pts = nextTarget and ns.Walks.LivePath(nextTarget) or nil
+    local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
+    local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+    local v = seen
+    if not lineDirty and v.px == px and v.py == py and v.pinst == pinst and v.radius == radius
+        and v.facing == facing and v.ox == ox and v.oy == oy and v.pts == pts and v.shape == shape
+        and v.w == w and v.h == h and v.shown == (nextPin and nextPin:IsShown()) then
+        return true
+    end
+    v.px, v.py, v.pinst, v.radius, v.facing, v.ox, v.oy, v.pts, v.shape, v.w, v.h =
+        px, py, pinst, radius, facing, ox, oy, pts, shape, w, h
+    v.shown = nextPin and nextPin:IsShown()
+    lineDirty = false
+    return false
+end
+
 local function updateLine()
     if not lineFrame then return end
+    if sameView() then return end
+    MinimapUI.stats.draws = MinimapUI.stats.draws + 1
     usedLines = 0
     local onPath, edge = false, false
     if nextPin and ns.Settings:On("minimapLine") then
@@ -257,4 +295,7 @@ ns.On("FLIGHT_STARTED", function() MinimapUI.Refresh() end)
 ns.On("FLIGHT_LANDED", function() MinimapUI.Refresh() end)
 ns.On("SETTING_CHANGED", function() MinimapUI.Refresh() end)
 -- The pins stay where they are; only the line (and the edge pin) follow the new path.
-ns.On("WALKS_UPDATED", function() updateLine() end)
+ns.On("WALKS_UPDATED", function()
+    lineDirty = true
+    updateLine()
+end)
