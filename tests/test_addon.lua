@@ -566,6 +566,19 @@ S:Set("mapDashed", false)
 H.Advance(0.3)
 check(ns.MapLines.stats.lines < st.lines or ns.MapLines.stats.lines <= #Route.current.legs * 4, "solid lines when dashes are off")
 S:Set("mapDashed", true)
+-- Standing still, the map isn't drawn again; moving redraws it (the first leg starts at the player).
+do
+    H.Advance(0.5)
+    local draws = ns.MapLines.stats.draws
+    H.Advance(2)
+    check(ns.MapLines.stats.draws == draws, ("standing still doesn't redraw the map (%d redraws)"):format(ns.MapLines.stats.draws - draws))
+    local x0 = H.player.x
+    H.player.x = x0 + 10
+    H.Advance(0.5)
+    check(ns.MapLines.stats.draws > draws, "moving redraws the map")
+    H.player.x = x0
+    H.Advance(0.5)
+end
 check(H.minimapIcons > #Route.current.legs, "minimap shows pins plus spawn dots")
 local pin
 for _, w in ipairs(H.frames) do
@@ -623,6 +636,14 @@ check(marker and marker:IsShown() and marker.text._text == "!", "objective mob's
 S:Set("nameplateIcons", false)
 check(marker and not marker:IsShown(), "nameplate icons switch off live")
 S:Set("nameplateIcons", true)
+check(marker and marker:IsShown(), "nameplate icons come back")
+-- Health changes leave the icon alone until the mob dies.
+H.Fire("UNIT_HEALTH", "nameplate1")
+check(marker:IsShown(), "a health change keeps the icon")
+G.UnitIsDead = function(u) return u == "nameplate1" end
+H.Fire("UNIT_HEALTH", "nameplate1")
+check(not marker:IsShown(), "the icon goes when the mob dies")
+G.UnitIsDead = function() return false end
 H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 noErrors("units")
 

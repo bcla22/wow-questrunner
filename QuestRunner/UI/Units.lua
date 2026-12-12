@@ -194,6 +194,14 @@ local function onPlateAdded(_, unit)
     updatePlate(unit)
 end
 
+-- UNIT_HEALTH fires for every nameplate unit many times a second in combat. Health only matters
+-- when it hides an icon (the mob died), so plates without one showing are left alone.
+local function onHealth(_, unit)
+    local plate = plates[unit]
+    local m = plate and markers[plate]
+    if m and m:IsShown() and UnitIsDead and UnitIsDead(unit) then m:Hide() end
+end
+
 local function onPlateRemoved(_, unit)
     local plate = plates[unit]
     plates[unit] = nil
@@ -204,7 +212,7 @@ ns.On("LOGIN", function()
     hookTooltips()
     ns.RegisterEvent("NAME_PLATE_UNIT_ADDED", onPlateAdded)
     ns.RegisterEvent("NAME_PLATE_UNIT_REMOVED", onPlateRemoved)
-    ns.RegisterEvent("UNIT_HEALTH", function(_, unit) if plates[unit] then updatePlate(unit) end end)
+    ns.RegisterEvent("UNIT_HEALTH", onHealth)
     Units.Rebuild()
 end)
 ns.On("ROUTE_UPDATED", Units.Rebuild)
