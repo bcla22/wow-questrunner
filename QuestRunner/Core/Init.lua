@@ -38,6 +38,13 @@ local function report(err, once)
 end
 ns.ReportError = report
 
+---The value, or nil when it is a secret value (the client hides some unit data, such as speed or
+---facing, in combat or instances); comparing or doing sums with a secret value is an error.
+function ns.Plain(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
 ---Wraps fn so an error inside it is reported instead of escaping (timers, hooks, widget scripts).
 function ns.Safe(fn)
     return function(...)

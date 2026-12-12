@@ -145,7 +145,7 @@ local function hijackUpdate(_, dt)
         return
     end
     local angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y)
-    local facing = GetPlayerFacing()
+    local facing = ns.Plain(GetPlayerFacing())
     -- Without a facing (some instances) the direction stays, but the yards left still count down.
     if angle and facing then
         local rel = (angle - facing + PI) % PI2 - PI
@@ -153,7 +153,7 @@ local function hijackUpdate(_, dt)
         if TomTom.SetCrazyArrowColor then TomTom:SetCrazyArrowColor(arrowColor(rel)) end
     end
     -- The time left at the speed you're moving, or your usual ground speed while standing still.
-    local speed = GetUnitSpeed and GetUnitSpeed("player")
+    local speed = GetUnitSpeed and ns.Plain(GetUnitSpeed("player"))
     if not speed or speed <= 0 then speed = ns.Flights.GroundSpeed() end
     local yards, eta = floor(along), floor(along / speed)
     if yards == shownYards and eta == shownEta and tomtomTitle == shownTitle then return end
@@ -274,7 +274,7 @@ local function createArrow()
         -- Along a walking path: point at its next bend, and count the yards left along it.
         local bend, along = ns.Walks.Steer(c, px, py, pinst)
         if bend then angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y) end
-        local facing = GetPlayerFacing()
+        local facing = ns.Plain(GetPlayerFacing())
         if not angle or not facing then
             self.arrow:Hide()
             self.dist:SetText(distance and ("%d yd"):format(distance) or "")
