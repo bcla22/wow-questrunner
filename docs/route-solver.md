@@ -62,6 +62,9 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
    until nothing improves or 30 rounds pass. Orders that break precedence are rejected.
 3. **Scoring:** every order is scored *exactly* for candidate choice and hearth placement, by a
    small dynamic program along the order. Each move is judged on the best version of that order.
+   A move changes the order only from some position on, so the program's layers before that
+   position are kept and only the rest is scored again (`Solver.CheckScores`, on in the tests,
+   compares every such score with a full one).
 
 The best result over all starts wins.
 

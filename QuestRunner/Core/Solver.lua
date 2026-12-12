@@ -9,7 +9,8 @@
 --
 -- Small problems are solved exactly (Held-Karp dynamic programming over subsets of stops). Larger
 -- ones use nearest-neighbour starts improved by 2-opt and relocate moves, with every order scored
--- exactly for candidate choice and hearth placement.
+-- exactly for candidate choice and hearth placement. A move re-scores only the part of the order it
+-- changed: the scoring layers before it are kept.
 
 local _, ns = ...
 ns = ns or {}
@@ -27,6 +28,9 @@ Solver.EXACT_CANDIDATES = 4
 -- Optional hook called regularly during long solves. The route planner sets it to yield its
 -- coroutine when the frame's time budget is used up, so big solves never freeze the game.
 Solver.Yield = nil
+
+-- Tests only: when true, the heuristic checks every partial re-score against a full one.
+Solver.CheckScores = false
 local function maybeYield()
     if Solver.Yield then Solver.Yield() end
 end
@@ -275,6 +279,47 @@ local function feasible(stops, order)
 end
 Solver.Feasible = feasible
 
+---One layer of the dynamic program that scores an order: from the previous stop's candidates
+---(pts, with the best cost of reaching each before the hearth is used, c0, and after, c1) to the
+---next stop's cands. Writes the new costs into n0 and n1 (entries 1..#cands; n1 only with a
+---hearth) and, when bk is given, back pointers { h, previous candidate, hearth used here }.
+local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
+    local np = #pts
+    for c = 1, #cands do
+        local p = cands[c]
+        -- h = 0: plain walk from any previous candidate.
+        local best0, arg0 = huge, nil
+        for pc = 1, np do
+            local v = c0[pc]
+            if v then
+                v = v + D(pts[pc], p)
+                if v < best0 then best0, arg0 = v, pc end
+            end
+        end
+        n0[c] = best0
+        if bk then bk[0][c] = { 0, arg0, false } end
+        if hearth then
+            -- h = 1: either used earlier (walk), or used right now from any previous state.
+            -- The back pointer is only built when asked for: scoring alone needs no garbage.
+            local best1, arg1 = huge, nil
+            for pc = 1, np do
+                local v = c1[pc]
+                if v then
+                    v = v + D(pts[pc], p)
+                    if v < best1 then best1, arg1 = v, bk and { 1, pc, false } end
+                end
+            end
+            local jump = hearthCost + D(hearth, p)
+            for pc = 1, np do
+                local v = c0[pc]
+                if v and v + jump < best1 then best1, arg1 = v + jump, bk and { 0, pc, true } end
+            end
+            n1[c] = best1
+            if bk then bk[1][c] = arg1 end
+        end
+    end
+end
+
 ---Best candidates and hearth placement for a fixed stop order: a shortest path through one layer
 ---per stop, with a "hearth already used" flag. Exact for that order; infeasible orders cost huge.
 ---@return number cost, number[]? cands, number? hearthAt (leg index the hearth precedes)
@@ -293,38 +338,7 @@ local function evalOrder(input, order, wantPath)
         local cands = stops[order[i]].cands
         local cur = { [0] = {}, [1] = hearth and {} or nil }
         local bk = wantPath and { [0] = {}, [1] = {} } or nil
-        for c = 1, #cands do
-            local p = cands[c]
-            -- h = 0: plain walk from any previous candidate.
-            local best0, arg0 = huge, nil
-            for pc = 1, #prevPts do
-                local v = prevCost[0][pc]
-                if v then
-                    v = v + D(prevPts[pc], p)
-                    if v < best0 then best0, arg0 = v, pc end
-                end
-            end
-            cur[0][c] = best0
-            if bk then bk[0][c] = { 0, arg0, false } end
-            if hearth then
-                -- h = 1: either used earlier (walk), or used right now from any previous state.
-                local best1, arg1 = huge, nil
-                for pc = 1, #prevPts do
-                    local v = prevCost[1][pc]
-                    if v then
-                        v = v + D(prevPts[pc], p)
-                        if v < best1 then best1, arg1 = v, { 1, pc, false } end
-                    end
-                end
-                local jump = hearthCost + D(hearth, p)
-                for pc = 1, #prevPts do
-                    local v = prevCost[0][pc]
-                    if v and v + jump < best1 then best1, arg1 = v + jump, { 0, pc, true } end
-                end
-                cur[1][c] = best1
-                if bk then bk[1][c] = arg1 end
-            end
-        end
+        layer(D, hearth, hearthCost, prevPts, prevCost[0], prevCost[1], cands, cur[0], cur[1], bk)
         prevPts, prevCost = cands, cur
         if back then back[i] = bk end
     end
@@ -393,8 +407,56 @@ function Solver.SolveHeuristic(input)
         return order
     end
 
+    local hearth = input.hearth
+    local hearthCost = input.hearthCost or 150
+
+    -- Scores orders the way evalOrder does, but a move only changes the order from some position
+    -- on, so the layers before it are kept (pts/c0/c1[k]: the state after the order's first k
+    -- stops, valid up to `valid`) and only the rest is scored again, into two scratch buffers.
     local function localSearch(order)
-        local best = evalOrder(input, order)
+        local pts, c0, c1 = { [0] = { start } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
+        local valid = 0
+        local bufA0, bufA1, bufB0, bufB1 = {}, hearth and {} or false, {}, hearth and {} or false
+        local function stateAt(k)
+            while valid < k do
+                local cands = stops[order[valid + 1]].cands
+                local n0, n1 = {}, hearth and {} or false
+                layer(D, hearth, hearthCost, pts[valid], c0[valid], c1[valid], cands, n0, n1)
+                valid = valid + 1
+                pts[valid], c0[valid], c1[valid] = cands, n0, n1
+            end
+        end
+        -- The order's cost when it differs from the scored one only from position `from` on.
+        local function score(from)
+            if not feasible(stops, order) then return huge end
+            stateAt(from - 1)
+            local p, s0, s1 = pts[from - 1], c0[from - 1], c1[from - 1]
+            local w0, w1, o0, o1 = bufA0, bufA1, bufB0, bufB1
+            for i = from, n do
+                local cands = stops[order[i]].cands
+                layer(D, hearth, hearthCost, p, s0, s1, cands, w0, w1)
+                p, s0, s1 = cands, w0, w1
+                w0, w1, o0, o1 = o0, o1, w0, w1
+            end
+            local best = huge
+            for c = 1, #p do
+                local v = s0[c]
+                if v < best then best = v end
+                if s1 then
+                    v = s1[c]
+                    if v < best then best = v end
+                end
+            end
+            if Solver.CheckScores and best ~= evalOrder(input, order) then
+                error(("score from %d is %s, a full score says %s"):format(from, best, evalOrder(input, order)))
+            end
+            return best
+        end
+        local function changedFrom(k)
+            if valid >= k then valid = k - 1 end
+        end
+
+        local best = score(1)
         local improved, rounds = true, 0
         while improved and rounds < 30 do
             improved, rounds = false, rounds + 1
@@ -403,9 +465,10 @@ function Solver.SolveHeuristic(input)
                 for j = i + 1, n do
                     local a, b = i, j
                     while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
-                    local c = evalOrder(input, order)
+                    local c = score(i)
                     if c < best - 1e-6 then
                         best, improved = c, true
+                        changedFrom(i)
                     else
                         a, b = i, j
                         while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
@@ -419,13 +482,16 @@ function Solver.SolveHeuristic(input)
                 for j = lo, n do
                     if j ~= i then
                         table.insert(order, j, t)
-                        local c = evalOrder(input, order)
+                        local c = score(math.min(i, j))
                         if c < bestC then bestC, bestJ = c, j end
                         table.remove(order, j)
                     end
                 end
                 table.insert(order, bestJ or i, t)
-                if bestJ then best, improved = bestC, true end
+                if bestJ then
+                    best, improved = bestC, true
+                    changedFrom(math.min(i, bestJ))
+                end
             end
         end
         return order, best

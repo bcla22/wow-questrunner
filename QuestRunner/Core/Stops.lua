@@ -1,10 +1,17 @@
 -- Turns ready quests into stops: one stop per finisher (several quests can share it), each with
 -- candidate world positions for every known spawn. Also places any NPC or object for the dungeon
 -- goal's pickup stops (Stops.Entities) and its entrance (Stops.Candidates).
+--
+-- Places are kept for the session (per continent and the settings that change them), since quest
+-- data does not change once read: a re-plan only looks them up. The candidate lists are shared
+-- between routes, so nothing may change them.
 local _, ns = ...
 
 local Stops = {}
 ns.Stops = Stops
+
+-- "npc and object ids|continent|crossContinent|includeDungeons" -> place, or { reason = why not }.
+local placeCache = {}
 
 local function friendly(fac, mine)
     return (not fac) or fac == "AH" or fac == mine
@@ -27,7 +34,7 @@ end
 ---Where to meet one of some NPCs or objects (friendly NPCs preferred): a merge key and candidate
 ---points. Turn-ins (Stops.Finisher) and the dungeon goal's pickups (Core/Goal.lua) use it.
 ---@return table? place { key, name, isObject, cands }, string? reason (nil place, nil reason = none known)
-function Stops.Entities(npcIds, objectIds, playerInst, cache)
+function Stops.Entities(npcIds, objectIds, playerInst)
     local Data = ns.Data
     local S = ns.Settings
     local mine = ns.PlayerFactionCode()
@@ -51,11 +58,11 @@ function Stops.Entities(npcIds, objectIds, playerInst, cache)
     for i, x in ipairs(ents) do ids[i] = x.kind:sub(1, 1) .. x.id end
     table.sort(ids)
     local key = table.concat(ids, "+")
-    if cache and cache[key] ~= nil then
-        local f = cache[key]
-        return f.cands and f or nil, f.reason
-    end
     local includeDungeons = S:Get("includeDungeons")
+    local cacheKey = ("%s|%s|%s|%s"):format(key, tostring(playerInst), tostring(S:Get("crossContinent")),
+        tostring(includeDungeons))
+    local cached = placeCache[cacheKey]
+    if cached then return cached.cands and cached or nil, cached.reason end
     local cands, reason = {}, nil
     local hasEntrance = false
     for _, x in ipairs(ents) do
@@ -74,16 +81,16 @@ function Stops.Entities(npcIds, objectIds, playerInst, cache)
     else
         f = { key = key, name = ents[1].e[1], isObject = ents[1].kind == "object", cands = cands }
     end
-    if cache then cache[key] = f end
+    placeCache[cacheKey] = f
     return f.cands and f or nil, f.reason
 end
 
 ---Finisher of one quest: its entities (friendly ones preferred), merge key and candidate points.
 ---@return table? finisher { key, name, isObject, cands }, string? reason (nil finisher, nil reason = not in data)
-function Stops.Finisher(q, playerInst, cache)
+function Stops.Finisher(q, playerInst)
     local d = ns.Data.quests and ns.Data.quests[q.questID]
     if not d then return nil, nil end
-    return Stops.Entities(d[1], d[2], playerInst, cache)
+    return Stops.Entities(d[1], d[2], playerInst)
 end
 
 ---The candidates on the player's continent, unless crossContinent allows them all.
@@ -106,9 +113,8 @@ end
 ---@return table[] stops, table[] unknown (quests without data), table[] skipped ({quest, reason})
 function Stops.Build(ready, playerInst)
     local byKey, stops, unknown, skipped = {}, {}, {}, {}
-    local cache = {}
     for _, q in ipairs(ready) do
-        local f, reason = Stops.Finisher(q, playerInst, cache)
+        local f, reason = Stops.Finisher(q, playerInst)
         if f then
             local stop = byKey[f.key]
             if not stop then
@@ -125,3 +131,6 @@ function Stops.Build(ready, playerInst)
     end
     return stops, unknown, skipped
 end
+
+-- Quest data read again (Questie reloaded it): places may have moved.
+ns.On("DATA_READY", function() wipe(placeCache) end)

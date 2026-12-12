@@ -551,6 +551,40 @@ H.Advance(0.5)
 check(Route.current.legs[1].stop.key ~= other.key, "re-plan goes back to the best order")
 check(table.concat(H.banners, "\n"):find("New next stop"), "re-plan alerts the new next stop: " .. table.concat(H.banners, " | "))
 
+-- A re-plan looks places up instead of working them out again (objective areas, finishers), until
+-- the quest data is read again.
+do
+    local function candsByKey()
+        local out = {}
+        for _, leg in ipairs(Route.current.legs) do out[leg.stop.key] = leg.stop.cands end
+        return out
+    end
+    local function shared(a, b, kind)
+        local n, same = 0, 0
+        for _, leg in ipairs(Route.current.legs) do
+            local k = leg.stop.key
+            if a[k] and b[k] and (kind == nil or (leg.stop.kind == "objective") == (kind == "objective")) then
+                n = n + 1
+                if a[k] == b[k] then same = same + 1 end
+            end
+        end
+        return n, same
+    end
+    local before = candsByKey()
+    Route.Plan("test")
+    H.Advance(0.5)
+    local after = candsByKey()
+    local n, same = shared(before, after, "objective")
+    check(n > 0 and same == n, ("a re-plan reuses objective areas (%d of %d)"):format(same, n))
+    n, same = shared(before, after, "place")
+    check(n > 0 and same == n, ("a re-plan reuses turn-in places (%d of %d)"):format(same, n))
+    ns.Fire("DATA_READY")
+    H.Advance(0.5)
+    n, same = shared(after, candsByKey())
+    check(n > 0 and same == 0, ("quest data read again: places worked out afresh (%d of %d kept)"):format(same, n))
+    noErrors("place caches")
+end
+
 -- World map and minimap ------------------------------------------------------------------------
 local objKey
 for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "objective" then objKey = leg.stop.key end end

@@ -318,7 +318,7 @@ function Goal.Build(playerInst)
     if state.loading then return state, {}, {} end
 
     local Data, Stops = ns.Data, ns.Stops
-    local cache, byKey, stops = {}, {}, {}
+    local byKey, stops = {}, {}
     local free = Goal.LogSize() - player.count
     local perDungeon = {}
     for _, st in ipairs(state.dungeons) do perDungeon[st.areaId] = st end
@@ -339,7 +339,7 @@ function Goal.Build(playerInst)
     end
     for _, id in ipairs(state.pickups) do
         local info = Data.questInfo[id]
-        local place, why = Stops.Entities(info.npcStarters, info.objectStarters, playerInst, cache)
+        local place, why = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
         local cands = {}
         for _, c in ipairs(place and place.cands or {}) do
             if not c.dungeon then cands[#cands + 1] = c end
