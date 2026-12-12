@@ -1312,6 +1312,14 @@ do
     H.Advance(1)
     check(not G.QuestRunnerCharDB.goal and H.Printed("nothing to prepare for Test Depths") and H.Printed("quest log is full"),
         "a full quest log is explained")
+    -- A bigger log (WoW Forever's holds 40): the same quests leave room to pick up.
+    G.C_QuestLog.GetMaxNumQuestsCanAccept = function() return 40 end
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    H.Advance(1)
+    check(G.QuestRunnerCharDB.goal and picksUp(42), "the client's quest log size is used: " .. kinds())
+    G.SlashCmdList.QUESTRUNNER("dungeon off")
+    H.Advance(1)
+    G.C_QuestLog.GetMaxNumQuestsCanAccept = nil
     H.quests = saved
     S:Set("objectives", "along")
     H.Advance(1)

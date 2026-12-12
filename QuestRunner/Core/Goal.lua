@@ -15,7 +15,7 @@
 -- class, its earlier quests are done, no exclusive version was taken, the player has its level,
 -- and Questie's own check agrees (QuestData.IsDoable, when Questie has it). Quests started by an
 -- item or inside the dungeon, above the player's level or past a full quest log are left out
--- with a reason the tracker shows.
+-- with a reason the tracker shows. The log's size comes from the client (40 on WoW Forever).
 --
 -- The goal is saved per character in QuestRunnerCharDB.goal = { kind = "dungeon", areaId,
 -- readyAnnounced }. Changes fire GOAL_CHANGED (event, state): "set", "cleared" or "ready". When
@@ -26,13 +26,22 @@ local _, ns = ...
 local Goal = {}
 ns.Goal = Goal
 
-local MAX_LOG = 20          -- quests the quest log holds
+local MAX_LOG = 20          -- quests the quest log holds, when the client can't say (WoW Forever's holds 40)
 local MAX_DEPTH = 12        -- earlier quests followed back from one dungeon quest
 local CHECK_EVERY = 1       -- s: has a ready goal's player reached the entrance?
 local ENTRANCE_REACH = 40   -- yd, at least: close enough to the entrance to count as there
 local NEAR_LEVELS = 5       -- the dungeon list also shows dungeons this many levels away, greyed
 
 Goal.MAX_LOG = MAX_LOG
+
+---How many quests the quest log holds: the client's own number (as Questie's tracker shows it), else 20.
+function Goal.LogSize()
+    if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
+        local ok, n = pcall(C_QuestLog.GetMaxNumQuestsCanAccept)
+        if ok and type(n) == "number" and n > 0 then return n end
+    end
+    return MAX_LOG
+end
 Goal.state = nil            -- the last evaluation (see Goal.Evaluate), for the UI
 
 -- Player and quests ---------------------------------------------------------------------------
@@ -226,7 +235,7 @@ function Goal.Build(playerInst)
     if state.loading then return state, {}, nil end
     local Data, Stops = ns.Data, ns.Stops
     local cache, byKey, stops = {}, {}, {}
-    local free = MAX_LOG - (state.logCount or 0)
+    local free = Goal.LogSize() - (state.logCount or 0)
     local function leave(id, info, reason)
         if state.dungeonSet[id] then
             state.left[#state.left + 1] = { questID = id, title = info.name, reason = reason, level = info.level }

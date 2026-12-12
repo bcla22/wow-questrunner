@@ -88,7 +88,7 @@ done. Pick the dungeon and QuestRunner adds that to the route, on top of your ot
   dungeon's entrance is the last stop.
 - **What's left out:** quests above your level ("you can take it at level 25"), quests started by
   an item or inside the dungeon, quests Questie says you can't take yet (race, class, reputation,
-  professions, another version already taken), and quests that would overfill your 20-quest log.
+  professions, another version already taken), and quests that would overfill your quest log (40 quests on WoW Forever).
   Hover the goal line at the top of the tracker for the list.
 - **Ready:** once there's nothing left to pick up or finish, an alert says "Ready for The
   Deadmines: 4 quests" and only the entrance is left. Reaching it, or entering any instance, ends
