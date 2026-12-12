@@ -72,14 +72,17 @@ function ns.NewTicker(interval, fn)
     return C_Timer.NewTicker(interval, ns.Safe(fn))
 end
 
--- Internal messages between modules.
+-- Internal messages between modules. ns.generation counts the messages fired, so a module can keep
+-- a result until anything happens (Route's leg times).
 local listeners = {}
+ns.generation = 0
 function ns.On(message, fn)
     listeners[message] = listeners[message] or {}
     table.insert(listeners[message], fn)
 end
 
 function ns.Fire(message, ...)
+    ns.generation = ns.generation + 1
     local list = listeners[message]
     if not list then return end
     for i = 1, #list do
@@ -135,7 +138,10 @@ function ns.Throttle(delay, fn)
     end
 end
 
+local factionCode -- kept once known: a character's faction doesn't change in a session
 function ns.PlayerFactionCode()
+    if factionCode then return factionCode end
     local f = UnitFactionGroup("player")
-    return f == "Alliance" and "A" or (f == "Horde" and "H" or nil)
+    factionCode = f == "Alliance" and "A" or (f == "Horde" and "H" or nil)
+    return factionCode
 end

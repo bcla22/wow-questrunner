@@ -1,10 +1,23 @@
 -- Reads the quest log: quests ready to turn in, open quests and their objectives, quest rewards
 -- (XP and money), quest text and level, and quest items; ticks (tracks) quests. Works on both the
 -- classic quest-log API and C_QuestLog.
+--
+-- Live objective progress (QL.ObjectiveNow) is asked for by the arrow, tracker, tooltips and
+-- nameplates many times a second, so it is read once and kept until the quest log changes:
+-- QL.version counts those changes, for callers that keep results of their own.
 local _, ns = ...
 
 local QL = {}
 ns.QuestLog = QL
+
+QL.version = 0
+local nowCache = {} -- questID -> objectives as QL.Objectives gives them, or false (not in the log)
+
+---Forgets what was read from the quest log; called when the game says it changed.
+function QL.Changed()
+    wipe(nowCache)
+    QL.version = QL.version + 1
+end
 
 local function numEntries()
     if C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
@@ -87,7 +100,7 @@ end
 local GROUP_TAGS = { [1] = "elite or group quest", [41] = "PvP quest", [62] = "raid quest", [81] = "dungeon quest",
     [88] = "raid quest", [89] = "raid quest" }
 
-local function groupReason(i, questID)
+local function readGroupReason(i, questID)
     local tag
     if C_QuestLog and C_QuestLog.GetQuestTagInfo then
         local ok, info = pcall(C_QuestLog.GetQuestTagInfo, questID)
@@ -107,6 +120,16 @@ local function groupReason(i, questID)
     end
     if (tonumber(suggested) or 0) > 1 then return "group quest (" .. suggested .. " players)" end
     return nil
+end
+
+local groupCache = {} -- questID -> reason or false: a quest's tags and group size never change
+local function groupReason(i, questID)
+    local c = groupCache[questID]
+    if c == nil then
+        c = readGroupReason(i, questID) or false
+        groupCache[questID] = c
+    end
+    return c or nil
 end
 
 ---Objectives of a quest as the quest log shows them right now.
@@ -214,12 +237,15 @@ function QL.InLogSet()
     return set, n
 end
 
----Live progress of one objective (for the tracker), or nil when the quest is gone.
+---Live progress of one objective (for the tracker), or nil when the quest is gone. Read once per
+---quest log change; the result is shared, so callers must not change it.
 function QL.ObjectiveNow(questID, index)
-    if not QL.InLog(questID) then return nil end
-    local i = logIndexOf[questID]
-    local objs = QL.Objectives(questID, i)
-    return objs[index]
+    local objs = nowCache[questID]
+    if objs == nil then
+        objs = QL.InLog(questID) and QL.Objectives(questID, logIndexOf[questID]) or false
+        nowCache[questID] = objs
+    end
+    return objs and objs[index] or nil
 end
 
 ---Signature of what the route depends on in open quests: which objectives are still unfinished.
@@ -316,6 +342,14 @@ function QL.ClearRewardCache()
 end
 
 ns.RegisterEvent("PLAYER_LEVEL_UP", function() QL.ClearRewardCache() end)
+
+-- Registered as the file loads, so these run before any module's own handler of the same event.
+for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN",
+    "QUEST_WATCH_LIST_CHANGED" }) do
+    ns.RegisterEvent(event, QL.Changed)
+end
+-- Also fires for every party member's log: only yours matters.
+ns.RegisterEvent("UNIT_QUEST_LOG_CHANGED", function(_, unit) if unit == "player" then QL.Changed() end end)
 
 -- Quest items -----------------------------------------------------------------------------
 

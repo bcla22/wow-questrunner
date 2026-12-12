@@ -34,8 +34,8 @@ local function S() return ns.Settings end
 local function nodesData() return ns.Data.flights and ns.Data.flights.nodes or {} end
 
 local function playerFactionNumber()
-    local f = UnitFactionGroup("player")
-    return f == "Alliance" and 1 or (f == "Horde" and 2 or 0)
+    local f = ns.PlayerFactionCode()
+    return f == "A" and 1 or (f == "H" and 2 or 0)
 end
 
 local function known()

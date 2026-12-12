@@ -434,7 +434,7 @@ end
 local function liveTarget()
     local leg = ns.Route.Next()
     if not leg or leg.viaHearth or ns.Flights.OnTaxi() then return nil end
-    return (ns.Route.NavTarget(leg))
+    return ns.Route.NavPoint(leg)
 end
 
 local function requestLive(A, target, me)

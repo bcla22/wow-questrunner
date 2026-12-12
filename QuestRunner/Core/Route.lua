@@ -500,24 +500,37 @@ function Route.Next()
     return r and r.legs[1] or nil
 end
 
+-- Where to head for a leg right now, and true when that is the flight point you are landing at.
+local function navPoint(leg)
+    local landing = ns.Flights.InFlightTo()
+    if landing and leg == Route.Next() then return landing, true end
+    local t = leg.transit
+    if t then return t.from, false end
+    return leg.cand, false
+end
+
+---Where to head for a leg right now, without the label (Route.NavTarget's point): for callers that
+---run often, such as the arrow's update.
+function Route.NavPoint(leg)
+    return (navPoint(leg))
+end
+
 ---Where to head for a leg right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label
 function Route.NavTarget(leg)
-    local landing = ns.Flights.InFlightTo()
-    if landing and leg == Route.Next() then
-        return landing, "Landing at " .. landing.name
-    end
+    local p, landing = navPoint(leg)
+    if landing then return p, "Landing at " .. p.name end
     local t = leg.transit
     if t then
-        if t.kind == "flight" then return t.from, "Flight master, " .. t.from.name end
-        return t.from, ("%s to %s, at %s"):format(t.kind == "zeppelin" and "Zeppelin" or "Boat", t.to.name, t.from.name)
+        if t.kind == "flight" then return p, "Flight master, " .. t.from.name end
+        return p, ("%s to %s, at %s"):format(t.kind == "zeppelin" and "Zeppelin" or "Boat", t.to.name, t.from.name)
     end
     if leg.stop.kind == "objective" then
         local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)
         local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
-        return leg.cand, leg.stop.name .. prog
+        return p, leg.stop.name .. prog
     end
-    return leg.cand, leg.stop.name
+    return p, leg.stop.name
 end
 
 ---Seconds of work at an objective stop that are left (kills or items still needed).
@@ -529,9 +542,24 @@ function Route.WorkTime(leg)
     return st.work or 0
 end
 
----Estimated seconds of one leg: travel plus any objective work. The next leg (index 1) is priced
----live from where you stand; later legs use the planned cost from the stop before them.
-function Route.LegTime(leg, index)
+-- The next leg's time and the route's remaining time are asked for by the tracker, broker, arrow
+-- and menus, often while nothing changed. They are kept (memo: leg1, leg1Time, legs, remaining)
+-- for as long as what they depend on stays the same: where you stand, where you are flying to,
+-- your ground speed, the quest log (QL.version) and every internal message (ns.generation).
+local memo = {}
+local function memoFresh()
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local landing, speed = ns.Flights.InFlightTo(), ns.Flights.GroundSpeed()
+    local v, gen = QL and QL.version, ns.generation
+    local m = memo
+    if m.px ~= px or m.py ~= py or m.pinst ~= pinst or m.landing ~= landing or m.speed ~= speed
+        or m.version ~= v or m.gen ~= gen then
+        m.px, m.py, m.pinst, m.landing, m.speed, m.version, m.gen = px, py, pinst, landing, speed, v, gen
+        m.leg1, m.leg1Time, m.legs, m.remaining = nil, nil, nil, nil
+    end
+end
+
+local function legTime(leg, index)
     local travel = leg.cost or 0
     if index == 1 and Route.costFn and not leg.viaHearth then
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
@@ -565,13 +593,26 @@ function Route.LegTime(leg, index)
     return travel + Route.WorkTime(leg)
 end
 
+---Estimated seconds of one leg: travel plus any objective work. The next leg (index 1) is priced
+---live from where you stand; later legs use the planned cost from the stop before them.
+function Route.LegTime(leg, index)
+    if index ~= 1 then return legTime(leg, index) end
+    memoFresh()
+    if memo.leg1 ~= leg then memo.leg1, memo.leg1Time = leg, legTime(leg, 1) end
+    return memo.leg1Time
+end
+
 ---Seconds the remaining route is estimated to take.
 function Route.RemainingTime()
     local r = Route.current
     if not r then return 0 end
-    local t = 0
-    for i, leg in ipairs(r.legs) do t = t + Route.LegTime(leg, i) end
-    return t
+    memoFresh()
+    if memo.legs ~= r.legs then
+        local t = 0
+        for i, leg in ipairs(r.legs) do t = t + Route.LegTime(leg, i) end
+        memo.legs, memo.remaining = r.legs, t
+    end
+    return memo.remaining
 end
 
 ---Leaves a stop's quests out of the route until restored (Route.Unskip) or /reload.

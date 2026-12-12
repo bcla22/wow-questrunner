@@ -585,6 +585,46 @@ do
     noErrors("place caches")
 end
 
+-- Objective progress is read once per quest log change; a change shows after the game's event.
+do
+    local QL = ns.QuestLog
+    local murloc = H.quests[4].objectives[1]
+    check(QL.ObjectiveNow(4, 1).have == 2, "objective progress is read")
+    murloc.have, murloc.text = 3, "Murloc Forager slain: 3/10"
+    check(QL.ObjectiveNow(4, 1).have == 2, "progress is kept until the quest log changes")
+    H.Fire("QUEST_LOG_UPDATE")
+    check(QL.ObjectiveNow(4, 1).have == 3, "the quest log changing shows the new progress")
+    murloc.have, murloc.text = 2, "Murloc Forager slain: 2/10"
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(QL.ObjectiveNow(4, 1).have == 2, "and back")
+    check(QL.ObjectiveNow(999, 1) == nil, "a quest not in the log has no progress")
+end
+
+-- The next leg's time and the remaining time are kept while nothing they depend on changes:
+-- worked out again after any message, or when you move.
+do
+    local real, calls = Route.costFn, 0
+    Route.costFn = function(a, b) calls = calls + 1; return real(a, b) end
+    ns.Fire("PROGRESS_UPDATED")
+    local first = Route.RemainingTime()
+    local n = calls
+    H.Advance(1)
+    check(n > 0 and Route.RemainingTime() == first and Route.LegTime(Route.current.legs[1], 1) and calls == n,
+        ("standing still, the remaining time is kept (%d cost calls, then %d)"):format(n, calls - n))
+    ns.Fire("PROGRESS_UPDATED")
+    Route.RemainingTime()
+    check(calls > n, "and again after progress changes")
+    n = calls
+    local x0 = H.player.x
+    H.player.x = x0 + 5
+    Route.RemainingTime()
+    check(calls > n, "and after moving")
+    H.player.x = x0
+    Route.costFn = real
+    noErrors("time memo")
+end
+
 -- World map and minimap ------------------------------------------------------------------------
 local objKey
 for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "objective" then objKey = leg.stop.key end end
