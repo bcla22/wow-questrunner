@@ -13,8 +13,9 @@
 -- stays up (`trackerStayOpen`) to say so and offers a click that switches to All. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
 -- Under the title, a small switch (Turn-ins / Along the way / All) sets the `objectives` setting.
--- While preparing for a dungeon (Core/Goal.lua) the first row says so ("Preparing: The Deadmines,
--- 2 of 4 quests"); hover it for the quests left out and why, click it to stop preparing. Pickup
+-- While preparing for dungeons (Core/Goal.lua) the first row says so ("Preparing: The Deadmines,
+-- then Wailing Caverns, 2 of 4 quests"); hover it for each dungeon's progress and the quests left
+-- out and why, click it to stop preparing. Pickup
 -- stops are listed under the quest to pick up (or the NPC when there are several), and the
 -- dungeon's entrance as the last stop.
 local _, ns = ...
@@ -842,32 +843,45 @@ end
 
 local function stopPreparing() ns.Goal.Clear() end
 
----The goal line at the top of the tracker while preparing for a dungeon, as a note (see
----Tracker.Notes): its tooltip lists the dungeon's quests left out and why; a click stops preparing.
+---The goal line at the top of the tracker while preparing for dungeons, as a note (see
+---Tracker.Notes): its tooltip has each dungeon's progress and the quests left out and why; a
+---click stops preparing for all of them.
 function Tracker.GoalNote()
     if not ns.Goal.Get() then return nil end
     local st = ns.Goal.state
     local U = ns.Util
     local name = st and st.name or "a dungeon"
+    local many = st and st.dungeons and #st.dungeons > 1
     local text, tip
     if not st or st.loading then
         text = ("Preparing: %s (reading Questie's quests)"):format(name)
-        tip = { "QuestRunner is looking through Questie's quests for this dungeon's. It takes a few seconds after login." }
+        tip = { "QuestRunner is looking through Questie's quests for each dungeon's. It takes a few seconds after login." }
     elseif st.ready then
         text = ("Ready for %s: %s"):format(name, U.Plural(st.have, "quest"))
-        tip = { ("You have every quest for %s you can take now. The route ends at its entrance."):format(name) }
+        tip = { (many and "You have every quest for these dungeons you can take now. The route ends at their entrances."
+            or "You have every quest for %s you can take now. The route ends at its entrance."):format(name) }
     else
         text = ("Preparing: %s, %d of %s"):format(name, st.have, U.Plural(st.total, "quest"))
-        tip = {
-            ("The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."):format(name),
-        }
+        tip = { (many and "The route picks up the quests for these dungeons you can take, and does the quests that lead to them, on top of your other quests. Their entrances are the last stops."
+            or "The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."):format(name) }
     end
-    if st and #st.left > 0 then
-        tip[#tip + 1] = ("Left out (%d):"):format(#st.left)
+    if many then
+        for _, d in ipairs(st.dungeons) do
+            tip[#tip + 1] = ("%s: %d of %s"):format(d.name, d.have, U.Plural(d.total, "quest"))
+        end
+        tip[#tip + 1] = S():Get("dungeonOrder") == "fastest" and "Entrances: in whichever order is fastest."
+            or "Entrances: in the order you picked the dungeons."
     end
+    local quests = {}
+    for _, l in ipairs(st and st.left or {}) do
+        quests[#quests + 1] = { questID = l.questID, title = l.title,
+            reason = (many and l.dungeon) and (l.dungeon .. ": " .. l.reason) or l.reason }
+    end
+    if #quests > 0 then tip[#tip + 1] = ("Left out (%d):"):format(#quests) end
     return {
-        text = text, title = "Preparing for " .. name, tip = tip, quests = st and st.left or {},
-        color = C().GOAL_COLOR, click = "Click: stop preparing for " .. name, action = stopPreparing,
+        text = text, title = "Preparing for " .. name, tip = tip, quests = quests,
+        color = C().GOAL_COLOR, click = "Click: stop preparing" .. (many and " for all of them" or (" for " .. name)),
+        action = stopPreparing,
     }
 end
 

@@ -53,34 +53,47 @@ end
 -- Menu contents ---------------------------------------------------------------------------
 
 ---The "Prepare for a dungeon" submenu: dungeons near your level, lowest level range first, each
----with its level range and the quests you can take for it ("The Deadmines (17-22): 4 quests"),
----the current one ticked, and a way to stop.
+---with its level range and the quests you can take for it ("The Deadmines (17-22): 4 quests").
+---Each is a checkbox, so several can be picked; with two or more, the order of their entrances
+---(the dungeonOrder setting) and a way to stop for all of them.
 function Menu.DungeonItems()
-    local Goal = ns.Goal
+    local Goal, S = ns.Goal, ns.Settings
     local items = {}
     local g = Goal.Get()
-    if g then
-        local name = Goal.Name(g.areaId) or "the dungeon"
-        items[#items + 1] = { text = "Stop preparing for " .. name, func = function() Goal.Clear() end }
-        items[#items + 1] = { divider = true }
-    end
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then
         items[#items + 1] = { text = "Reading Questie's quests; try again in a moment", disabled = true, func = function() end }
-        return items
-    end
-    local list = Goal.ListDungeons()
-    if #list == 0 then
-        items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
-    end
-    for _, e in ipairs(list) do
-        local label = e.range and ("%s (%s)"):format(e.name, e.range) or e.name
-        if e.total > 0 then
+    else
+        local list = Goal.ListDungeons()
+        if #list == 0 then
+            items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
+        end
+        for _, e in ipairs(list) do
+            local label = e.range and ("%s (%s)"):format(e.name, e.range) or e.name
             local areaId = e.areaId
-            items[#items + 1] = { text = ("%s: %s"):format(label, ns.Util.Plural(e.total, "quest")), radio = true,
-                checked = function() local cur = Goal.Get(); return cur and cur.areaId == areaId end,
-                func = function() Goal.Set(areaId) end }
+            if e.total > 0 or Goal.Has(areaId) then
+                items[#items + 1] = { text = ("%s: %s"):format(label, ns.Util.Plural(e.total, "quest")),
+                    checked = function() return Goal.Has(areaId) end,
+                    func = function() Goal.Toggle(areaId) end }
+            else
+                items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = function() end }
+            end
+        end
+    end
+    if g then
+        items[#items + 1] = { divider = true }
+        if #g.list > 1 then
+            items[#items + 1] = { text = "Order of the entrances", sub = {
+                { text = "The order you picked them", radio = true,
+                    checked = function() return S:Get("dungeonOrder") == "picked" end,
+                    func = function() S:Set("dungeonOrder", "picked") end },
+                { text = "Whichever is fastest", radio = true,
+                    checked = function() return S:Get("dungeonOrder") == "fastest" end,
+                    func = function() S:Set("dungeonOrder", "fastest") end },
+            } }
+            items[#items + 1] = { text = "Stop preparing for all of them", func = function() Goal.Clear() end }
         else
-            items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = function() end }
+            items[#items + 1] = { text = "Stop preparing for " .. (Goal.Name(g.list[1]) or "the dungeon"),
+                func = function() Goal.Clear() end }
         end
     end
     return items
@@ -132,8 +145,11 @@ function Menu.StopItems(leg, index)
         skipText = ("Skip this stop for now (%s)"):format(ns.Util.Plural(#st.quests + #(st.pickups or {}), "quest"))
     end
     if skipText then items[#items + 1] = { text = skipText, func = function() ns.Route.Skip(st) end } end
-    if st.goal then
-        items[#items + 1] = { text = "Stop preparing for " .. st.goal, func = function() ns.Goal.Clear() end }
+    for _, area in ipairs(st.goalAreas or {}) do
+        local name = ns.Goal.Name(area)
+        if name and ns.Goal.Has(area) then
+            items[#items + 1] = { text = "Stop preparing for " .. name, func = function() ns.Goal.Remove(area) end }
+        end
     end
     if leg.cand.map then
         items[#items + 1] = { text = "Show on the world map", func = function() Menu.ShowOnMap(leg.cand) end }

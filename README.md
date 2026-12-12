@@ -24,8 +24,9 @@ and how it works inside.
   finish your ready quests. Each quest's turn-in comes after its objectives. By default
   objectives join when they add only a few minutes of travel; you can also route every open
   quest, or turn-ins only. The planner counts flight paths, boats, zeppelins and your hearthstone.
-- **Dungeon prep.** Pick a dungeon and the route also takes you to pick up every quest for it you
-  can take, does the quests that lead to them, and ends at the entrance.
+- **Dungeon prep.** Pick one or more dungeons and the route also takes you to pick up every quest
+  for them you can take, does the quests that lead to them, and ends at their entrances, in the
+  order you picked them or the fastest one.
 - **Map drawing.** Numbered pins and a route line appear on the world map, including OpenMap's
   stitched map, and on the minimap. The planned flight is highlighted on the flight master's map.
 - **Guidance.** A resizable tracker lists the stops in order with travel times (or distances)
@@ -88,7 +89,7 @@ the tracker, complete each objective, talk to each finisher, and the quests are 
 | `/qr`, `/qr on`, `/qr off` | Toggle the addon, or turn it on or off |
 | `/qr plan` | Re-plan the route now |
 | `/qr list` | Show or hide the tracker |
-| `/qr dungeon [name\|off]` | Prepare for a dungeon: list them, add one's quests to the route, or stop |
+| `/qr dungeon [name\|remove name\|off]` | Prepare for dungeons: list them, add one, take one off, or stop |
 | `/qr objectives [off\|along\|all]` | Choose whether open quest objectives join the route |
 | `/qr config [page]` | Open the settings (Options > AddOns > QuestRunner). Pages: `route`, `tracker`, `map`, `guidance`, `alerts`, `turnin` |
 | `/qr set <key> <value>`, `/qr get [key\|page]` | Change or list settings from chat |

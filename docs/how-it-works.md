@@ -42,11 +42,12 @@ flowchart LR
    **[`Core/Walks.lua`](../QuestRunner/Core/Walks.lua)** has measured it with Shortest Path
    Forever (optional; see [Walking paths](route-solver.md#walking-paths)).
 5. **[`Core/Goal.lua`](../QuestRunner/Core/Goal.lua)**, while the player
-   [prepares for a dungeon](route-planning.md#preparing-for-a-dungeon), follows each of the
-   dungeon's quests back through its earlier quests to the next step: a quest to pick up (a
+   [prepares for dungeons](route-planning.md#preparing-for-a-dungeon), follows each of the
+   dungeons' quests back through its earlier quests to the next step: a quest to pick up (a
    `pickup` stop at its quest giver, built with `Stops.Entities`) or a goal quest in the log
-   (whose objectives and turn-in Objectives must take). It also gives the dungeon's entrance as an
-   `entrance` stop, which Route makes come after every other stop through `after`. Only the next
+   (whose objectives and turn-in Objectives must take). It also gives each dungeon's entrance as an
+   `entrance` stop, which Route makes come after every other stop through `after` (and, with
+   `dungeonOrder` "picked", after the entrance of the dungeon picked before it). Only the next
    step of each chain is planned: taking or handing in a goal quest changes the quest log, and the
    route is planned again.
 6. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
@@ -101,7 +102,7 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `FLIGHTS_CHANGED` | | New flight points were learned |
 | `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
 | `HEARTH_USED` | | The player arrived by hearthstone |
-| `GOAL_CHANGED` | `event, state` | The dungeon goal was set (`"set"`), cleared (`"cleared"`), or everything for it is done (`"ready"`, with the goal's state) |
+| `GOAL_CHANGED` | `event, state` | A dungeon was added to or taken off the goal (`"changed"`), the goal was cleared (`"cleared"`), or everything for it is done (`"ready"`, with the goal's state) |
 | `DUNGEONS_READY` | | QuestData finished indexing quests by dungeon (or read the index from its cache) |
 | `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the bend the arrow heads for changed (maps and arrow redraw) |
 

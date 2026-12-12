@@ -6,7 +6,7 @@ local HELP = {
     "/qr plan - re-plan the route now",
     "/qr list - show/hide the turn-in tracker",
     "/qr objectives [off|along|all] - open quest objectives in the route",
-    "/qr dungeon [name|off] - prepare for a dungeon: list them, start, or stop",
+    "/qr dungeon [name|remove name|off] - prepare for dungeons: list them, add one, take one off, or stop",
     "/qr config [page] - open the settings (pages: route, tracker, map, guidance, alerts, turnin)",
     "/qr set <key> <value> - change a setting (/qr get lists keys)",
     "/qr get [key|page] - show settings, all or one page",
@@ -17,7 +17,23 @@ local HELP = {
     "/qr announce - post the route to party or raid chat",
 }
 
--- /qr dungeon: list the dungeons, prepare for one, or stop.
+-- /qr dungeon: list the dungeons, add one to prepare for, take one off, or stop.
+local function findOne(text, action)
+    local found = ns.Goal.Find(text)
+    if #found == 1 then return found[1] end
+    if #found == 0 then
+        ns.Print(("no dungeon called \"%s\". /qr dungeon lists the ones with quests for you."):format(text))
+    else
+        local names = {}
+        for i, f in ipairs(found) do
+            if i > 8 then names[#names + 1] = "..."; break end
+            names[#names + 1] = f.name
+        end
+        ns.Print(("several dungeons match \"%s\": %s. Type more of the name to %s."):format(text, table.concat(names, ", "), action))
+    end
+    return nil
+end
+
 local function dungeonCommand(rest)
     local Goal = ns.Goal
     local arg = rest:lower()
@@ -29,35 +45,35 @@ local function dungeonCommand(rest)
         ns.Print("Questie's data isn't ready yet; try again in a moment.")
         return
     end
+    local removeWhat = rest:match("^[Rr][Ee][Mm][Oo][Vv][Ee]%s+(.+)$")
+    if removeWhat then
+        local d = findOne(removeWhat, "take it off")
+        if d and not Goal.Remove(d.areaId) then ns.Print(("you are not preparing for %s."):format(d.name)) end
+        return
+    end
     if arg == "" then
         local g = Goal.Get()
-        if g then ns.Print(("preparing for %s (/qr dungeon off to stop)."):format(Goal.Name(g.areaId) or "?")) end
+        if g then
+            local names = {}
+            for _, id in ipairs(g.list) do names[#names + 1] = Goal.Name(id) or "?" end
+            ns.Print(("preparing for %s (/qr dungeon remove <name> to take one off, /qr dungeon off to stop)."):format(
+                Goal.JoinNames(names, ns.Settings:Get("dungeonOrder"))))
+        end
         if not ns.QuestData.DungeonQuestsReady() then
             ns.Print("still reading Questie's quests; try again in a moment.")
             return
         end
         local list = Goal.ListDungeons()
         if #list == 0 then ns.Print("no dungeon has quests you can take right now."); return end
-        ns.Print("dungeons with quests for you (/qr dungeon <name> to prepare):")
+        ns.Print("dungeons with quests for you (/qr dungeon <name> to add one):")
         for _, e in ipairs(list) do
-            ns.Print(("- %s%s: %s"):format(e.name, e.range and (" (" .. e.range .. ")") or "",
-                e.total > 0 and ns.Util.Plural(e.total, "quest") or e.reason))
+            ns.Print(("- %s%s: %s%s"):format(e.name, e.range and (" (" .. e.range .. ")") or "",
+                e.total > 0 and ns.Util.Plural(e.total, "quest") or e.reason, Goal.Has(e.areaId) and " (preparing)" or ""))
         end
         return
     end
-    local found = Goal.Find(rest)
-    if #found == 1 then
-        Goal.Set(found[1].areaId)
-    elseif #found == 0 then
-        ns.Print(("no dungeon called \"%s\". /qr dungeon lists the ones with quests for you."):format(rest))
-    else
-        local names = {}
-        for i, f in ipairs(found) do
-            if i > 8 then names[#names + 1] = "..."; break end
-            names[#names + 1] = f.name
-        end
-        ns.Print(("several dungeons match \"%s\": %s. Type more of the name."):format(rest, table.concat(names, ", ")))
-    end
+    local d = findOne(rest, "pick one")
+    if d and not Goal.Add(d.areaId) then ns.Print(("already preparing for %s."):format(d.name)) end
 end
 
 local function dumpRoute()
@@ -99,11 +115,13 @@ local function dumpRoute()
     end
     local g = r.goal
     if g then
-        ns.Print(("dungeon goal: %s [%d], %d of %d quests%s%s, %d to pick up, %d earlier quests open, entrance %s, Questie check %s"):format(
-            g.name, g.areaId, g.have, g.total, g.loading and " (reading quests)" or "", g.ready and " (ready)" or "",
+        ns.Print(("dungeon goal: %s [%s], %d of %d quests%s%s, %d to pick up, %d earlier quests open, entrance %s, Questie check %s"):format(
+            g.name, table.concat(g.list, ","), g.have, g.total, g.loading and " (reading quests)" or "", g.ready and " (ready)" or "",
             #g.pickups, g.chainActive, g.entrance and "known" or "unknown",
             ns.QuestData.HasDoableCheck() and "used" or "not available"))
-        for _, l in ipairs(g.left) do ns.Print("goal quest left out:", l.title, "[" .. l.questID .. "] -", l.reason) end
+        for _, l in ipairs(g.left) do
+            ns.Print("goal quest left out:", l.title, "[" .. l.questID .. "]", l.dungeon and ("(" .. l.dungeon .. ")") or "", "-", l.reason)
+        end
     end
     for _, q in ipairs(r.unknown or {}) do ns.Print("not in data:", q.title, "[" .. q.questID .. "]") end
     for _, q in ipairs(r.hidden or {}) do ns.Print("unticked in quest log (left out):", q.title, "[" .. q.questID .. "]") end

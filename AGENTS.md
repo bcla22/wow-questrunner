@@ -99,7 +99,7 @@ dist/  .venv/            local, untracked
   `PROGRESS_UPDATED`, `OBJECTIVE_DONE` (progress entry), `ROUTE_COMPLETE` (run summary),
   `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
   walking paths, or a new bend for the arrow), `DATA_READY` (the
-  quest data can be read), `GOAL_CHANGED` (event `"set"|"cleared"|"ready"`, state; the dungeon
+  quest data can be read), `GOAL_CHANGED` (event `"changed"|"cleared"|"ready"`, state; the dungeon
   goal) and `DUNGEONS_READY` (quests are indexed by dungeon). UI modules listen for `ROUTE_UPDATED`
   and never call the planner's internals.
 - **Errors are contained.** Event handlers and message listeners run under `pcall`, and errors

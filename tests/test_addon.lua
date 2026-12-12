@@ -96,10 +96,11 @@ end
 local modules = {
     ZoneDB = {
         GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411 })[areaId] end,
-        GetDungeonLocation = function(_, areaId) return (areaId == 99 or areaId == 98) and { { 12, 70, 70 } } or nil end,
+        GetDungeonLocation = function(_, areaId) return ({ [99] = { { 12, 70, 70 } }, [98] = { { 12, 20, 80 } } })[areaId] end,
         GetDungeons = function()
-            return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } }, [98] = { "Lower Vault", nil, nil, { { 12, 70, 70 } } } }
+            return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } }, [98] = { "Lower Vault", nil, nil, { { 12, 20, 80 } } } }
         end,
+        instanceIdToAreaId = { [3001] = 98 },
         GetLocalizedDungeonName = function(_, areaId) return ({ [99] = "Test Depths", [98] = "Lower Vault" })[areaId] end,
         IsDungeonZone = function(areaId) return areaId == 99 or areaId == 98 end,
         GetParentZoneId = function() return nil end,
@@ -1222,7 +1223,7 @@ do
     if item then item.b() end
     H.Advance(1)
     noErrors("dungeon goal from the menu")
-    check(G.QuestRunnerCharDB.goal and G.QuestRunnerCharDB.goal.areaId == 99, "the goal is saved for the character")
+    check(G.QuestRunnerCharDB.goal and G.QuestRunnerCharDB.goal.list[1] == 99, "the goal is saved for the character")
     local gr = Route.current
     check(gr.goal and gr.goal.name == "Test Depths" and gr.goal.total == 2 and gr.goal.have == 0, "the route carries the goal")
     check(picksUp(40) and picksUp(42), "pickups for the quest you can take and the first quest of the chain: " .. kinds())
@@ -1330,6 +1331,109 @@ do
     H.Advance(1)
     G.C_QuestLog.GetMaxNumQuestsCanAccept = nil
     H.quests = saved
+
+    -- A goal saved by the one-dungeon version still loads.
+    G.QuestRunnerCharDB.goal = { kind = "dungeon", areaId = 99 }
+    local old = Goal.Get()
+    check(old and #old.list == 1 and old.list[1] == 99, "a goal saved for one dungeon becomes a list")
+    G.QuestRunnerCharDB.goal = nil
+
+    -- Several dungeons: both dungeons' pickups, then the entrances, in the order picked.
+    H.player = { x = 500, y = 500, inst = 0 }
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    G.SlashCmdList.QUESTRUNNER("dungeon vault")
+    H.Advance(1)
+    noErrors("two dungeons")
+    local gl = G.QuestRunnerCharDB.goal
+    check(gl and #gl.list == 2 and gl.list[1] == 99 and gl.list[2] == 98, "a second dungeon is added after the first")
+    check(H.Printed("also preparing for Lower Vault"), "adding one says so")
+    check(picksUp(42) and picksUp(47), "pickups for both dungeons: " .. kinds())
+    local function entranceLegs()
+        local out = {}
+        for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "entrance" then out[#out + 1] = leg end end
+        return out
+    end
+    local ml = Route.current.legs
+    check(#ml >= 2 and ml[#ml - 1].stop.areaId == 99 and ml[#ml].stop.areaId == 98,
+        "the entrances come last, in the order picked: " .. kinds())
+    local ents = entranceLegs()
+    check(#ents == 2 and #ents[2].stop.after == #ents[1].stop.after + 1, "the second entrance waits for the first")
+    check(Route.current.goal.name == "Test Depths, then Lower Vault", "the goal is named in order")
+    check(trackerTexts():find("Preparing: Test Depths, then Lower Vault", 1, true), "and the tracker says so")
+    G.SlashCmdList.QUESTRUNNER("dungeon vault")
+    check(H.Printed("already preparing for Lower Vault"), "adding one twice is explained")
+    G.SlashCmdList.QUESTRUNNER("dungeon")
+    check(H.Printed("Lower Vault %(18%): 1 quest %(preparing%)"), "/qr dungeon marks the ones picked")
+    S:Set("dungeonOrder", "fastest")
+    H.Advance(1)
+    ents = entranceLegs()
+    check(#ents == 2 and #ents[1].stop.after == #ents[2].stop.after, "in the fastest order neither entrance waits for the other")
+    check(Route.current.goal.name == "Test Depths and Lower Vault", "and the goal isn't named as an order")
+    S:Set("dungeonOrder", "picked")
+    H.Advance(1)
+
+    -- The menus: checkboxes, the order, stopping for one from its stop.
+    header._scripts.OnClick(header, "RightButton")
+    local prepM = findItem(H.menus[#H.menus], "Prepare for a dungeon")
+    local vaultItem = prepM and findItem(prepM, "Lower Vault %(18%)")
+    check(vaultItem and vaultItem.kind == "checkbox" and vaultItem.a(), "each dungeon is a ticked checkbox")
+    check(prepM and findItem(prepM, "Order of the entrances") and findItem(prepM, "Stop preparing for all of them"),
+        "with two picked, the menu offers the order and stopping for all")
+    ents = entranceLegs()
+    local stopMenu = ns.Menu.StopItems(ents[2], #Route.current.legs)
+    local stopOne
+    for _, it in ipairs(stopMenu) do if it.text == "Stop preparing for Lower Vault" then stopOne = it end end
+    check(stopOne, "an entrance's menu stops preparing for that dungeon")
+    if vaultItem then vaultItem.b() end
+    H.Advance(1)
+    check(#G.QuestRunnerCharDB.goal.list == 1 and not legOf(function(l) return l.stop.areaId == 98 end),
+        "unticking a dungeon takes it out")
+    if vaultItem then vaultItem.b() end
+    H.Advance(1)
+    check(#G.QuestRunnerCharDB.goal.list == 2, "ticking it again adds it back")
+
+    -- Ready for both: only the entrances are left; each ends at its entrance or inside it.
+    H.completed[40] = true
+    H.banners = {}
+    for _, q in ipairs({ { 41, "Into the Depths" }, { 42, "Depths Relic" }, { 47, "Vault Key" } }) do
+        table.insert(H.quests, { questID = q[1], title = q[2], complete = false, objectives = { { text = "x: 0/1", have = 0, need = 1 } } })
+    end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    ents = entranceLegs()
+    check(#ents == 2 and #Route.current.legs == 2, "once ready only the two entrances are left: " .. kinds())
+    check(table.concat(H.banners, " | "):find("Ready for Test Depths, then Lower Vault: 3 quests. Head for the entrances.", 1, true),
+        "the ready alert names both: " .. table.concat(H.banners, " | "))
+    H.player = { x = 700, y = 702, inst = 0 }
+    H.Advance(2)
+    check(#G.QuestRunnerCharDB.goal.list == 1 and G.QuestRunnerCharDB.goal.list[1] == 98,
+        "reaching the first entrance takes only that dungeon off")
+    check(legOf(function(l) return l.stop.areaId == 98 end) and not legOf(function(l) return l.stop.areaId == 99 end),
+        "the next entrance is left in the route: " .. kinds())
+    G.IsInInstance = function() return true end
+    G.GetInstanceInfo = function() return "Somewhere", "party", 1, "", 5, 0, false, 3001 end
+    H.Advance(2)
+    G.IsInInstance, G.GetInstanceInfo = nil, nil
+    check(not G.QuestRunnerCharDB.goal and H.Printed("entered Lower Vault"), "entering the dungeon ends it (by its instance id)")
+
+    -- A dungeon with nothing left to prepare is dropped, the others stay.
+    H.player = { x = 500, y = 500, inst = 0 }
+    for i = #H.quests, 1, -1 do
+        local id = H.quests[i].questID
+        if id == 41 or id == 42 or id == 47 then table.remove(H.quests, i) end
+    end
+    H.completed = { [47] = true }
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    G.SlashCmdList.QUESTRUNNER("dungeon vault")
+    H.Advance(1)
+    check(H.Printed("nothing to prepare for Lower Vault right now") and Goal.Has(99) and not Goal.Has(98),
+        "a dungeon with nothing to prepare is dropped")
+    G.SlashCmdList.QUESTRUNNER("dungeon remove depths")
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.goal and H.Printed("stopped preparing for Test Depths"), "/qr dungeon remove takes one off")
+    H.completed = {}
     S:Set("objectives", "along")
     H.Advance(1)
     noErrors("dungeon goal extras")

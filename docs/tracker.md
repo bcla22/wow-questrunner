@@ -18,7 +18,7 @@ From top to bottom:
 | **Title** | "Turn-ins", then what the route has left: quests to turn in (`4 quests`), objectives in orange when there are any (`3 obj`), and the estimated time (`~12 min`). Hover it for what this run has done. |
 | **Objectives switch** | Three small buttons under the title: **Turn-ins**, **Along the way** and **All**. The lit one is the current [Objectives of open quests](route-planning.md#open-quest-objectives) setting; click another to switch and re-plan. Hover a button for what it includes. Setting: **Show the objectives switch**. |
 | **What to do next** | One line saying what the next step is: "Fly Stormwind to Lakeshire", "Kill Murloc Forager 4/10", "Talk to Marshal Dughan to turn in 3 quests", "Hearth to Goldshire, then ...", "Take the boat at Auberdine docks to Menethil Harbor". Setting: **Show what to do next**. |
-| **Goal line** | While you [prepare for a dungeon](route-planning.md#preparing-for-a-dungeon): "Preparing: The Deadmines, 2 of 4 quests", or "Ready for The Deadmines: 4 quests" once everything is picked up. Hover it for the dungeon's quests left out and why; click it to stop preparing. |
+| **Goal line** | While you [prepare for dungeons](route-planning.md#preparing-for-a-dungeon): "Preparing: The Deadmines, then Wailing Caverns, 2 of 9 quests", or "Ready for The Deadmines: 4 quests" once everything is picked up. Hover it for each dungeon's progress and the quests left out and why; click it to stop preparing for all of them. |
 | **Re-plan notice** | For a few seconds after a re-plan that changes the order or adds stops: "Route re-planned, ...: 6 stops, ~14 min". Setting: **Say when the route changes**. |
 | **Finished stops** | Stops you just finished, ticked off and greyed out, as a confirmation. Each stays for a minute and a half, three at most. Setting: **Show stops just finished**. |
 | **Stops** | Numbered, in route order, each with its travel time or distance on the right. A turn-in stop for one quest is named after that quest; one where you hand in several quests is named after its NPC. An objective stop is named after its quest, in orange. A stop to pick up one quest for a dungeon goal is named after that quest, with a yellow **!**; the dungeon's entrance is listed as "Entrance: ...". A flight, boat or hearth leg gets an extra line saying how to get there. |
@@ -76,9 +76,9 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 
 - Re-plan the route now
 - Open quest objectives: Off / Along the way / All open quests
-- Prepare for a dungeon: the dungeons near your level, lowest first, each with its level range
-  and the quests you can take ("The Deadmines (17-22): 4 quests"; the current one ticked), and
-  Stop preparing
+- Prepare for a dungeon: the dungeons near your level, lowest first, each a checkbox with its
+  level range and the quests you can take ("The Deadmines (17-22): 4 quests"). With two or more
+  ticked: the order of their entrances, and Stop preparing for all of them
 - Compact tracker, Lock tracker
 - Restore N quests you skipped (when you've skipped any)
 - Announce the route to your group (when you're in a party or raid): posts the stops in order
@@ -91,7 +91,7 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 - Go here next (on any stop but the first)
 - Skip this stop for now (N quests), or, on an objective, skip this quest for now, or, on a
   pickup, skip this pickup for now
-- Stop preparing for the dungeon (on a stop that's there for a dungeon goal, and on its entrance)
+- Stop preparing for that dungeon (on a stop that's there for a dungeon you prepare for, and on its entrance)
 - Show on the world map
 - Route: the route menu above
 

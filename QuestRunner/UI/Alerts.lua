@@ -80,8 +80,9 @@ ns.On("GOAL_CHANGED", function(event, state)
     local s = S()
     if not s:Get("enabled") then return end
     if s:Get("alertComplete") then
-        C().Alert("complete", ("Ready for %s: %s. Head for the entrance."):format(state.name,
-            ns.Util.Plural(state.have, "quest")), 0.3, 1, 0.3)
+        local many = state.dungeons and #state.dungeons > 1
+        C().Alert("complete", ("Ready for %s: %s. Head for the %s."):format(state.name,
+            ns.Util.Plural(state.have, "quest"), many and "entrances" or "entrance"), 0.3, 1, 0.3)
     end
     if state.fullLeft then
         ns.Print(("your quest log is full, so these were left out: %s. Make room and they join the route."):format(state.fullLeft))

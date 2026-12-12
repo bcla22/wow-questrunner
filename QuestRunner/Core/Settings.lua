@@ -77,6 +77,10 @@ def({ key = "objectiveSeconds", type = "number", default = 30, min = 5, max = 12
     label = "Seconds per kill or item",
     tip = "Used to estimate how long objectives take." })
 def({ key = "objectiveSkipGroup", type = "bool", default = true, parent = "objectives", label = "Skip elite and group quests" })
+section("Dungeon prep")
+def({ key = "dungeonOrder", type = "choice", default = "picked", label = "Order of the dungeons you prepare for",
+    choices = choices("picked", "The order you picked them", "fastest", "Whichever is fastest"),
+    tip = "When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel." })
 section("Travel")
 def({ key = "useHearth", type = "bool", default = true, label = "Use hearthstone when it saves time",
     tip = "Needs your hearth location: it is learned when you bind at an innkeeper or arrive by hearthstone." })

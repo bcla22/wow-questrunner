@@ -8,7 +8,8 @@
 --
 -- With a dungeon goal (Core/Goal.lua) the route also holds its pickup stops (kind "pickup", with
 -- .pickups), the objectives and turn-ins of goal quests in the log whatever `objectives` says, and
--- the dungeon's entrance (kind "entrance"), which must come after every other stop. The route
+-- the dungeons' entrances (kind "entrance"), which must come after every other stop (and, with
+-- dungeonOrder "picked", after the entrance of the dungeon picked before). The route
 -- carries the goal's state as .goal.
 local _, ns = ...
 
@@ -223,6 +224,7 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
                 for _, q in ipairs(stop.pickups or {}) do merged.pickups[#merged.pickups + 1] = q end
             end
             merged.goal = merged.goal or stop.goal
+            merged.goalAreas = merged.goalAreas or stop.goalAreas
             if last.stop.kind == "pickup" then
                 merged.kind, merged.key = stop.kind, stop.key
             elseif stop.kind ~= "pending" and stop.kind ~= "pickup" then
@@ -293,7 +295,7 @@ function Route.Plan(reason, fixedFirstKey)
 
     -- The dungeon goal: its pickups and entrance, and its quests in the log, which are routed
     -- whatever the objectives setting says (and even when unticked).
-    local goalState, goalStops, entrance = ns.Goal.Build(pinst)
+    local goalState, goalStops, entrances = ns.Goal.Build(pinst)
     local force = goalState and goalState.force or {}
     lastGoalSig = ns.Goal.Signature()
     lastGoalActive = ns.Goal.Get() ~= nil
@@ -334,15 +336,22 @@ function Route.Plan(reason, fixedFirstKey)
     end
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
     for _, st in ipairs(goalStops) do stops[#stops + 1] = st end
-    -- The entrance comes after every other stop.
+    -- The entrances come after every other stop; in the order the dungeons were picked, unless
+    -- the dungeonOrder setting lets the solver choose.
+    local picked = S:Get("dungeonOrder") ~= "fastest"
     local function withEntrance(list)
-        if not entrance then return list end
-        local out, after = {}, {}
-        for i, st in ipairs(list) do out[i] = st; after[i] = i end
-        local e = {}
-        for k, v in pairs(entrance) do e[k] = v end
-        e.after = after
-        out[#out + 1] = e
+        if #entrances == 0 then return list end
+        local out, base = {}, {}
+        for i, st in ipairs(list) do out[i] = st; base[i] = i end
+        for k, entrance in ipairs(entrances) do
+            local e = {}
+            for key, v in pairs(entrance) do e[key] = v end
+            local after = {}
+            for i = 1, #base do after[i] = base[i] end
+            if picked and k > 1 then after[#after + 1] = #list + k - 1 end
+            e.after = after
+            out[#out + 1] = e
+        end
         return out
     end
 
@@ -408,7 +417,11 @@ function Route.Plan(reason, fixedFirstKey)
                 for k, v in pairs(st) do copy[k] = v end
                 copy.detour = c.detour
                 copy.chosenBy = c.forced and "goal" or mode
-                if c.forced then copy.goal = goalState.name end
+                if c.forced then
+                    local area = goalState.questFor[c.group.quest.questID]
+                    copy.goal = goalState.names[area] or goalState.name
+                    copy.goalAreas = { area }
+                end
                 all[#all + 1] = copy
                 if st.kind == "pending" then copy.after = objIdx else objIdx[#objIdx + 1] = #all end
             end
@@ -701,6 +714,7 @@ local REPLAN_KEYS = {
     useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
     walkingPaths = true,
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
+    dungeonOrder = true,
 }
 
 ns.On("INIT", function()

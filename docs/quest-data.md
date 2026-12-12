@@ -67,6 +67,7 @@ A few things have no public API, so they come from Questie's modules. All are fe
 |---|---|---|
 | `ZoneDB` (`GetUiMapIdByAreaId`, `GetDungeonLocation`) | Area id → `uiMapID`, dungeon entrances | Nothing can be placed. QuestRunner reports Questie as incompatible. |
 | `ZoneDB` (`GetDungeons`, `GetLocalizedDungeonName`, `IsDungeonZone`, `GetParentZoneId`) | The dungeon list and names for the dungeon goal | No dungeons are listed |
+| `ZoneDB.instanceIdToAreaId` | Which of the dungeons you prepare for you just entered (from `GetInstanceInfo`'s instance id) | Matched by the instance's name instead; with one dungeon picked, any instance counts |
 | `QuestieDB.IsDoable` | Whether the player can take a quest: race, class, earlier quests, reputation, professions, exclusive quests, quests Questie hides. It doesn't check level; `Core/Goal.lua` does. | `Core/Goal.lua` checks race, class, earlier quests and exclusive quests itself |
 | `AutoQuesting.private` (`disallowedNPCs`, `disallowedQuests.turnIn`) | Auto turn-in blocklists | Auto turn-in works without that extra check |
 

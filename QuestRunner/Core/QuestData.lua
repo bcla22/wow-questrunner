@@ -26,7 +26,8 @@
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
 --     level (required player level), questLevel|nil, races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
 --     exclusiveTo|nil (quest id lists), zone|nil (zoneOrSort) } for the dungeon goal (Core/Goal.lua)
--- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them, and
+-- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them,
+-- QuestData.DungeonOfInstance(instanceID) says which one the player is in, and
 -- QuestData.DungeonQuests(areaId) gives the quests whose zone is that dungeon, from a background
 -- scan of every quest (cached in QuestRunnerDB like the flight masters; fires DUNGEONS_READY).
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
@@ -428,6 +429,15 @@ function QuestData.DungeonEntrances(areaId)
         if m then addPoint(en, m, loc[2], loc[3]) end
     end
     return next(en) and en or nil
+end
+
+---The dungeon (area id) of a game instance id, from Questie's ZoneDB.instanceIdToAreaId, or nil.
+function QuestData.DungeonOfInstance(instanceID)
+    if not (QuestData.ready and instanceID) then return nil end
+    local map = ZoneDB and ZoneDB.instanceIdToAreaId
+    local area = type(map) == "table" and map[instanceID] or nil
+    local dungeons = dungeonTable()
+    return (type(area) == "number" and dungeons) and dungeonOf(area, dungeons) or nil
 end
 
 ---The quests whose zone is this dungeon, or nil while the background scan is still running.
