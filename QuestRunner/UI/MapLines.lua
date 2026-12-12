@@ -7,7 +7,7 @@
 --
 -- Same approach as Questie's waypoint lines (Modules/Map/Waypoints/WaypointMap.lua): a driver
 -- frame on the map canvas redraws while the map is open, whenever the map, the canvas size, the
--- zoom or the route changes. Layers use absolute frame levels above the map's own art layers.
+-- zoom or the route changes, and when the player has moved (the first leg starts where they stand). Layers use absolute frame levels above the map's own art layers.
 --
 -- OpenMap: when its stitched (seamless) map is showing, positions come from
 -- OpenMapAPI.CanvasFromWorldPos and the layers are lifted above OpenMapAPI.ArtTopLevel(), the way
@@ -23,7 +23,8 @@ local OBJECTIVE_COLOR = { 1, 0.62, 0.25 }
 local PIN_SIZE = 20
 local LINE_LEVEL = 2012 -- Questie draws its patrol lines at 2015
 local PIN_LEVEL = 2200
-local PLAYER_REFRESH = 0.25 -- the first leg starts at the player, who moves
+local PLAYER_REFRESH = 0.25 -- s: how often to look whether the player moved (the first leg starts there)
+local PLAYER_MOVE = 2       -- yd moved since the last drawing before it is drawn again
 local DASH, GAP = 9, 6      -- screen pixels
 local MAX_DASHES = 80       -- per segment
 local MAX_DOTS = 80         -- spawn dots for the next objective
@@ -35,7 +36,8 @@ local usedLines, usedPins, usedAreas, usedDots = 0, 0, 0, 0
 local dirty = true
 local shownMap, shownW, shownH, shownScale
 local sincePlayer = 0
-MapLines.stats = { lines = 0, pins = 0, skippedLegs = 0 }
+local drawnX, drawnY, drawnInst -- where the player stood at the last drawing
+MapLines.stats = { lines = 0, pins = 0, skippedLegs = 0, draws = 0 }
 
 local function hideAll()
     for i = 1, #linePool do linePool[i]:Hide() end
@@ -170,6 +172,7 @@ local function draw()
     hideAll()
     local stats = MapLines.stats
     stats.lines, stats.pins, stats.skippedLegs = 0, 0, 0
+    stats.draws = stats.draws + 1
     local S = ns.Settings
     local route = ns.Route.current
     local showLine, showPins = S:On("mapLine"), S:On("mapPins")
@@ -197,6 +200,7 @@ local function draw()
     local showSpawns = S:Get("mapSpawns")
 
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    drawnX, drawnY, drawnInst = px, py, pinst
     local prev = px and { x = px, y = py, inst = pinst } or route.start
 
     -- extra: true for the hearth pin, or the flight/boat step a departure pin belongs to.
@@ -350,14 +354,27 @@ local function draw()
     end
 end
 
+-- The player has moved since the last drawing (or appeared, or changed continent).
+local function playerMoved()
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    if not px or not drawnX then return px ~= drawnX end
+    if pinst ~= drawnInst then return true end
+    local dx, dy = px - drawnX, py - drawnY
+    return dx * dx + dy * dy >= PLAYER_MOVE * PLAYER_MOVE
+end
+
 local function update(_, elapsed)
     local canvas = WorldMapFrame:GetCanvas()
     local mapID = WorldMapFrame:GetMapID()
     local w, h = canvas:GetWidth(), canvas:GetHeight()
     local scale = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
     sincePlayer = sincePlayer + (elapsed or 0)
-    if dirty or mapID ~= shownMap or w ~= shownW or h ~= shownH or scale ~= shownScale
-        or (sincePlayer > PLAYER_REFRESH and ns.Route.current) then
+    local moved = false
+    if sincePlayer > PLAYER_REFRESH and ns.Route.current then
+        sincePlayer = 0
+        moved = playerMoved()
+    end
+    if dirty or mapID ~= shownMap or w ~= shownW or h ~= shownH or scale ~= shownScale or moved then
         dirty = false
         sincePlayer = 0
         shownMap, shownW, shownH, shownScale = mapID, w, h, scale
