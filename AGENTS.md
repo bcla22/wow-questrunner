@@ -58,7 +58,8 @@ QuestRunner/              the addon; this folder is what ships
                           from Questie), Settings, Util (pure text/geometry helpers), Solver,
                           QuestLog, Stops, Objectives, Hearth, Flights (travel network + costs),
                           Walks (Shortest Path Forever's walking distances and paths, optional),
-                          Route (planner), Slash (/qr, first-login tips)
+                          Goal (dungeon prep: pickups, chains, entrance), Route (planner),
+                          Slash (/qr, first-login tips)
   UI/                     Common (shared stop tooltip, next-action text, alerts output), Menu
                           (right-click menus), MapLines (world map), Minimap, Nav (arrow),
                           TargetButton, ItemButton (quest item), Tracker, TaxiMap (flight-map
@@ -97,8 +98,9 @@ dist/  .venv/            local, untracked
   have changed), `ROUTE_UPDATED` (route or nil; a route that replaced another carries `.change`),
   `PROGRESS_UPDATED`, `OBJECTIVE_DONE` (progress entry), `ROUTE_COMPLETE` (run summary),
   `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
-  walking paths, or a new bend for the arrow) and `DATA_READY` (the
-  quest data can be read). UI modules listen for `ROUTE_UPDATED`
+  walking paths, or a new bend for the arrow), `DATA_READY` (the
+  quest data can be read), `GOAL_CHANGED` (event `"changed"|"cleared"|"ready"`, state; the dungeon
+  goal) and `DUNGEONS_READY` (quests are indexed by dungeon). UI modules listen for `ROUTE_UPDATED`
   and never call the planner's internals.
 - **Errors are contained.** Event handlers and message listeners run under `pcall`, and errors
   are reported once per message to chat and to `geterrorhandler()`. Keep new handlers going
@@ -119,6 +121,8 @@ dist/  .venv/            local, untracked
 - **Planner pipeline.** QuestLog (what's ready or open) → Stops / Objectives (one stop per
   finisher or objective target, looked up in QuestData, which reads Questie's database, with candidate positions for every spawn) → Flights (cost
   function over the travel network) → Solver (ordering) → Route publishes `ROUTE_UPDATED`.
+  A dungeon goal (`Core/Goal.lua`) adds pickup stops, forces its quests' objectives, and adds the
+  entrance as a stop after every other one.
   Route runs the solver in a coroutine on an `OnUpdate` frame with a per-frame time budget
   (`Solver.Yield`), so a big solve never freezes the client.
 - **The solver is pure Lua.** `Core/Solver.lua` (and `Core/Util.lua`) must not call any game
@@ -154,14 +158,18 @@ game instead:
   older than 1.1.12 (no `GetLibQuestieDB`) falls back to the `LibQuestieDB` global plus
   `RequireContract(QuestData.LEGACY_CONTRACT)`. Never read that global when `GetLibQuestieDB`
   exists: QuestieDB names addons that do in chat.
-- Two Questie internals, feature-detected: `ZoneDB` (area id → uiMapID, dungeon entrances) and
-  `AutoQuesting.private` (auto turn-in blocklists). Keep the checks when touching them.
+- Questie internals, feature-detected: `ZoneDB` (area id → uiMapID, dungeons and their
+  entrances), `AutoQuesting.private` (auto turn-in blocklists) and `QuestieDB.IsDoable` (can the
+  player take a quest, for the dungeon goal). Keep the checks when touching them.
 - It exposes the tables the rest of the addon reads (`ns.Data.quests`, `npcs`, `objects`,
-  `objectives`, `mobs`, `mobObjects`, `flightMasters`, `disallowedNPCs`, `disallowedQuests`),
+  `objectives`, `mobs`, `mobObjects`, `flightMasters`, `disallowedNPCs`, `disallowedQuests`,
+  `questInfo`),
   filled on first lookup and cached for the session. Their shapes are in the file's header.
   Everything is nil until `QuestData.ready`, and `Route.Plan` waits for `DATA_READY`.
 - Flight masters need a scan of every NPC; it runs a few ms per frame after login and is cached
   in `QuestRunnerDB.flightMasters`, keyed by QuestieDB version, locale and contract.
+  A second scan indexes quests by dungeon (`zoneOrSort`) for the dungeon goal, cached in
+  `QuestRunnerDB.dungeonQuests` the same way.
 - Without Questie, or with an incompatible version, it prints one plain message and nothing is
   planned. `tests/test_addon.lua` has a fake Questie/QuestieDB with invented data; never copy
   real Questie data into the tests.

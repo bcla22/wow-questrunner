@@ -1,6 +1,7 @@
 -- Alerts: a message in the middle of the screen (or in chat), with a sound, when you reach a stop or
--- its flight master, finish an objective, the next stop changes after a re-plan, or the route is
--- done; and the run's summary in chat at the end. Each one has its own switch (group "Alerts").
+-- its flight master, finish an objective, the next stop changes after a re-plan, the route is
+-- done, or everything for a dungeon you prepare for is picked up (with the "route is done"
+-- switch); and the run's summary in chat at the end. Each one has its own switch (group "Alerts").
 local _, ns = ...
 
 local Alerts = {}
@@ -72,4 +73,18 @@ ns.On("ROUTE_COMPLETE", function(sm)
     if not s:Get("enabled") then return end
     if s:Get("alertComplete") then C().Alert("complete", "Route done.", 0.3, 1, 0.3) end
     if s:Get("summary") then ns.Print("run summary: " .. ns.UICommon.SummaryText(sm) .. ".") end
+end)
+
+ns.On("GOAL_CHANGED", function(event, state)
+    if event ~= "ready" or not state then return end
+    local s = S()
+    if not s:Get("enabled") then return end
+    if s:Get("alertComplete") then
+        local many = state.dungeons and #state.dungeons > 1
+        C().Alert("complete", ("Ready for %s: %s. Head for the %s."):format(state.name,
+            ns.Util.Plural(state.have, "quest"), many and "entrances" or "entrance"), 0.3, 1, 0.3)
+    end
+    if state.fullLeft then
+        ns.Print(("your quest log is full, so these were left out: %s. Make room and they join the route."):format(state.fullLeft))
+    end
 end)

@@ -1,5 +1,6 @@
 -- Turns ready quests into stops: one stop per finisher (several quests can share it), each with
--- candidate world positions for every known spawn.
+-- candidate world positions for every known spawn. Also places any NPC or object for the dungeon
+-- goal's pickup stops (Stops.Entities) and its entrance (Stops.Candidates).
 local _, ns = ...
 
 local Stops = {}
@@ -23,20 +24,19 @@ local function addCandidates(out, points, kind, id, name, dungeon)
     end
 end
 
----Finisher of one quest: its entities (friendly ones preferred), merge key and candidate points.
----@return table? finisher { key, name, isObject, cands }, string? reason (nil finisher, nil reason = not in data)
-function Stops.Finisher(q, playerInst, cache)
+---Where to meet one of some NPCs or objects (friendly NPCs preferred): a merge key and candidate
+---points. Turn-ins (Stops.Finisher) and the dungeon goal's pickups (Core/Goal.lua) use it.
+---@return table? place { key, name, isObject, cands }, string? reason (nil place, nil reason = none known)
+function Stops.Entities(npcIds, objectIds, playerInst, cache)
     local Data = ns.Data
     local S = ns.Settings
-    local d = Data.quests and Data.quests[q.questID]
-    if not d then return nil, nil end
     local mine = ns.PlayerFactionCode()
     local ents = {}
-    for _, id in ipairs(d[1] or {}) do
+    for _, id in ipairs(npcIds or {}) do
         local e = Data.npcs[id]
         if e then ents[#ents + 1] = { kind = "npc", id = id, e = e } end
     end
-    for _, id in ipairs(d[2] or {}) do
+    for _, id in ipairs(objectIds or {}) do
         local e = Data.objects[id]
         if e then ents[#ents + 1] = { kind = "object", id = id, e = e } end
     end
@@ -63,11 +63,9 @@ function Stops.Finisher(q, playerInst, cache)
         if x.e[4] then hasEntrance = true end
         if includeDungeons then addCandidates(cands, x.e[4], x.kind, x.id, x.e[1], true) end
     end
-    if not S:Get("crossContinent") and playerInst and #cands > 0 then
-        local same = {}
-        for _, c in ipairs(cands) do if c.inst == playerInst then same[#same + 1] = c end end
-        if #same == 0 then reason = "on another continent" end
-        cands = same
+    if #cands > 0 then
+        cands = Stops.SameContinent(cands, playerInst)
+        if #cands == 0 then reason = "on another continent" end
     end
     local f
     if #cands == 0 then
@@ -78,6 +76,29 @@ function Stops.Finisher(q, playerInst, cache)
     end
     if cache then cache[key] = f end
     return f.cands and f or nil, f.reason
+end
+
+---Finisher of one quest: its entities (friendly ones preferred), merge key and candidate points.
+---@return table? finisher { key, name, isObject, cands }, string? reason (nil finisher, nil reason = not in data)
+function Stops.Finisher(q, playerInst, cache)
+    local d = ns.Data.quests and ns.Data.quests[q.questID]
+    if not d then return nil, nil end
+    return Stops.Entities(d[1], d[2], playerInst, cache)
+end
+
+---The candidates on the player's continent, unless crossContinent allows them all.
+function Stops.SameContinent(cands, playerInst)
+    if ns.Settings:Get("crossContinent") or not playerInst then return cands end
+    local same = {}
+    for _, c in ipairs(cands) do if c.inst == playerInst then same[#same + 1] = c end end
+    return same
+end
+
+---Points from { [uiMapId] = { x1, y1, ... } } (0-100), as candidates of a stop.
+function Stops.Candidates(points, kind, id, name)
+    local out = {}
+    addCandidates(out, points, kind, id, name, false)
+    return out
 end
 
 ---@param ready table[] from QuestLog.GetReady

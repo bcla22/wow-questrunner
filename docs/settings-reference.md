@@ -71,6 +71,12 @@ Which quests go into the route, and how travel between them is priced. In game: 
 | Seconds per kill or item | `objectiveSeconds` | 30 | 5 to 120, steps of 5 | Used to estimate how long objectives take. *Used only while "Objectives of open quests" is not `off`.* |
 | Skip elite and group quests | `objectiveSkipGroup` | on | on, off | *Used only while "Objectives of open quests" is not `off`.* |
 
+### Route planning: Dungeon prep
+
+| Setting | Key | Default | Values | What it does |
+|---|---|---|---|---|
+| Order of the dungeons you prepare for | `dungeonOrder` | `picked` | `picked`: The order you picked them<br>`fastest`: Whichever is fastest | When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel. |
+
 ### Route planning: Travel
 
 | Setting | Key | Default | Values | What it does |

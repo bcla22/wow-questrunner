@@ -36,6 +36,8 @@ function TargetButton.Update()
             currentName = nil -- boats and zeppelins: nobody to target
         elseif leg.stop.kind == "objective" then
             currentName = (not leg.cand.isObject) and leg.cand.name or nil -- the mob most common in the area
+        elseif leg.stop.kind == "entrance" then
+            currentName = nil -- a dungeon's entrance: nobody to target
         elseif not leg.stop.isObject then
             currentName = leg.stop.name
         end
@@ -60,6 +62,10 @@ button:SetScript("PostClick", function(_, _, down)
     end
     if t and not currentName then
         ns.Print(("next: the flight master at %s. (Their names are still being read from Questie; try again in a moment.)"):format(t.from.name))
+        return
+    end
+    if not t and leg.stop.kind == "entrance" then
+        ns.Print(("next: the entrance of %s, nobody to target there."):format(leg.stop.name))
         return
     end
     if not t and leg.stop.kind == "objective" and not currentName then

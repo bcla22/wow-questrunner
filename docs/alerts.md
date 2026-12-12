@@ -16,6 +16,7 @@ Each one has its own switch:
 | **Objective done** | An objective in the route is completed | "Done: Murloc Forager (The Fargodeep Mine)" | **An objective is done** |
 | **New next stop** | A re-plan changes which stop is next | "New next stop: Innkeeper Farley" | **A re-plan changes the next stop** |
 | **Route done** | The last stop is finished | "Route done." | **The route is done** |
+| **Ready for a dungeon** | Everything for the dungeons you [prepare for](route-planning.md#preparing-for-a-dungeon) is picked up and done | "Ready for The Deadmines: 4 quests. Head for the entrance." | **The route is done** |
 
 The "New next stop" alert is skipped when you changed the route yourself: going to a stop next,
 skipping or restoring a quest, or ticking one.

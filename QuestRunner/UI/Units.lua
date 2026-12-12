@@ -56,7 +56,7 @@ function Units.Rebuild()
                 if st.otype == "kill" or st.otype == "item" then
                     for _, name in ipairs(Units.MobNames(st)) do addName(name, leg, i) end
                 end
-            elseif not st.isObject then
+            elseif not st.isObject and st.kind ~= "entrance" then
                 addName(st.name, leg, i)
             end
         end
@@ -82,8 +82,13 @@ function Units.Lines(name)
         else
             local ready, pending = 0, 0
             for _, q in ipairs(st.quests) do if q.objectives then pending = pending + 1 else ready = ready + 1 end end
+            local picks = st.pickups and #st.pickups or 0
             local text = ("QuestRunner stop %d: turn in %s"):format(e.i, ns.Util.Plural(ready, "quest"))
-            if ready == 0 then text = ("QuestRunner stop %d: turn in once its objectives are done"):format(e.i) end
+            if ready == 0 and pending > 0 then text = ("QuestRunner stop %d: turn in once its objectives are done"):format(e.i) end
+            if picks > 0 then
+                text = ready == 0 and pending == 0 and ("QuestRunner stop %d: pick up %s"):format(e.i, ns.Util.Plural(picks, "quest"))
+                    or (text .. (", pick up %d"):format(picks))
+            end
             local c = e.i == 1 and NEXT_COLOR or TURNIN_COLOR
             out[#out + 1] = { text, c[1], c[2], c[3] }
         end
@@ -154,7 +159,7 @@ local function iconFor(name)
             local now = ns.UICommon.Progress(st)
             if not (now and now.done) then return "!", OBJ_COLOR end
         elseif e.i == 1 then
-            return "?", NEXT_COLOR
+            return st.kind == "pickup" and "!" or "?", NEXT_COLOR
         end
     end
     return nil

@@ -65,24 +65,36 @@ end
 local VERB = { kill = "Kill", item = "Collect", object = "Use", event = "Explore" }
 
 ---The one sentence the tracker shows for the next stop.
----@param a table { stop = name, kind = "turnin"|"objective"|"pending", otype?, have?, need?,
----  where? (zone), quests? (count), arrived? (bool), isObject? (bool), viaHearth? (bool),
----  hearthName?, flyingTo?, transit? { kind, from, to }, target? (name the target key aims at) }
+---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype?,
+---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
+---  arrived? (bool), isObject? (bool), viaHearth? (bool), hearthName?, flyingTo?,
+---  transit? { kind, from, to }, target? (name the target key aims at) }
 ---@return string
 function Util.ActionText(a)
     local goal
+    local p = a.pickups or 0
     if a.kind == "objective" then
         local verb = VERB[a.otype or "kill"] or "Do"
         local prog = (a.need and a.need > 1) and (" %d/%d"):format(a.have or 0, a.need) or ""
         goal = ("%s %s%s"):format(verb, a.name or "?", prog)
         if a.where and not a.arrived then goal = goal .. " in " .. a.where end
+    elseif a.kind == "entrance" then
+        if a.arrived then return ("Enter %s"):format(a.name or "the dungeon") end
+        goal = ("Go to the entrance of %s"):format(a.name or "the dungeon")
+    elseif a.kind == "pickup" then
+        if a.arrived then
+            if a.isObject then return ("Click %s to pick up %s"):format(a.name or "it", Util.Plural(p, "quest")) end
+            return ("Talk to %s to pick up %s"):format(a.name or "the NPC", Util.Plural(p, "quest"))
+        end
+        goal = ("Pick up %s from %s"):format(Util.Plural(p, "quest"), a.name or "?")
     else
         local n = a.quests or 1
+        local also = p > 0 and (" and pick up %d"):format(p) or ""
         if a.arrived then
-            if a.isObject then return ("Click %s to turn in %s"):format(a.name or "it", Util.Plural(n, "quest")) end
-            return ("Talk to %s to turn in %s"):format(a.name or "the NPC", Util.Plural(n, "quest"))
+            if a.isObject then return ("Click %s to turn in %s%s"):format(a.name or "it", Util.Plural(n, "quest"), also) end
+            return ("Talk to %s to turn in %s%s"):format(a.name or "the NPC", Util.Plural(n, "quest"), also)
         end
-        goal = ("Turn in %s at %s"):format(Util.Plural(n, "quest"), a.name or "?")
+        goal = ("Turn in %s%s at %s"):format(Util.Plural(n, "quest"), also, a.name or "?")
     end
     if a.arrived then return goal end
     if a.flyingTo then return ("Flying to %s, then %s"):format(a.flyingTo, goal:sub(1, 1):lower() .. goal:sub(2)) end

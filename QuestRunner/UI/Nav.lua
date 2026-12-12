@@ -94,7 +94,9 @@ local function legTitle(leg, label)
     if leg.stop.kind == "objective" then
         return ("QuestRunner: %s (%s)"):format(label, leg.stop.quest.title)
     end
+    if leg.stop.kind == "entrance" then return ("QuestRunner: entrance of %s"):format(leg.stop.name) end
     local n = #leg.stop.quests
+    if leg.stop.kind == "pickup" then return ("QuestRunner: %s (pick up %d)"):format(leg.stop.name, #leg.stop.pickups) end
     return ("QuestRunner: %s (%d quest%s)"):format(leg.stop.name, n, n == 1 and "" or "s")
 end
 
@@ -320,6 +322,10 @@ function Nav.Refresh()
     elseif leg.stop.kind == "objective" then
         local _, label = ns.Route.NavTarget(leg)
         arrowFrame.title:SetText(("%s|n|cffff9e40%s|r"):format(label, leg.stop.quest.title))
+    elseif leg.stop.kind == "entrance" then
+        arrowFrame.title:SetText(("%s|n%sentrance|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX))
+    elseif leg.stop.kind == "pickup" then
+        arrowFrame.title:SetText(("%s|n%spick up %d|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, #leg.stop.pickups))
     else
         arrowFrame.title:SetText(("%s (%d)"):format(leg.stop.name, #leg.stop.quests))
     end

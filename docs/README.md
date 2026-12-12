@@ -26,7 +26,7 @@ something works or how to change it.
 |---|---|
 | [Installation](installation.md) | Requirements, installing, updating, where settings are saved |
 | [Getting started](getting-started.md) | Your first route, and the two things to do once per character |
-| [Route planning](route-planning.md) | What goes into the route, objectives modes, skipping quests, when it re-plans |
+| [Route planning](route-planning.md) | What goes into the route, objectives modes, skipping quests, preparing for a dungeon, when it re-plans |
 | [Travel](travel.md) | Flights, boats and zeppelins, the hearthstone, ground speed |
 | [Tracker](tracker.md) | Every part of the tracker, its clicks and menus, and the notes about quests left out |
 | [Maps and minimap](maps.md) | The route on the world map, OpenMap, minimap, minimap button, flight master map |

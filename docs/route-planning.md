@@ -44,7 +44,8 @@ needs ten kills weighs more than one that needs a single item. Explore objective
 seconds once you're there.
 
 **Skip elite and group quests** (default on) leaves out quests the game tags as elite or group,
-dungeon, raid or PvP, or that suggest a group of two or more.
+dungeon, raid or PvP, or that suggest a group of two or more. Quests that lead to a dungeon you
+[prepare for](#preparing-for-a-dungeon) are routed anyway, and their tooltip says you may need help.
 
 > [!TIP]
 > Hover an objective stop in the tracker to see why it's in the route, for example "In the route
@@ -71,6 +72,45 @@ under the stop instead.
 - **Include finishers inside dungeons** (`includeDungeons`, default on): a finisher who stands
   inside a dungeon is routed to the dungeon's entrance. The stop's tooltip says "Inside a
   dungeon: the route goes to the entrance."
+
+## Preparing for a dungeon
+
+Before a dungeon run you want every quest for it in your log, and the quests that lead to them
+done. Pick one or more dungeons and QuestRunner adds that to the route, on top of your other
+quests, so you can prepare once and then run them back to back:
+
+- **Pick:** right-click the tracker's title (or the minimap button) and open **Prepare for a
+  dungeon**, or type `/qr dungeon <name>` (part of the name is enough: `/qr dungeon dead`). Both
+  list the dungeons near your level, lowest first, each with its level range (the levels of its
+  quests) and how many quests you can take: "The Deadmines (17-22): 4 quests". A dungeon you'll
+  soon be able to prepare for is greyed out with the level you need. In the menu each dungeon is
+  a checkbox: tick as many as you like. In chat, each `/qr dungeon <name>` adds one.
+- **What's added:** a stop at each quest giver for the dungeons' quests you can take now. A quest
+  that needs an earlier quest first gets the earlier one instead. Once you have it, its
+  objectives and turn-in are always in the route, whatever **Objectives of open quests** says and
+  even if it's unticked. Handing it in brings the next quest of the chain into the route. The
+  dungeons' entrances are the last stops.
+- **Order of the entrances:** with several dungeons, **Order of the dungeons you prepare for**
+  (`dungeonOrder`) chooses between the order you picked them (the default) and whichever order
+  is fastest. It's also in the dungeon menu once two are picked. The tracker shows the order:
+  "Preparing: The Deadmines, then Wailing Caverns".
+- **What's left out:** quests above your level ("you can take it at level 25"), quests started by
+  an item or inside the dungeon, quests Questie says you can't take yet (race, class, reputation,
+  professions, another version already taken), and quests that would overfill your quest log (40
+  quests on WoW Forever; the dungeons you picked first get the room first). Hover the goal line at
+  the top of the tracker for the list, and each dungeon's progress. A dungeon with nothing left
+  to prepare is dropped with a message.
+- **Ready:** once there's nothing left to pick up or finish for any of them, an alert says "Ready
+  for The Deadmines: 4 quests" and only the entrances are left. Reaching a dungeon's entrance, or
+  entering it, takes that dungeon off the list; the next entrance stays in the route.
+- **Stop:** untick a dungeon in the menu, choose **Stop preparing for ...** on one of its stops,
+  or type `/qr dungeon remove <name>`. To stop for all of them, click the goal line at the top of
+  the tracker, choose **Stop preparing for all of them** in the dungeon menu, or type
+  `/qr dungeon off`. Skipping a pickup from its menu leaves that quest out.
+
+The dungeons are saved per character, so they survive a `/reload`. Which quests belong to a
+dungeon, and what they need first, comes from Questie's data. Some dungeon quests are filed under
+the zone outside instead of the dungeon, and those aren't found.
 
 ## When the route is planned
 

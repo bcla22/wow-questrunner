@@ -311,7 +311,7 @@ return function()
         GetInfo = function(i)
             local q = byIndex(i)
             if not q then return nil end
-            return { title = q.title, questID = q.questID, isHeader = q.header or false }
+            return { title = q.title, questID = q.questID, isHeader = q.header or false, suggestedGroup = q.suggestedGroup }
         end,
         IsComplete = function(id) local q = byID(id); return q and q.complete or false end,
         IsFailed = function() return false end,
@@ -325,7 +325,9 @@ return function()
             return out
         end,
         GetQuestWatchType = function(id) local q = byID(id); return (q and q.tracked ~= false) and 0 or nil end,
+        IsQuestFlaggedCompleted = function(id) return H.completed[id] and true or false end,
     }
+    H.completed = {}
     G.C_QuestLog.AddQuestWatch = function(id)
         local q = byID(id)
         if q and not H.watchFull then q.tracked = true end
