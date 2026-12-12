@@ -147,9 +147,12 @@ QuestRunner ships **no** quest, NPC, object or objective data, and must not star
 Questie's database is not clearly licensed for redistribution. `Core/QuestData.lua` reads it in
 game instead:
 
-- Through QuestieDB's public API (`LibQuestieDB`: `Quest/Npc/Object/Item.Get`, `GetAllIds`,
-  `ObjectiveFirst`, `Enum.npcFlags`), after `LibQuestieDB.RequireContract(QuestData.CONTRACT)`
-  passes and `Questie.API.RegisterOnReady` fires, so Questie's corrections are applied.
+- Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `ObjectiveFirst`,
+  `Enum.npcFlags`), got at login from `GetLibQuestieDB(QuestData.CONTRACT, "QuestRunner")` and read
+  once `Questie.API.RegisterOnReady` fires, so Questie's corrections are applied. Only a QuestieDB
+  older than 1.1.12 (no `GetLibQuestieDB`) falls back to the `LibQuestieDB` global plus
+  `RequireContract(QuestData.LEGACY_CONTRACT)`. Never read that global when `GetLibQuestieDB`
+  exists: QuestieDB names addons that do in chat.
 - Two Questie internals, feature-detected: `ZoneDB` (area id → uiMapID, dungeon entrances) and
   `AutoQuesting.private` (auto turn-in blocklists). Keep the checks when touching them.
 - It exposes the tables the rest of the addon reads (`ns.Data.quests`, `npcs`, `objects`,

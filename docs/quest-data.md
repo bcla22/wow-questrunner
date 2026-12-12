@@ -22,11 +22,16 @@ The cost: Questie is a hard dependency (`## Dependencies: Questie` in the `.toc`
 
 ## Startup
 
-1. At `LOGIN`, `QuestData.Start` checks that `LibQuestieDB` (QuestieDB's public API) and
-   `Questie.API.RegisterOnReady` exist. If not, it prints "Questie is not loaded, ..." and stops.
-2. It calls `LibQuestieDB.RequireContract(QuestData.CONTRACT)`. A database that doesn't meet the
-   contract version the file is written against prints "can't read this Questie database
-   version" and stops.
+1. At `LOGIN`, `QuestData.Start` asks QuestieDB for its public API with
+   `GetLibQuestieDB(QuestData.CONTRACT, "QuestRunner")` (contract 6). If QuestieDB refuses that
+   contract, it explains why in chat itself, and QuestRunner prints "can't read this Questie
+   database version" and stops. A QuestieDB older than 1.1.12 has no `GetLibQuestieDB`; only then
+   is the `LibQuestieDB` global read. QuestieDB names addons that still read the global, so it is
+   never read when `GetLibQuestieDB` exists.
+2. It checks that the library and `Questie.API.RegisterOnReady` exist. If not, it prints
+   "Questie is not loaded, ..." and stops. On an older QuestieDB it also calls
+   `LibQuestieDB.RequireContract(QuestData.LEGACY_CONTRACT)` (contract 4, the newest whose
+   features QuestRunner uses), with the same message when that fails.
 3. It registers with `Questie.API.RegisterOnReady`, so reading starts only once Questie has
    loaded and applied its corrections.
 4. When Questie is ready, it imports two Questie internals (see below), marks the data ready,
