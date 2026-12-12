@@ -34,7 +34,8 @@ assuming it is.
   pattern, and don't delete a fallback because one branch works on your machine.
 - **Secret values.** Some unit data (for example `UnitGUID` in certain contexts) can come back as
   a Retail-style "secret value". Guard with `if issecretvalue and issecretvalue(v) then ... end`
-  before comparing or parsing it (see `Auto/TurnIn.lua`).
+  before comparing or parsing it (see `Auto/TurnIn.lua`). Unit numbers such as `GetUnitSpeed` and
+  `GetPlayerFacing` can be secret too: read them through `ns.Plain(v)`, which gives nil for a secret.
 - **Unknown events error.** `RegisterEvent` with an event the client doesn't have raises an
   error. Always register through `ns.RegisterEvent`, which skips unknown events quietly.
 - **Protected actions.** Targeting needs a hardware event and can't change in combat. The

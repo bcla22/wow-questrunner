@@ -161,7 +161,7 @@ local function drawPath(r, g, b)
     if not (radius and radius > 0 and px) or pinst ~= nextTarget.inst then return false end
     viewSin, viewCos = nil, nil
     if rotating then
-        local facing = GetPlayerFacing()
+        local facing = ns.Plain(GetPlayerFacing())
         if not facing then return false end
         viewSin, viewCos = math.sin(facing), math.cos(facing)
     end

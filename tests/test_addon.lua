@@ -822,6 +822,16 @@ do
         if hijack then hijack(nil, 0.1) end
         local _, along2 = ns.Walks.Steer(target)
         check(along2 and shown.status == ("%d yards away"):format(along2), "and keeps it current as you move: " .. tostring(shown.status))
+        -- In combat or an instance the client can hide speed and facing as secret values.
+        G.GetUnitSpeed = function() return H.SECRET end
+        G.GetPlayerFacing = function() return H.SECRET end
+        H.errors = {}
+        H.player = { x = H.player.x + 3, y = H.player.y + 5, inst = 0 }
+        H.Advance(0.6)
+        if hijack then hijack(nil, 0.1) end
+        H.Advance(0.3)
+        noErrors("secret speed and facing")
+        G.GetUnitSpeed, G.GetPlayerFacing = nil, function() return 0 end
         -- The player's own waypoint (/way) takes the arrow: QuestRunner lets go and leaves it be.
         local ours = wp
         if check(targetChanged, "QuestRunner listens for TomTom's arrow target") then
