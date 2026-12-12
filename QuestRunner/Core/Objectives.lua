@@ -7,7 +7,8 @@
 --
 -- "Along the way" adds a quest only when its stops cost at most a few extra minutes of travel on
 -- top of the turn-in route (cheapest insertion into that route); "all" adds every open quest.
--- Quests of the dungeon goal (Core/Goal.lua) are always added, whatever the mode.
+-- Quests of the dungeon goal (Core/Goal.lua) are always added, whatever the mode, and even when
+-- they are elite or group quests and objectiveSkipGroup is on.
 local _, ns = ...
 
 local Objectives = {}
@@ -151,9 +152,10 @@ end
 
 ---Builds objective stops for open quests.
 ---@param open table[] from QuestLog.GetOpen
+---@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
 ---@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
 ---@return table[] left { quest, text, reason } objectives that cannot be routed
-function Objectives.Build(open, playerInst)
+function Objectives.Build(open, playerInst, force)
     local S = ns.Settings
     local groups, left = {}, {}
     if not Objectives.HasData() then
@@ -169,7 +171,7 @@ function Objectives.Build(open, playerInst)
     for _, q in ipairs(open) do
         maybeYield()
         local data = ns.Data.objectives[q.questID]
-        if skipGroup and q.group then
+        if skipGroup and q.group and not (force and force[q.questID]) then
             left[#left + 1] = { quest = q, text = q.title, reason = q.group }
         elseif not data then
             left[#left + 1] = { quest = q, text = q.title, reason = "not in the data" }

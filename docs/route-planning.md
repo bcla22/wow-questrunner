@@ -44,7 +44,8 @@ needs ten kills weighs more than one that needs a single item. Explore objective
 seconds once you're there.
 
 **Skip elite and group quests** (default on) leaves out quests the game tags as elite or group,
-dungeon, raid or PvP, or that suggest a group of two or more.
+dungeon, raid or PvP, or that suggest a group of two or more. Quests that lead to a dungeon you
+[prepare for](#preparing-for-a-dungeon) are routed anyway, and their tooltip says you may need help.
 
 > [!TIP]
 > Hover an objective stop in the tracker to see why it's in the route, for example "In the route

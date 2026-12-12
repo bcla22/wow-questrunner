@@ -23,7 +23,8 @@
 -- "changed" (a dungeon added or removed), "cleared" or "ready". When nothing is left to pick up
 -- or finish for any of them, "ready" fires once and only the entrances stay in the route;
 -- reaching one (or entering that dungeon) takes that dungeon off the list. A dungeon with nothing
--- to prepare is dropped with a message.
+-- to prepare is dropped with a message, but not one whose quests are only held back for now
+-- (skipped this session, or on another continent with crossContinent off).
 local _, ns = ...
 
 local Goal = {}
@@ -185,10 +186,11 @@ end
 ---@return table state { areaId, name, loading, total, have, minLevel (lowest required level),
 ---  levelLow, levelHigh (the levels of its quests for your race and class), pickups = {questIds},
 ---  force = { [questId] = true } (goal quests in the log), chainActive (earlier quests in the log),
----  left = { {questID, title, reason} } (dungeon quests left out), dungeonSet = { [questId] = true } }
+---  left = { {questID, title, reason} } (dungeon quests left out), dungeonSet = { [questId] = true },
+---  held (quests held back only for this session: skipped by you, itself or an earlier quest) }
 function Goal.Evaluate(areaId)
     local state = { areaId = areaId, name = Goal.Name(areaId) or ("dungeon " .. tostring(areaId)),
-        total = 0, have = 0, pickups = {}, force = {}, chainActive = 0, left = {}, dungeonSet = {} }
+        total = 0, have = 0, held = 0, pickups = {}, force = {}, chainActive = 0, left = {}, dungeonSet = {} }
     local list = ns.QuestData.DungeonQuests(areaId)
     if not list then
         state.loading = true
@@ -211,8 +213,12 @@ function Goal.Evaluate(areaId)
             if st then
                 state.total = state.total + 1
                 if st == "active" then state.have = state.have + 1 end
-            elseif why ~= "skipped by you" and why ~= "not for your race or class" then
-                state.left[#state.left + 1] = { questID = id, title = info.name, reason = why, level = info.level }
+            else
+                -- Skipped for this session (itself or an earlier quest): held back, not gone.
+                if why and why:find("skipped by you", 1, true) then state.held = state.held + 1 end
+                if why ~= "skipped by you" and why ~= "not for your race or class" then
+                    state.left[#state.left + 1] = { questID = id, title = info.name, reason = why, level = info.level }
+                end
             end
         end
     end
@@ -277,7 +283,7 @@ function Goal.Build(playerInst)
         Goal.state = nil
         return nil, {}, {}
     end
-    local state = { list = {}, dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, pickups = {},
+    local state = { list = {}, dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, held = 0, pickups = {},
         force = {}, chainActive = 0, left = {}, dungeonSet = {}, order = ns.Settings:Get("dungeonOrder") }
     local nameList = {}
     for _, areaId in ipairs(g.list) do
@@ -289,6 +295,7 @@ function Goal.Build(playerInst)
         if st.loading then state.loading = true end
         state.logCount = st.logCount or state.logCount
         state.total, state.have = state.total + st.total, state.have + st.have
+        state.held = state.held + (st.held or 0)
         for id in pairs(st.dungeonSet) do state.dungeonSet[id] = true end
         for _, id in ipairs(st.pickups) do
             if not state.questFor[id] then
@@ -327,6 +334,11 @@ function Goal.Build(playerInst)
             state.total = math.max(state.have, state.total - 1)
         end
         if st then st.leftOut = (st.leftOut or 0) + 1 end
+        -- On another continent (with crossContinent off): back once the player is there.
+        if reason == "on another continent" then
+            state.held = state.held + 1
+            if st then st.held = (st.held or 0) + 1 end
+        end
     end
     for _, id in ipairs(state.pickups) do
         local info = Data.questInfo[id]
@@ -364,14 +376,15 @@ function Goal.Build(playerInst)
     end
     state.pickupStops = #stops
     state.ready = #stops == 0 and state.chainActive == 0 and state.have > 0
-    state.nothing = #stops == 0 and state.chainActive == 0 and state.have == 0
+    -- Nothing at all, not even quests held back for now (skipped this session, on another continent).
+    state.nothing = #stops == 0 and state.chainActive == 0 and state.have == 0 and state.held == 0
     -- A dungeon with nothing to pick up, nothing to finish and none of its quests: not worth a stop.
     for _, st in ipairs(state.dungeons) do
         local forced = 0
         for id, area in pairs(state.questFor) do
             if area == st.areaId and state.force[id] and not state.dungeonSet[id] then forced = forced + 1 end
         end
-        st.empty = (st.pickupCount or 0) == 0 and forced == 0 and st.have == 0
+        st.empty = (st.pickupCount or 0) == 0 and forced == 0 and st.have == 0 and (st.held or 0) == 0
     end
 
     local entrances = {}
@@ -536,25 +549,31 @@ function Goal.AfterPlan(state)
     end
 end
 
--- Which dungeon the player is in, from the game's instance id (Questie's ZoneDB maps it), else by name.
+-- Which dungeon the player is in, from the game's instance id (Questie's ZoneDB maps it), else by
+-- name. The second value is true when the instance is a known dungeon (one of the goal's or not).
 local function dungeonHere()
-    if not GetInstanceInfo then return nil end
+    if not GetInstanceInfo then return nil, false end
     local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
     local area = ns.QuestData.DungeonOfInstance(instanceID)
     local g = Goal.Get()
     for _, id in ipairs(g and g.list or {}) do
-        if id == area or (name and Goal.Name(id) == name) then return id end
+        if id == area or (name and Goal.Name(id) == name) then return id, true end
     end
-    return nil
+    return nil, area ~= nil
 end
 
 -- A ready goal ends dungeon by dungeon: at its entrance, or inside it.
 local function checkArrival()
     local g = Goal.Get()
     if not (g and g.readyAnnounced) then return end
-    if IsInInstance and IsInInstance() then
-        local id = dungeonHere()
-        if not id and #g.list == 1 then id = g.list[1] end -- can't tell which: one dungeon is enough
+    local inInstance, instanceType = false, nil
+    if IsInInstance then inInstance, instanceType = IsInInstance() end
+    if inInstance then
+        local id, known = dungeonHere()
+        -- Can't tell which: one dungeon is enough, but not a battleground, an arena or another dungeon.
+        if not id and not known and #g.list == 1 and (instanceType == nil or instanceType == "party" or instanceType == "raid") then
+            id = g.list[1]
+        end
         if id then
             Goal.Remove(id, ("entered %s: good luck!"):format(Goal.Name(id) or "the dungeon"))
         end

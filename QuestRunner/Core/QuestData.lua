@@ -478,7 +478,9 @@ local function scanDungeonQuests()
         dungeonQuests = {}
         return
     end
-    local key = cacheKey()
+    -- Questie's own version too: its corrections (zoneOrSort) and ZoneDB (dungeons) decide the index.
+    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local key = cacheKey() .. "|" .. tostring(getMeta("Questie", "Version"))
     local saved = QuestRunnerDB and QuestRunnerDB.dungeonQuests
     if saved and saved.key == key and type(saved.list) == "table" then
         finishDungeonScan(saved.list, key)

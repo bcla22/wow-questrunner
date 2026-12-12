@@ -28,6 +28,7 @@ local lastSig, lastSet, lastHiddenSig = nil, {}, nil
 local lastOpenSig, lastProgressSig = nil, nil
 local lastGoalSig = ""
 local lastGoalActive = false
+local forcedHiddenReady = {} -- unticked ready quests of the dungeon goal the last plan routed anyway
 
 local solveFrame = CreateFrame("Frame")
 
@@ -306,13 +307,19 @@ function Route.Plan(reason, fixedFirstKey)
     lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
     lastProgressSig = QL.ProgressSignature(open)
     local forcedOpen = {}
+    forcedHiddenReady = {}
     if next(force) then
         for _, list in ipairs({ open, openHidden }) do
             for _, q in ipairs(list) do if force[q.questID] then forcedOpen[#forcedOpen + 1] = q end end
         end
         local keepHidden = {}
         for _, q in ipairs(hidden) do
-            if force[q.questID] then ready[#ready + 1] = q else keepHidden[#keepHidden + 1] = q end
+            if force[q.questID] then
+                ready[#ready + 1] = q
+                forcedHiddenReady[q.questID] = true
+            else
+                keepHidden[#keepHidden + 1] = q
+            end
         end
         hidden = keepHidden
         allReady = ready
@@ -398,7 +405,7 @@ function Route.Plan(reason, fixedFirstKey)
                 if not inBuild[q.questID] then inBuild[q.questID] = true; toBuild[#toBuild + 1] = q end
             end
         end
-        if #toBuild > 0 then groups, objLeft = ns.Objectives.Build(toBuild, pinst) end
+        if #toBuild > 0 then groups, objLeft = ns.Objectives.Build(toBuild, pinst, force) end
         local legs, total, method = {}, 0, "empty"
         if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
         if #groups == 0 then return input, legs, total, method, objLeft end
@@ -482,7 +489,10 @@ function Route.Prune(readySet)
         else
             for _, q in ipairs(st.quests) do
                 -- A pending turn-in stays while its quest is still in the log.
-                if readySet[q.questID] or (q.objectives and QL.InLog(q.questID)) then qs[#qs + 1] = q end
+                -- An unticked goal quest isn't in readySet, but stays while it is in the log.
+                if readySet[q.questID] or ((q.objectives or forcedHiddenReady[q.questID]) and QL.InLog(q.questID)) then
+                    qs[#qs + 1] = q
+                end
             end
             -- A pickup stays until the quest is taken (or done).
             local pk = {}
@@ -727,6 +737,13 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("QUEST_TURNED_IN", function(_, questID, xp, money)
         recordTurnIn(questID, xp, money)
         throttledQuestsChanged()
+    end)
+    -- A level gained can make a dungeon goal's quest available: plan again (UnitLevel catches up
+    -- a moment after the event).
+    ns.RegisterEvent("PLAYER_LEVEL_UP", function()
+        ns.After(1, function()
+            if S:Get("enabled") and ns.Goal.Get() then Route.Plan("level up") end
+        end)
     end)
     ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
         ns.After(2, function()

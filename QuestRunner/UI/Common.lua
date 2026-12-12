@@ -154,6 +154,11 @@ function Common.LegTooltip(tt, leg, index, opts)
             where and (" in " .. where) or ""), 0.8, 0.8, 0.8)
         if st.chosenBy == "goal" then
             add(tt, ("In the route because you are preparing for %s."):format(st.goal or "a dungeon"), 0.6, 0.8, 0.6)
+            if st.quest.group then
+                local what = st.quest.group:sub(1, 1):upper() .. st.quest.group:sub(2)
+                add(tt, ("%s: you may need help. It's routed anyway because it leads to %s."):format(what,
+                    st.goal or "the dungeon"), 1, 0.82, 0)
+            end
         elseif st.chosenBy == "all" then
             add(tt, "In the route because objectives are set to all open quests.", 0.6, 0.8, 0.6)
         elseif st.detour then

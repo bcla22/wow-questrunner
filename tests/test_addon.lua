@@ -1255,20 +1255,31 @@ do
     G.SlashCmdList.QUESTRUNNER("dungeon depths")
     H.Advance(1)
     check(Route.current.goal and picksUp(40), "/qr dungeon <part of a name> starts the goal")
-    table.insert(H.quests, { questID = 40, title = "Scout the Crypt", complete = false, tracked = false,
+    table.insert(H.quests, { questID = 40, title = "Scout the Crypt", complete = false, tracked = false, suggestedGroup = 3,
         objectives = { { text = "Crypt Rat slain: 0/3", have = 0, need = 3 } } })
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
     local _, objLeg = legOf(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 40 end)
-    check(objLeg and objLeg.stop.chosenBy == "goal", "a goal quest's objective is routed with objectives off and unticked: " .. kinds())
+    check(objLeg and objLeg.stop.chosenBy == "goal",
+        "a goal quest's objective is routed with objectives off, unticked and a group quest: " .. kinds())
+    if objLeg then
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, objLeg, 1)
+        local gt = table.concat(G.GameTooltip._lines, "\n")
+        check(gt:find("Group quest (3 players): you may need help", 1, true), "its tooltip says it's a group quest: " .. gt)
+    end
     check(legOf(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
     check(not picksUp(40), "a quest taken is no longer a pickup")
     local q40 = H.QuestByID(40)
     q40.objectives[1].have, q40.objectives[1].text, q40.complete = 3, "Crypt Rat slain: 3/3", true
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    check(legOf(function(l) for _, q in ipairs(l.stop.quests) do if q.questID == 40 then return true end end end),
-        "the finished goal quest is turned in on the route: " .. kinds())
+    local function turnsIn40()
+        return legOf(function(l) for _, q in ipairs(l.stop.quests) do if q.questID == 40 then return true end end end)
+    end
+    check(turnsIn40(), "the finished goal quest is turned in on the route: " .. kinds())
+    Route.Prune(select(2, ns.QuestLog.GetReady()))
+    check(turnsIn40(), "pruning keeps the turn-in of an unticked goal quest")
     for i, q in ipairs(H.quests) do if q.questID == 40 then table.remove(H.quests, i) break end end
     H.completed[40] = true
     H.Fire("QUEST_TURNED_IN", 40, 0, 0)
@@ -1288,6 +1299,20 @@ do
     local banner = table.concat(H.banners, " | ")
     check(banner:find("Ready for Test Depths: 2 quests", 1, true), "the ready alert says so: " .. banner)
     check(trackerTexts():find("Ready for Test Depths", 1, true), "and so does the tracker")
+    local entLeg = legs[1]
+    local goNext = false
+    for _, it in ipairs(ns.Menu.StopItems(entLeg, 2)) do if it.text == "Go here next" then goNext = true end end
+    check(not goNext, "an entrance can't be made the next stop")
+    -- A battleground, or a dungeon you aren't preparing for, doesn't end the goal.
+    G.IsInInstance = function() return true, "pvp" end
+    G.GetInstanceInfo = function() return "Warsong Gulch", "pvp", 1, "", 10, 0, false, 489 end
+    H.Advance(2)
+    check(G.QuestRunnerCharDB.goal, "entering a battleground keeps the goal")
+    G.IsInInstance = function() return true, "party" end
+    G.GetInstanceInfo = function() return "Lower Vault", "party", 1, "", 5, 0, false, 3001 end
+    H.Advance(2)
+    check(G.QuestRunnerCharDB.goal, "entering another dungeon keeps the goal")
+    G.IsInInstance, G.GetInstanceInfo = nil, nil
     H.player = { x = 705, y = 700, inst = 0 }
     H.Advance(2)
     check(not G.QuestRunnerCharDB.goal and H.Printed("at the entrance of Test Depths"), "reaching the entrance ends the goal")
@@ -1331,6 +1356,29 @@ do
     H.Advance(1)
     G.C_QuestLog.GetMaxNumQuestsCanAccept = nil
     H.quests = saved
+
+    -- Skipping every pickup holds them back for the session; the goal stays.
+    H.player = { x = 500, y = 500, inst = 0 }
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    H.Advance(1)
+    Route.SkipQuest(40, "Scout the Crypt")
+    Route.SkipQuest(42, "Depths Relic")
+    H.Advance(1)
+    check(Goal.Has(99) and not picksUp(40) and not picksUp(42), "skipping the pickups keeps the goal")
+    Route.Unskip()
+    H.Advance(1)
+    check(picksUp(40) and picksUp(42), "and restoring them brings the pickups back")
+    -- A level gained unlocks a quest: plan again.
+    check(not picksUp(43), "the level 40 quest waits")
+    local realLevel = G.UnitLevel
+    G.UnitLevel = function() return 40 end
+    H.Fire("PLAYER_LEVEL_UP", 40)
+    H.Advance(2)
+    check(picksUp(43), "gaining the level adds its pickup: " .. kinds())
+    G.UnitLevel = realLevel
+    G.SlashCmdList.QUESTRUNNER("dungeon off")
+    H.Advance(1)
+    check(G.QuestRunnerDB.dungeonQuests.key:find("|test$"), "the dungeon index is keyed by Questie's version too")
 
     -- A goal saved by the one-dungeon version still loads.
     G.QuestRunnerCharDB.goal = { kind = "dungeon", areaId = 99 }

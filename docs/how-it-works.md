@@ -117,7 +117,7 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 - **Open-quest signature changed:** an objective finished, or a quest was added, dropped or
   ticked, so plan.
 - **Goal signature changed:** a quest of the dungeon goal was taken, finished or handed in, so
-  plan.
+  plan. A level gained while preparing for a dungeon plans too, since it can unlock its quests.
 - **Progress signature changed:** only a count moved, so `PROGRESS_UPDATED` (the displays refresh,
   no re-plan).
 

@@ -133,7 +133,8 @@ end
 function Menu.StopItems(leg, index)
     local st = leg.stop
     local items = { { text = ("%d. %s"):format(index, st.name), title = true } }
-    if index > 1 then
+    -- Not a dungeon entrance: it always waits for every other stop, so it can't go next.
+    if index > 1 and st.kind ~= "entrance" then
         items[#items + 1] = { text = "Go here next", func = function() ns.Route.SetNext(st.key) end }
     end
     local skipText

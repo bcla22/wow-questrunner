@@ -311,7 +311,7 @@ return function()
         GetInfo = function(i)
             local q = byIndex(i)
             if not q then return nil end
-            return { title = q.title, questID = q.questID, isHeader = q.header or false }
+            return { title = q.title, questID = q.questID, isHeader = q.header or false, suggestedGroup = q.suggestedGroup }
         end,
         IsComplete = function(id) local q = byID(id); return q and q.complete or false end,
         IsFailed = function() return false end,
