@@ -27,6 +27,16 @@ local FQ = {
         [1] = { finishedBy = { { 100 } } }, [2] = { finishedBy = { { 100 } } }, [3] = { finishedBy = { { 101 } } },
         [4] = { finishedBy = { { 102 } }, objectives = { { { 200, "Murloc Forager slain" } } } },
         [5] = { finishedBy = { { 103 } } },
+        -- The dungeon goal: dungeon area 99 ("Test Depths"). 40 leads to 41; 42 can be taken now;
+        -- 43 is above the player's level, 44 starts from an item, Questie says no to 46.
+        [40] = { name = "Scout the Crypt", startedBy = { { 110 } }, finishedBy = { { 110 } }, requiredLevel = 20, zoneOrSort = 12,
+            objectives = { { { 201, "Crypt Rat slain" } } } },
+        [41] = { name = "Into the Depths", startedBy = { { 111 } }, finishedBy = { { 111 } }, requiredLevel = 22,
+            preQuestSingle = { 40 }, zoneOrSort = 99 },
+        [42] = { name = "Depths Relic", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 21, zoneOrSort = 99 },
+        [43] = { name = "Depths Overlord", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 40, zoneOrSort = 99 },
+        [44] = { name = "Strange Map", startedBy = { nil, nil, { 9001 } }, requiredLevel = 20, zoneOrSort = 99 },
+        [46] = { name = "Forbidden Tome", startedBy = { { 112 } }, requiredLevel = 20, zoneOrSort = 99 },
     },
     npcs = {
         [100] = { name = "Marshal Dughan", friendlyToFaction = "A", spawns = { [12] = { { 50, 50 } } } },
@@ -36,6 +46,10 @@ local FQ = {
         [200] = { name = "Murloc Forager", spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
         [300] = { name = "Gryphon Master Test", friendlyToFaction = "A", npcFlags = 8192 + 2, spawns = { [12] = { { 49.6, 50.4 } } } },
         [301] = { name = "Far Point Flier", friendlyToFaction = "A", npcFlags = 8192, spawns = { [12] = { { 88.1, 88.1 } } } },
+        [110] = { name = "Crypt Warden", friendlyToFaction = "A", spawns = { [12] = { { 60, 40 } } } },
+        [111] = { name = "Delver Ana", friendlyToFaction = "A", spawns = { [12] = { { 65, 45 } } } },
+        [112] = { name = "Relic Seeker", friendlyToFaction = "A", spawns = { [12] = { { 30, 70 } } } },
+        [201] = { name = "Crypt Rat", spawns = { [12] = { { 62, 42 }, { 63, 43 } } } },
     },
     objects = {}, items = {},
 }
@@ -80,8 +94,13 @@ end
 local modules = {
     ZoneDB = {
         GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411 })[areaId] end,
-        GetDungeonLocation = function() return nil end,
+        GetDungeonLocation = function(_, areaId) return areaId == 99 and { { 12, 70, 70 } } or nil end,
+        GetDungeons = function() return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } } } end,
+        GetLocalizedDungeonName = function(_, areaId) return areaId == 99 and "Test Depths" or nil end,
+        IsDungeonZone = function(areaId) return areaId == 99 end,
+        GetParentZoneId = function() return nil end,
     },
+    QuestieDB = { IsDoable = function(id) return id ~= 46 end },
     AutoQuesting = { private = { disallowedNPCs = { [666] = true }, disallowedQuests = { accept = {}, turnIn = { [777] = true } } } },
 }
 G.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
@@ -498,7 +517,7 @@ do
     ns.Menu.OpenRoute(header)
     check(#added >= 5, "dropdown menu fallback adds buttons")
     local sub
-    for _, info in ipairs(added) do if info.hasArrow then sub = info end end
+    for _, info in ipairs(added) do if info.hasArrow and not sub then sub = info end end
     check(sub and sub.menuList, "dropdown fallback has a submenu")
     if sub then
         added = {}
@@ -1149,6 +1168,156 @@ do
     check(ns.QuestLog.Rewards(7) == 111, "and it is read once the quest log closes")
 end
 noErrors("classic rewards")
+
+-- Dungeon goal: pick a dungeon, its quests' pickups and earlier quests join the route, the
+-- entrance last; ready once everything is picked up; done at the entrance.
+do
+    local Goal = ns.Goal
+    local function legOf(pred) return legIndex(pred) end
+    local function kinds()
+        local out = {}
+        for i, leg in ipairs(Route.current.legs) do out[i] = (leg.stop.kind or "turnin") .. ":" .. leg.stop.name end
+        return table.concat(out, ", ")
+    end
+    local function picksUp(id)
+        return legOf(function(l)
+            for _, q in ipairs(l.stop.pickups or {}) do if q.questID == id then return true end end
+        end)
+    end
+    local function leftReason(id)
+        for _, l in ipairs(Route.current.goal and Route.current.goal.left or {}) do
+            if l.questID == id then return l.reason end
+        end
+    end
+    H.player = { x = 500, y = 500, inst = 0 }
+    S:Set("objectives", "off")
+    H.Advance(2)
+    check(ns.QuestData.DungeonQuestsReady(), "dungeon quests are indexed in the background")
+    check(G.QuestRunnerDB.dungeonQuests and G.QuestRunnerDB.dungeonQuests.list[99], "and cached")
+    local dq = ns.QuestData.DungeonQuests(99)
+    check(dq and #dq == 5, "the dungeon's quests are found by zone (" .. tostring(dq and #dq) .. ")")
+    local info = ns.Data.questInfo[41]
+    check(info and info.preSingle[1] == 40 and info.npcStarters[1] == 111 and info.level == 22, "a quest's starter and earlier quests are read")
+
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon")
+    check(H.Printed("Test Depths: 2 quests"), "/qr dungeon lists the dungeon with the quests you can take")
+    G.SlashCmdList.QUESTRUNNER("dungeon nowhere")
+    check(H.Printed("no dungeon called"), "an unknown dungeon name is explained")
+
+    -- From the route menu.
+    header._scripts.OnClick(header, "RightButton")
+    local prep = findItem(H.menus[#H.menus], "Prepare for a dungeon")
+    local item = prep and findItem(prep, "Test Depths %(2 quests%)")
+    check(item, "the route menu offers the dungeon")
+    if item then item.b() end
+    H.Advance(1)
+    noErrors("dungeon goal from the menu")
+    check(G.QuestRunnerCharDB.goal and G.QuestRunnerCharDB.goal.areaId == 99, "the goal is saved for the character")
+    local gr = Route.current
+    check(gr.goal and gr.goal.name == "Test Depths" and gr.goal.total == 2 and gr.goal.have == 0, "the route carries the goal")
+    check(picksUp(40) and picksUp(42), "pickups for the quest you can take and the first quest of the chain: " .. kinds())
+    check(not picksUp(41) and not picksUp(43), "no pickup for a quest that waits on another, or above your level")
+    check(gr.legs[#gr.legs].stop.kind == "entrance", "the entrance is the last stop: " .. kinds())
+    check((leftReason(43) or ""):find("level 40") and (leftReason(44) or ""):find("item")
+        and (leftReason(46) or ""):find("not available"), "quests left out say why")
+    check(trackerTexts():find("Preparing: Test Depths, 0 of 2 quests", 1, true), "the tracker says what you prepare for")
+    check(trackerTexts():find("Depths Relic", 1, true), "a pickup is listed under its quest")
+    local _, pickLeg = picksUp(42)
+    local actText = pickLeg and ns.UICommon.ActionText({ stop = pickLeg.stop, cand = pickLeg.cand }) or ""
+    check(actText == "Pick up 1 quest from Relic Seeker", "the next-step text says to pick it up: " .. actText)
+    if pickLeg then
+        ns.UICommon.LegTooltip(G.GameTooltip, pickLeg, 1)
+        local lt = table.concat(G.GameTooltip._lines, "\n")
+        check(lt:find("Pick up: Depths Relic", 1, true) and lt:find("preparing for Test Depths", 1, true),
+            "a pickup's tooltip names the quest and why it is there: " .. lt)
+    end
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("dungeon goal: Test Depths") and H.Printed("goal quest left out: Depths Overlord"), "/qr debug shows the goal")
+    G.SlashCmdList.QUESTRUNNER("dungeon off")
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.goal and not legOf(function(l) return l.stop.kind == "entrance" or l.stop.pickups end),
+        "/qr dungeon off takes the goal out of the route")
+    noErrors("dungeon goal off")
+
+    -- The whole run, from chat.
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    H.Advance(1)
+    check(Route.current.goal and picksUp(40), "/qr dungeon <part of a name> starts the goal")
+    table.insert(H.quests, { questID = 40, title = "Scout the Crypt", complete = false, tracked = false,
+        objectives = { { text = "Crypt Rat slain: 0/3", have = 0, need = 3 } } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    local _, objLeg = legOf(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 40 end)
+    check(objLeg and objLeg.stop.chosenBy == "goal", "a goal quest's objective is routed with objectives off and unticked: " .. kinds())
+    check(legOf(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
+    check(not picksUp(40), "a quest taken is no longer a pickup")
+    local q40 = H.QuestByID(40)
+    q40.objectives[1].have, q40.objectives[1].text, q40.complete = 3, "Crypt Rat slain: 3/3", true
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(legOf(function(l) for _, q in ipairs(l.stop.quests) do if q.questID == 40 then return true end end end),
+        "the finished goal quest is turned in on the route: " .. kinds())
+    for i, q in ipairs(H.quests) do if q.questID == 40 then table.remove(H.quests, i) break end end
+    H.completed[40] = true
+    H.Fire("QUEST_TURNED_IN", 40, 0, 0)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(picksUp(41), "handing in the earlier quest brings in the next pickup: " .. kinds())
+    H.banners = {}
+    table.insert(H.quests, { questID = 41, title = "Into the Depths", complete = false,
+        objectives = { { text = "Depths Boss slain: 0/1", have = 0, need = 1 } } })
+    table.insert(H.quests, { questID = 42, title = "Depths Relic", complete = false,
+        objectives = { { text = "Relic: 0/1", have = 0, need = 1 } } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    noErrors("dungeon goal run")
+    local legs = Route.current.legs
+    check(#legs == 1 and legs[1].stop.kind == "entrance", "once ready only the entrance is left: " .. kinds())
+    local banner = table.concat(H.banners, " | ")
+    check(banner:find("Ready for Test Depths: 2 quests", 1, true), "the ready alert says so: " .. banner)
+    check(trackerTexts():find("Ready for Test Depths", 1, true), "and so does the tracker")
+    H.player = { x = 705, y = 700, inst = 0 }
+    H.Advance(2)
+    check(not G.QuestRunnerCharDB.goal and H.Printed("at the entrance of Test Depths"), "reaching the entrance ends the goal")
+    check(not legOf(function(l) return l.stop.kind == "entrance" end), "and the entrance leaves the route")
+    noErrors("dungeon goal done")
+
+    -- The tracker's goal line stops preparing.
+    for i = #H.quests, 1, -1 do if H.quests[i].questID == 41 or H.quests[i].questID == 42 then table.remove(H.quests, i) end end
+    H.completed = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon Test Depths")
+    H.Advance(1)
+    local goalRow = noteRow("Preparing: Test Depths")
+    check(goalRow, "the goal line is in the tracker")
+    if goalRow then
+        goalRow._scripts.OnEnter(goalRow)
+        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
+        check(tip:find("Depths Overlord", 1, true) and tip:find("Click: stop preparing", 1, true),
+            "its tooltip lists the quests left out and how to stop: " .. tip)
+        goalRow._scripts.OnClick(goalRow, "LeftButton")
+    end
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.goal, "clicking the goal line stops preparing")
+
+    -- A full quest log: nothing can be picked up, so the goal ends with the reason.
+    local saved = H.quests
+    H.quests = {}
+    for i = 1, ns.Goal.MAX_LOG do
+        H.quests[i] = { questID = 600 + i, title = "Filler " .. i, complete = false, objectives = { { text = "x: 0/1", have = 0, need = 1 } } }
+    end
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon depths")
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.goal and H.Printed("nothing to prepare for Test Depths") and H.Printed("quest log is full"),
+        "a full quest log is explained")
+    H.quests = saved
+    S:Set("objectives", "along")
+    H.Advance(1)
+    noErrors("dungeon goal extras")
+    check(Goal.Get() == nil, "no goal left behind")
+end
 
 -- Timers and per-frame handlers: an error inside one is reported, not raised, and a broken OnUpdate
 -- reaches the error handler once instead of every frame.

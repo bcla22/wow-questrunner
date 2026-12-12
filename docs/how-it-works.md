@@ -11,8 +11,10 @@ covers the conventions every module follows. [How the solver works](route-solver
 flowchart LR
     QL["QuestLog<br>ready and open quests"] --> ST["Stops<br>one stop per finisher"]
     QL --> OB["Objectives<br>areas per objective"]
+    GO["Goal<br>dungeon prep"] --> SO
     QD[("QuestData<br>read from Questie")] -.-> ST
     QD -.-> OB
+    QD -.-> GO
     FL["Flights<br>travel network and cost"] --> SO
     HE["Hearth<br>learned location"] --> SO
     ST --> SO["Solver<br>visiting order"]
@@ -39,17 +41,27 @@ flowchart LR
    ground path factor, or the real distance where
    **[`Core/Walks.lua`](../QuestRunner/Core/Walks.lua)** has measured it with Shortest Path
    Forever (optional; see [Walking paths](route-solver.md#walking-paths)).
-5. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
+5. **[`Core/Goal.lua`](../QuestRunner/Core/Goal.lua)**, while the player
+   [prepares for a dungeon](route-planning.md#preparing-for-a-dungeon), follows each of the
+   dungeon's quests back through its earlier quests to the next step: a quest to pick up (a
+   `pickup` stop at its quest giver, built with `Stops.Entities`) or a goal quest in the log
+   (whose objectives and turn-in Objectives must take). It also gives the dungeon's entrance as an
+   `entrance` stop, which Route makes come after every other stop through `after`. Only the next
+   step of each chain is planned: taking or handing in a goal quest changes the quest log, and the
+   route is planned again.
+6. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
    used now and where it goes.
-6. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
+7. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
    per stop, and places the hearth. It's pure Lua with no game API. See
    [How the solver works](route-solver.md).
-7. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
+8. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
    in a coroutine spread over frames, keeps progress for the run, and fires `ROUTE_UPDATED`.
 
 With objectives on, Route solves twice. First it solves the turn-ins alone, so Objectives can
 measure each open quest's detour against that route. Then it solves again with the chosen
-objective stops added, each turn-in listing its objectives in `after`.
+objective stops added, each turn-in listing its objectives in `after`. With a dungeon goal, its
+pickups and entrance are in both solves, and its quests in the log are always chosen (even with
+objectives off).
 
 ## Who listens
 
@@ -89,6 +101,8 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `FLIGHTS_CHANGED` | | New flight points were learned |
 | `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
 | `HEARTH_USED` | | The player arrived by hearthstone |
+| `GOAL_CHANGED` | `event, state` | The dungeon goal was set (`"set"`), cleared (`"cleared"`), or everything for it is done (`"ready"`, with the goal's state) |
+| `DUNGEONS_READY` | | QuestData finished indexing quests by dungeon (or read the index from its cache) |
 | `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the bend the arrow heads for changed (maps and arrow redraw) |
 
 ## When planning happens
@@ -101,6 +115,8 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
   or prune if **Re-optimise after each turn-in** is off.
 - **Open-quest signature changed:** an objective finished, or a quest was added, dropped or
   ticked, so plan.
+- **Goal signature changed:** a quest of the dungeon goal was taken, finished or handed in, so
+  plan.
 - **Progress signature changed:** only a count moved, so `PROGRESS_UPDATED` (the displays refresh,
   no re-plan).
 

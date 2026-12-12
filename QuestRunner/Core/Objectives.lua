@@ -7,6 +7,7 @@
 --
 -- "Along the way" adds a quest only when its stops cost at most a few extra minutes of travel on
 -- top of the turn-in route (cheapest insertion into that route); "all" adds every open quest.
+-- Quests of the dungeon goal (Core/Goal.lua) are always added, whatever the mode.
 local _, ns = ...
 
 local Objectives = {}
@@ -266,10 +267,11 @@ end
 ---Picks which groups join the route.
 ---@param input table the turn-in-only solver input
 ---@param legs table[] its solved legs
----@param mode "along"|"all"
----@return table[] chosen { group, stops = { stops to add, objectives first } }
+---@param mode "off"|"along"|"all"
+---@param force table? { [questId] = true }: the dungeon goal's quests, always chosen
+---@return table[] chosen { group, stops = { stops to add, objectives first }, forced = bool }
 ---@return table[] left { quest, text, reason, tooFar? } groups turned down
-function Objectives.Select(input, legs, groups, mode, limitSec)
+function Objectives.Select(input, legs, groups, mode, limitSec, force)
     local D = ns.Solver.CostFn(input)
     local chosen, left = {}, {}
     local function withTurnin(g)
@@ -278,15 +280,31 @@ function Objectives.Select(input, legs, groups, mode, limitSec)
         if g.turnin then list[#list + 1] = g.turnin end
         return list
     end
+    force = force or {}
     if mode == "all" then
-        for _, g in ipairs(groups) do chosen[#chosen + 1] = { group = g, stops = withTurnin(g) } end
+        for _, g in ipairs(groups) do
+            chosen[#chosen + 1] = { group = g, stops = withTurnin(g), forced = force[g.quest.questID] or nil }
+        end
         return chosen, left
     end
 
     local seq = routeSeq(input, legs)
+    -- The dungeon goal's quests come whatever they cost; the rest are weighed against the route with them.
+    local rest = {}
+    for _, g in ipairs(groups) do
+        if force[g.quest.questID] then
+            local full = withTurnin(g)
+            local _, work = groupDelta(D, seq, full)
+            seq = work
+            chosen[#chosen + 1] = { group = g, stops = full, forced = true }
+        else
+            rest[#rest + 1] = g
+        end
+    end
+    if mode == "off" then return chosen, left end
     -- First pass against the plain route, to try the cheapest quests first.
     local order = {}
-    for _, g in ipairs(groups) do
+    for _, g in ipairs(rest) do
         maybeYield()
         local full = withTurnin(g)
         order[#order + 1] = { g = g, full = full, d = (groupDelta(D, seq, full)) }

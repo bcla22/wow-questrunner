@@ -52,6 +52,17 @@ eq(A({ kind = "turnin", name = "Guard", quests = 1, viaHearth = true, hearthName
 eq(A({ kind = "turnin", name = "Guard", quests = 1, flyingTo = "Lakeshire" }),
     "Flying to Lakeshire, then turn in 1 quest at Guard", "in flight")
 
+eq(A({ kind = "pickup", name = "Gryan", quests = 0, pickups = 2 }), "Pick up 2 quests from Gryan", "pickup")
+eq(A({ kind = "pickup", name = "Gryan", quests = 0, pickups = 1, arrived = true }), "Talk to Gryan to pick up 1 quest", "arrived at a quest giver")
+eq(A({ kind = "pickup", name = "Wanted Poster", quests = 0, pickups = 1, arrived = true, isObject = true }),
+    "Click Wanted Poster to pick up 1 quest", "arrived at a quest-giving object")
+eq(A({ kind = "turnin", name = "Gryan", quests = 1, pickups = 1 }), "Turn in 1 quest and pick up 1 at Gryan", "turn in and pick up")
+eq(A({ kind = "turnin", name = "Gryan", quests = 2, pickups = 1, arrived = true }),
+    "Talk to Gryan to turn in 2 quests and pick up 1", "arrived to turn in and pick up")
+eq(A({ kind = "entrance", name = "The Deadmines", quests = 0 }), "Go to the entrance of The Deadmines", "entrance")
+eq(A({ kind = "entrance", name = "The Deadmines", quests = 0, arrived = true }), "Enter The Deadmines", "at the entrance")
+eq(A({ kind = "entrance", name = "The Deadmines", quests = 0, viaHearth = true, hearthName = "Sentinel Hill" }),
+    "Hearth to Sentinel Hill, then go to the entrance of The Deadmines", "hearth to the entrance")
 local C = Util.RouteChange
 local ch = C({ "a", "b", "c" }, { "b", "c" })
 eq(ch.significant, false, "finishing the first stop is not a change")

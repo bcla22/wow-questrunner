@@ -6,10 +6,12 @@
 -- global checked with `RequireContract`) once Questie reports ready (`Questie.API.RegisterOnReady`),
 -- so its corrections are part of what we read. Updating Questie updates the data; nothing is exported.
 --
--- Two things come from Questie internals because no public API offers them: zone -> map ids and
--- dungeon entrances (Questie's ZoneDB module) and the auto turn-in blocklists (AutoQuesting).
--- Both are feature-detected: without ZoneDB nothing can be placed and the data reports itself
--- unusable; without the blocklists auto turn-in only loses that extra check.
+-- A few things come from Questie internals because no public API offers them: zone -> map ids,
+-- dungeons and their entrances (Questie's ZoneDB module), the auto turn-in blocklists
+-- (AutoQuesting) and whether the player can take a quest (QuestieDB.IsDoable, for the dungeon
+-- goal). All are feature-detected: without ZoneDB nothing can be placed and the data reports
+-- itself unusable; without the others auto turn-in loses the extra check, the dungeon list is
+-- empty, or Core/Goal.lua checks quests itself.
 --
 -- The rest of the addon reads the same table shapes the bundled data used to have, filled on
 -- first use and kept for the session:
@@ -21,6 +23,12 @@
 --   ns.Data.flightMasters[id]    = { name, friendlyToFaction|nil, spawns } (scanned in the background,
 --     cached in QuestRunnerDB per QuestieDB version and locale)
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
+--   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
+--     level (required player level), races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
+--     exclusiveTo|nil (quest id lists), zone|nil (zoneOrSort) } for the dungeon goal (Core/Goal.lua)
+-- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them, and
+-- QuestData.DungeonQuests(areaId) gives the quests whose zone is that dungeon, from a background
+-- scan of every quest (cached in QuestRunnerDB like the flight masters; fires DUNGEONS_READY).
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
 -- Before the data is ready every lookup returns nil. Fires DATA_READY when it becomes usable.
 local ADDON, ns = ...
@@ -42,6 +50,7 @@ QuestData.status = "waiting" -- waiting | ready | missing | incompatible
 QuestData.problem = nil      -- player-facing text when status is missing or incompatible
 
 local DB, ZoneDB             -- LibQuestieDB, Questie's ZoneDB module (set when ready)
+local QuestieDBModule        -- Questie's QuestieDB module, when it has IsDoable
 
 -- Lookup tables ------------------------------------------------------------------------------
 
@@ -208,6 +217,28 @@ ns.Data.mobObjects = lazy(function(id)
     return { name, sp or false, (en and not sp) and true or false }
 end)
 
+-- What the dungeon goal needs to know about a quest it may route the player to pick up.
+local function idList(v)
+    if type(v) ~= "table" or #v == 0 then return nil end
+    return v
+end
+
+ns.Data.questInfo = lazy(function(questId)
+    local Q = DB.Quest
+    local name = Q.Get(questId, "name")
+    if not name then return nil end
+    local s = Q.Get(questId, "startedBy") or {}
+    return {
+        name = name,
+        npcStarters = ids(s[1]), objectStarters = ids(s[2]), itemStarters = ids(s[3]),
+        level = Q.Get(questId, "requiredLevel") or 0,
+        races = Q.Get(questId, "requiredRaces"), classes = Q.Get(questId, "requiredClasses"),
+        preSingle = idList(Q.Get(questId, "preQuestSingle")), preGroup = idList(Q.Get(questId, "preQuestGroup")),
+        exclusiveTo = idList(Q.Get(questId, "exclusiveTo")),
+        zone = Q.Get(questId, "zoneOrSort"),
+    }
+end)
+
 -- Objectives in the order the quest log lists them: Questie's objective order, with its
 -- "objective first" hints, each with what it needs and where.
 local CODES = { monster = "m", object = "o", item = "i", killcredit = "k", event = "e", rep = "r", spell = "s" }
@@ -350,6 +381,122 @@ local function scanFlightMasters()
     scanFrame:Show()
 end
 
+-- Dungeons ------------------------------------------------------------------------------------
+-- Questie's ZoneDB knows every dungeon (and raid), its name and where its entrances are. Which
+-- quests belong to one takes a look at every quest's zone, so that runs in the background after
+-- the flight master scan and is cached the same way.
+
+local dungeonQuests          -- { [dungeon areaId] = { questIds } } once scanned
+local dungeonScanFrame = CreateFrame("Frame")
+dungeonScanFrame:Hide()
+
+local function dungeonTable()
+    local ok, t = pcall(function() return ZoneDB and ZoneDB.GetDungeons and ZoneDB:GetDungeons() end)
+    return ok and type(t) == "table" and t or nil
+end
+
+-- The dungeon an area id belongs to: itself, or the dungeon it is another part of.
+local function dungeonOf(areaId, dungeons)
+    if type(areaId) ~= "number" or areaId <= 0 then return nil end
+    if dungeons[areaId] then return areaId end
+    if ZoneDB.IsDungeonZone and ZoneDB.GetParentZoneId and ZoneDB.IsDungeonZone(areaId) then
+        local parent = ZoneDB:GetParentZoneId(areaId)
+        if parent and dungeons[parent] then return parent end
+    end
+    return nil
+end
+
+---Every dungeon Questie knows, as { [areaId] = name }; empty before the data is ready or when this
+---Questie has no dungeon list.
+function QuestData.Dungeons()
+    local out = {}
+    local dungeons = QuestData.ready and dungeonTable()
+    for areaId, d in pairs(dungeons or {}) do
+        local ok, name = pcall(ZoneDB.GetLocalizedDungeonName, ZoneDB, areaId)
+        name = ok and name or (type(d) == "table" and d[1]) or nil
+        if type(name) == "string" then out[areaId] = name end
+    end
+    return out
+end
+
+---A dungeon's entrances as { [uiMapId] = { x1, y1, ... } } (0-100), or nil when unknown.
+function QuestData.DungeonEntrances(areaId)
+    if not QuestData.ready then return nil end
+    local en = {}
+    for _, loc in ipairs(ZoneDB:GetDungeonLocation(areaId) or {}) do
+        local m = uiMap(loc[1])
+        if m then addPoint(en, m, loc[2], loc[3]) end
+    end
+    return next(en) and en or nil
+end
+
+---The quests whose zone is this dungeon, or nil while the background scan is still running.
+function QuestData.DungeonQuests(areaId)
+    if not dungeonQuests then return nil end
+    return dungeonQuests[areaId] or {}
+end
+
+---True once QuestData.DungeonQuests can answer.
+function QuestData.DungeonQuestsReady()
+    return dungeonQuests ~= nil
+end
+
+---Whether Questie thinks the player can take a quest now (race, class, earlier quests,
+---reputation, professions, exclusive quests, quests Questie hides), or nil when this Questie has
+---no such check. It doesn't look at the player's level.
+function QuestData.IsDoable(questId)
+    if not (QuestData.ready and QuestieDBModule) then return nil end
+    local ok, v = pcall(QuestieDBModule.IsDoable, questId)
+    if not ok then return nil end
+    return v and true or false
+end
+
+---True when Questie's own "can the player take it" check is there to use.
+function QuestData.HasDoableCheck()
+    return QuestieDBModule ~= nil
+end
+
+local function finishDungeonScan(found, key)
+    dungeonQuests = found
+    QuestRunnerDB.dungeonQuests = { key = key, list = found }
+    ns.Fire("DUNGEONS_READY")
+end
+
+local function scanDungeonQuests()
+    local dungeons = dungeonTable()
+    if not (dungeons and DB.Quest.GetAllIds) then
+        dungeonQuests = {}
+        return
+    end
+    local key = cacheKey()
+    local saved = QuestRunnerDB and QuestRunnerDB.dungeonQuests
+    if saved and saved.key == key and type(saved.list) == "table" then
+        finishDungeonScan(saved.list, key)
+        return
+    end
+    local all = DB.Quest.GetAllIds()
+    local found, i = {}, 1
+    dungeonScanFrame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
+        if scanFrame:IsShown() then return end -- after the flight masters
+        local stop = debugprofilestop() + SCAN_BUDGET_MS
+        while i <= #all and debugprofilestop() < stop do
+            local id = all[i]
+            i = i + 1
+            local d = dungeonOf(DB.Quest.Get(id, "zoneOrSort"), dungeons)
+            if d then
+                found[d] = found[d] or {}
+                table.insert(found[d], id)
+            end
+        end
+        if i > #all then
+            self:SetScript("OnUpdate", nil)
+            self:Hide()
+            finishDungeonScan(found, key)
+        end
+    end))
+    dungeonScanFrame:Show()
+end
+
 -- Startup ------------------------------------------------------------------------------------
 
 local function fail(status, text)
@@ -366,6 +513,8 @@ local function onQuestieReady()
         return
     end
     ZoneDB = zones
+    local okQ, qdb = pcall(function() return loader:ImportModule("QuestieDB") end)
+    QuestieDBModule = (okQ and type(qdb) == "table" and type(qdb.IsDoable) == "function") and qdb or nil
     local okA, auto = pcall(function() return loader:ImportModule("AutoQuesting") end)
     local priv = okA and auto and auto.private
     if priv and type(priv.disallowedNPCs) == "table" then ns.Data.disallowedNPCs = priv.disallowedNPCs end
@@ -377,8 +526,10 @@ local function onQuestieReady()
     wipe(uiMapCache)
     resetCaches()
     QuestData.status, QuestData.problem, QuestData.ready = "ready", nil, true
+    dungeonQuests = nil
     ns.Fire("DATA_READY")
     scanFlightMasters()
+    scanDungeonQuests()
 end
 
 local function incompatible(why)

@@ -13,6 +13,10 @@
 -- stays up (`trackerStayOpen`) to say so and offers a click that switches to All. Drag the corner grip to resize: the width is kept, the
 -- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
 -- Under the title, a small switch (Turn-ins / Along the way / All) sets the `objectives` setting.
+-- While preparing for a dungeon (Core/Goal.lua) the first row says so ("Preparing: The Deadmines,
+-- 2 of 4 quests"); hover it for the quests left out and why, click it to stop preparing. Pickup
+-- stops are listed under the quest to pick up (or the NPC when there are several), and the
+-- dungeon's entrance as the last stop.
 local _, ns = ...
 
 local Tracker = {}
@@ -443,6 +447,7 @@ local function shouldShow()
     if not s:On("tracker") then return false end
     local route = ns.Route.current
     if (route and #route.legs > 0) or summary then return true end
+    if ns.Goal.Get() then return true end -- the goal line, with its way to stop
     if s:Get("trackerDone") and not s:Get("trackerCompact") and #recentDone() > 0 then return true end
     -- Ready quests the route had to leave out (or the player skipped) keep the tracker up, so its
     -- notes explaining them stay reachable.
@@ -525,6 +530,15 @@ function Tracker.Refresh()
         local showQuests = s:Get("trackerQuests") and not compact
         local showRewards = s:Get("trackerRewards")
 
+        local goalNote = Tracker.GoalNote()
+        if goalNote then
+            local nrow
+            local c = goalNote.color
+            nrow, y = addRow(y, "note", goalNote.text, c[1], c[2], c[3])
+            nrow.note = goalNote
+            nrow:EnableMouse(true)
+        end
+
         local notice, noticeEnds = noticeText(route)
         if notice then
             local _
@@ -576,14 +590,23 @@ function Tracker.Refresh()
             -- objective (or the NPC) goes on the line under it, or after the name when quest lines
             -- are hidden. A stop that hands in several quests is named after its NPC.
             local single = C().SingleTurnIn(st)
+            local pick = C().SinglePickup(st)
             local quest = isObj and st.quest or single
             local label = quest and quest.title or st.name
+            if pick then label = C().PICKUP_ICON .. pick.title end
+            if st.kind == "entrance" then label = "Entrance: " .. st.name end
+            if st.pickups and i ~= 1 and not single then
+                local G = C().GOAL_COLOR
+                r, g, b = G[1], G[2], G[3]
+            end
             if quest and not showQuests then
                 if isObj and (st.name ~= quest.title or progressText(st) ~= "") then
                     label = label .. " - " .. objectiveText(st)
                 elseif single and st.name ~= quest.title then
                     label = label .. " - " .. st.name
                 end
+            elseif pick and not showQuests then
+                label = label .. " - " .. st.name
             end
             local row
             row, y = addRow(y, "stop", ("%d. %s%s"):format(i, tag, label), r, g, b)
@@ -622,6 +645,16 @@ function Tracker.Refresh()
                     local qrow
                     qrow, y = addRow(y, "quest", (single and st.name or q.title) .. suffix, 0.85, 0.85, 0.85)
                     Tracker.QuestRow(qrow, q)
+                end
+                if pick then
+                    local _
+                    _, y = addRow(y, "quest", st.name, 0.85, 0.85, 0.85)
+                else
+                    local G = C().GOAL_COLOR
+                    for _, q in ipairs(st.pickups or {}) do
+                        local _
+                        _, y = addRow(y, "quest", C().PICKUP_ICON .. "Pick up: " .. q.title, G[1], G[2], G[3])
+                    end
                 end
             end
         end
@@ -807,6 +840,37 @@ function Tracker.Notes(route)
     return notes
 end
 
+local function stopPreparing() ns.Goal.Clear() end
+
+---The goal line at the top of the tracker while preparing for a dungeon, as a note (see
+---Tracker.Notes): its tooltip lists the dungeon's quests left out and why; a click stops preparing.
+function Tracker.GoalNote()
+    if not ns.Goal.Get() then return nil end
+    local st = ns.Goal.state
+    local U = ns.Util
+    local name = st and st.name or "a dungeon"
+    local text, tip
+    if not st or st.loading then
+        text = ("Preparing: %s (reading Questie's quests)"):format(name)
+        tip = { "QuestRunner is looking through Questie's quests for this dungeon's. It takes a few seconds after login." }
+    elseif st.ready then
+        text = ("Ready for %s: %s"):format(name, U.Plural(st.have, "quest"))
+        tip = { ("You have every quest for %s you can take now. The route ends at its entrance."):format(name) }
+    else
+        text = ("Preparing: %s, %d of %s"):format(name, st.have, U.Plural(st.total, "quest"))
+        tip = {
+            ("The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."):format(name),
+        }
+    end
+    if st and #st.left > 0 then
+        tip[#tip + 1] = ("Left out (%d):"):format(#st.left)
+    end
+    return {
+        text = text, title = "Preparing for " .. name, tip = tip, quests = st and st.left or {},
+        color = C().GOAL_COLOR, click = "Click: stop preparing for " .. name, action = stopPreparing,
+    }
+end
+
 ---One line for a finished run: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
 function Tracker.Toggle()
     local on = not S():Get("tracker")
@@ -822,6 +886,7 @@ function Tracker.Toggle()
 end
 
 ns.On("ROUTE_UPDATED", Tracker.Refresh)
+ns.On("GOAL_CHANGED", Tracker.Refresh)
 ns.On("FLIGHT_STARTED", Tracker.Refresh)
 ns.On("FLIGHT_LANDED", Tracker.Refresh)
 ns.On("PROGRESS_UPDATED", Tracker.Refresh)

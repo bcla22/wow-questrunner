@@ -325,7 +325,9 @@ return function()
             return out
         end,
         GetQuestWatchType = function(id) local q = byID(id); return (q and q.tracked ~= false) and 0 or nil end,
+        IsQuestFlaggedCompleted = function(id) return H.completed[id] and true or false end,
     }
+    H.completed = {}
     G.C_QuestLog.AddQuestWatch = function(id)
         local q = byID(id)
         if q and not H.watchFull then q.tracked = true end

@@ -1,6 +1,7 @@
 -- Right-click menus: one for a route stop (tracker rows, map pins), one for a quest (tracker quest
 -- rows), one for each tracker note about quests left out (tick them, open them, restore them), and
--- one for the route itself (tracker title, minimap button). Uses the client's MenuUtil when it has one, else the older
+-- one for the route itself (tracker title, minimap button), which also starts and stops preparing
+-- for a dungeon (Core/Goal.lua). Uses the client's MenuUtil when it has one, else the older
 -- UIDropDownMenu. Menus are described as plain item lists, so both back ends draw the same thing:
 --   { text, func, title = bool, divider = bool, checked = fn|nil, radio = bool, disabled = bool, sub = {items} }
 local _, ns = ...
@@ -51,6 +52,38 @@ end
 
 -- Menu contents ---------------------------------------------------------------------------
 
+---The "Prepare for a dungeon" submenu: dungeons near your level with the quests you can take for
+---each, the current one ticked, and a way to stop.
+function Menu.DungeonItems()
+    local Goal = ns.Goal
+    local items = {}
+    local g = Goal.Get()
+    if g then
+        local name = Goal.Name(g.areaId) or "the dungeon"
+        items[#items + 1] = { text = "Stop preparing for " .. name, func = function() Goal.Clear() end }
+        items[#items + 1] = { divider = true }
+    end
+    if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then
+        items[#items + 1] = { text = "Reading Questie's quests; try again in a moment", disabled = true, func = function() end }
+        return items
+    end
+    local list = Goal.ListDungeons()
+    if #list == 0 then
+        items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
+    end
+    for _, e in ipairs(list) do
+        if e.total > 0 then
+            local areaId = e.areaId
+            items[#items + 1] = { text = ("%s (%s)"):format(e.name, ns.Util.Plural(e.total, "quest")), radio = true,
+                checked = function() local cur = Goal.Get(); return cur and cur.areaId == areaId end,
+                func = function() Goal.Set(areaId) end }
+        else
+            items[#items + 1] = { text = ("%s (%s)"):format(e.name, e.reason), disabled = true, func = function() end }
+        end
+    end
+    return items
+end
+
 function Menu.RouteItems()
     local S = ns.Settings
     local items = {
@@ -64,6 +97,7 @@ function Menu.RouteItems()
             { text = "All open quests", radio = true, checked = function() return S:Get("objectives") == "all" end,
                 func = function() S:Set("objectives", "all") end },
         } },
+        { text = "Prepare for a dungeon", sub = Menu.DungeonItems() },
         { text = "Compact tracker", checked = function() return S:Get("trackerCompact") end,
             func = function() S:Set("trackerCompact", not S:Get("trackerCompact")) end },
         { text = "Lock tracker", checked = function() return S:Get("trackerLocked") end,
@@ -90,10 +124,15 @@ function Menu.StopItems(leg, index)
     local skipText
     if st.kind == "objective" then
         skipText = "Skip this quest for now: " .. st.quest.title
-    else
-        skipText = ("Skip this stop for now (%s)"):format(ns.Util.Plural(#st.quests, "quest"))
+    elseif st.kind == "pickup" then
+        skipText = ("Skip this pickup for now (%s)"):format(ns.Util.Plural(#st.pickups, "quest"))
+    elseif st.kind ~= "entrance" then
+        skipText = ("Skip this stop for now (%s)"):format(ns.Util.Plural(#st.quests + #(st.pickups or {}), "quest"))
     end
-    items[#items + 1] = { text = skipText, func = function() ns.Route.Skip(st) end }
+    if skipText then items[#items + 1] = { text = skipText, func = function() ns.Route.Skip(st) end } end
+    if st.goal then
+        items[#items + 1] = { text = "Stop preparing for " .. st.goal, func = function() ns.Goal.Clear() end }
+    end
     if leg.cand.map then
         items[#items + 1] = { text = "Show on the world map", func = function() Menu.ShowOnMap(leg.cand) end }
     end

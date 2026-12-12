@@ -194,6 +194,20 @@ function QL.InLog(questID)
     return findLogIndex(questID) ~= nil
 end
 
+---Every quest in the log (ready, open or failed) as a set, and how many there are.
+---@return table<number, boolean> set, number count
+function QL.InLogSet()
+    local set, n = {}, 0
+    for i = 1, numEntries() do
+        local title, isHeader, _, questID = entry(i)
+        if title and not isHeader and questID and questID > 0 and not set[questID] then
+            set[questID] = true
+            n = n + 1
+        end
+    end
+    return set, n
+end
+
 ---Live progress of one objective (for the tracker), or nil when the quest is gone.
 function QL.ObjectiveNow(questID, index)
     if not QL.InLog(questID) then return nil end

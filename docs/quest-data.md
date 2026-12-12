@@ -53,6 +53,7 @@ Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `Objec
 | `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }` |
 | `ns.Data.flightMasters[id]` | `{ name, friendlyToFaction or nil, spawns }` |
 | `ns.Data.disallowedNPCs`, `ns.Data.disallowedQuests` | `{ [id] = true }`: Questie's auto turn-in blocklists |
+| `ns.Data.questInfo[questId]` | `{ name, npcStarters, objectStarters, itemStarters, level, races, classes, preSingle, preGroup, exclusiveTo, zone }`: what the [dungeon goal](route-planning.md#preparing-for-a-dungeon) needs to know about a quest to pick up (Questie's `startedBy`, `requiredLevel`, `requiredRaces`, `requiredClasses`, `preQuestSingle`, `preQuestGroup`, `exclusiveTo`, `zoneOrSort`) |
 
 Spawns and entrances are `{ [uiMapID] = { x1, y1, x2, y2, ... } }` in 0–100 map percentages.
 They're converted to world yards with QuestRunner's private copy of HereBeDragons (see
@@ -60,14 +61,16 @@ They're converted to world yards with QuestRunner's private copy of HereBeDragon
 
 ## Questie internals
 
-Two things have no public API, so they come from Questie's modules. Both are feature-detected:
+A few things have no public API, so they come from Questie's modules. All are feature-detected:
 
 | Module | Used for | Without it |
 |---|---|---|
 | `ZoneDB` (`GetUiMapIdByAreaId`, `GetDungeonLocation`) | Area id → `uiMapID`, dungeon entrances | Nothing can be placed. QuestRunner reports Questie as incompatible. |
+| `ZoneDB` (`GetDungeons`, `GetLocalizedDungeonName`, `IsDungeonZone`, `GetParentZoneId`) | The dungeon list and names for the dungeon goal | No dungeons are listed |
+| `QuestieDB.IsDoable` | Whether the player can take a quest: race, class, earlier quests, reputation, professions, exclusive quests, quests Questie hides. It doesn't check level; `Core/Goal.lua` does. | `Core/Goal.lua` checks race, class, earlier quests and exclusive quests itself |
 | `AutoQuesting.private` (`disallowedNPCs`, `disallowedQuests.turnIn`) | Auto turn-in blocklists | Auto turn-in works without that extra check |
 
-Keep both checks when changing this code.
+Keep these checks when changing this code.
 
 ## Flight masters
 
@@ -75,6 +78,14 @@ Linking flight points to their flight master NPCs (for the target key's flight l
 of every NPC for the flight master flag. It runs in the background after login, 4 ms per frame.
 The result is cached in `QuestRunnerDB.flightMasters`, keyed by QuestieDB version, locale and
 contract version, so it runs again only when one of those changes.
+
+## Dungeon quests
+
+Which quests belong to a dungeon, for the dungeon goal, needs every quest's `zoneOrSort`. A
+second background scan runs after the flight master one, at the same budget, and groups quest
+ids under the dungeon whose area (or one of its alternative areas) they're filed under. It's
+cached in `QuestRunnerDB.dungeonQuests` with the same key, and fires `DUNGEONS_READY` when done.
+Quests Questie files under the zone outside a dungeon aren't found.
 
 ## Flight paths and boats (bundled)
 

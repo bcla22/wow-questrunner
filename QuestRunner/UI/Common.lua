@@ -9,6 +9,9 @@ local Common = {}
 ns.UICommon = Common
 
 local OBJ_COLOR = { 1, 0.62, 0.25 }
+-- Pickups and the entrance of the dungeon goal (Core/Goal.lua).
+Common.PICKUP_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12:0:0|t "
+Common.GOAL_COLOR = { 0.55, 0.85, 1 }
 Common.OBJ_COLOR = OBJ_COLOR
 local function byte(v) return math.floor(v * 255 + 0.5) end
 Common.OBJ_HEX = ("|cff%02x%02x%02x"):format(byte(OBJ_COLOR[1]), byte(OBJ_COLOR[2]), byte(OBJ_COLOR[3]))
@@ -37,6 +40,11 @@ function Common.Arrived(leg)
     return d <= reach
 end
 
+---The quest a pickup stop gives when it's the only one and nothing is handed in there, else nil.
+function Common.SinglePickup(stop)
+    return stop.pickups and #stop.pickups == 1 and #stop.quests == 0 and stop.pickups[1] or nil
+end
+
 ---The quest a turn-in stop hands in when it's the only one, else nil. Such a stop is named after
 ---the quest, with the NPC under it; a stop for several quests is named after its NPC.
 function Common.SingleTurnIn(stop)
@@ -58,13 +66,15 @@ function Common.ActionText(leg)
         hearthName = GetBindLocation and GetBindLocation() or nil,
         flyingTo = landing and landing.name or nil,
         arrived = Common.Arrived(leg),
-        quests = #st.quests,
+        quests = #st.quests, pickups = st.pickups and #st.pickups or 0,
     }
     if st.kind == "objective" then
         a.kind, a.otype = "objective", st.otype
         local now = Common.Progress(st)
         if now then a.have, a.need = now.have, now.need end
         a.where = Common.ZoneName(leg.cand)
+    elseif st.kind == "pickup" or st.kind == "entrance" then
+        a.kind = st.kind
     else
         a.kind = "turnin"
     end
@@ -142,13 +152,19 @@ function Common.LegTooltip(tt, leg, index, opts)
         local where = Common.ZoneName(c)
         add(tt, ("%s%s%s"):format(c.name and (c.name .. ", ") or "", U.Plural(c.count or 1, "spawn"),
             where and (" in " .. where) or ""), 0.8, 0.8, 0.8)
-        if st.chosenBy == "all" then
+        if st.chosenBy == "goal" then
+            add(tt, ("In the route because you are preparing for %s."):format(st.goal or "a dungeon"), 0.6, 0.8, 0.6)
+        elseif st.chosenBy == "all" then
             add(tt, "In the route because objectives are set to all open quests.", 0.6, 0.8, 0.6)
         elseif st.detour then
             add(tt, ("In the route because it adds only about %s of travel."):format(U.Duration(st.detour)), 0.6, 0.8, 0.6)
         end
+    elseif st.kind == "entrance" then
+        tt:AddLine(("%d. Entrance of %s"):format(index, st.name))
+        add(tt, "The last stop while you prepare for this dungeon. Reach it once everything is picked up.", 0.8, 0.8, 0.8)
     else
-        tt:AddLine(("%d. %s"):format(index, single and single.title or st.name))
+        local pick = Common.SinglePickup(st)
+        tt:AddLine(("%d. %s"):format(index, (single and single.title) or (pick and ("Pick up: " .. pick.title)) or st.name))
     end
     local showRewards = ns.Settings:Get("trackerRewards")
     for _, q in ipairs(st.quests) do
@@ -158,6 +174,15 @@ function Common.LegTooltip(tt, leg, index, opts)
             if r ~= "" then suffix = suffix .. "  " .. r end
         end
         add(tt, (single and st.name or q.title) .. suffix)
+    end
+    if st.pickups and #st.pickups > 0 then
+        local G = Common.GOAL_COLOR
+        if Common.SinglePickup(st) then
+            add(tt, st.name)
+        else
+            for _, q in ipairs(st.pickups) do add(tt, Common.PICKUP_ICON .. "Pick up: " .. q.title, G[1], G[2], G[3]) end
+        end
+        add(tt, ("In the route because you are preparing for %s."):format(st.goal or "a dungeon"), 0.6, 0.8, 0.6)
     end
     if leg.cand.dungeon then add(tt, "Inside a dungeon: the route goes to the entrance.", 0.7, 0.7, 0.7) end
     if leg.viaHearth then

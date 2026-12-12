@@ -212,5 +212,28 @@ do
         "38 stops with precedence: heuristic, valid")
 end
 
+-- A stop after every other stop (the dungeon goal's entrance) always comes last: small and large
+-- problems, with objectives and turn-ins, the hearth, and a stop the player wants first.
+for trial = 1, 30 do
+    local n = (trial <= 20) and (2 + trial % 6) or (14 + trial % 10)
+    local input = randomInput(n, 3, trial % 2 == 0, trial % 3 == 0)
+    if trial % 4 == 0 and n >= 3 then input.stops[3].after = { 1, 2 } end
+    if trial % 5 == 0 then input.fixedFirst = 1 end
+    local all = {}
+    for i = 1, #input.stops do all[i] = i end
+    -- Put the entrance near the start, so going there first would be cheapest.
+    input.stops[#input.stops + 1] = { cands = { { x = input.start.x + 5, y = input.start.y, inst = 0 } }, after = all }
+    local legs = Solver.Solve(input)
+    check(#legs == #input.stops and legs[#legs].stop == #input.stops and validLegs(input, legs) and respects(input, legs),
+        ("trial %d (%d stops): a stop after all others comes last"):format(trial, #input.stops))
+    if input.fixedFirst then check(legs[1].stop == 1, ("trial %d: the stop wanted first still comes first"):format(trial)) end
+end
+do
+    -- Only the entrance: it is the whole route.
+    local input = { start = { x = 0, y = 0, inst = 0 }, stops = { { cands = { { x = 50, y = 0, inst = 0 } }, after = {} } } }
+    local legs = Solver.Solve(input)
+    check(#legs == 1 and legs[1].stop == 1, "a lone stop with an empty after list is routed")
+end
+
 print(("solver: %d checks, %d failures (heuristic worst ratio %.3f, with precedence %.3f)"):format(checks, failures, worst, worstAfter))
 return failures

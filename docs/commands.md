@@ -11,6 +11,7 @@ command. Typing `/qr help`, or any word QuestRunner doesn't know, lists the comm
 | `/qr on`, `/qr off` | Turn it on, or off. Off hides everything and stops planning. |
 | `/qr plan` | Re-plan the route now, from where you stand |
 | `/qr list` (or `/qr tracker`) | Show or hide the tracker |
+| `/qr dungeon [name\|off]` | Prepare for a dungeon. With no word it lists the dungeons with quests you can take; with part of a name it adds that dungeon's quests and earlier quests to the route; `off` stops. See [Route planning](route-planning.md#preparing-for-a-dungeon). |
 | `/qr objectives [off\|along\|all]` (or `/qr obj`) | Choose whether open quests' objectives join the route. With no word it cycles off → along → all. See [Route planning](route-planning.md#open-quest-objectives). |
 | `/qr config [page]` (or `/qr options`) | Open the options, at a page if given: `route`, `tracker`, `map`, `guidance`, `alerts`, `turnin` |
 | `/qr set <key> <value>` | Change one setting. See [Configuration](configuration.md#from-chat). |

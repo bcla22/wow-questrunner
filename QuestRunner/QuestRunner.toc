@@ -28,6 +28,7 @@ Core\Solver.lua
 Core\QuestLog.lua
 Core\Stops.lua
 Core\Objectives.lua
+Core\Goal.lua
 Core\Hearth.lua
 Core\Flights.lua
 Core\Walks.lua

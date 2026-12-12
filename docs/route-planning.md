@@ -72,6 +72,35 @@ under the stop instead.
   inside a dungeon is routed to the dungeon's entrance. The stop's tooltip says "Inside a
   dungeon: the route goes to the entrance."
 
+## Preparing for a dungeon
+
+Before a dungeon run you want every quest for it in your log, and the quests that lead to them
+done. Pick the dungeon and QuestRunner adds that to the route, on top of your other quests:
+
+- **Start:** right-click the tracker's title (or the minimap button) and choose **Prepare for a
+  dungeon**, or type `/qr dungeon <name>` (part of the name is enough: `/qr dungeon dead`).
+  `/qr dungeon` on its own lists the dungeons near your level with the quests you can take for
+  each.
+- **What's added:** a stop at each quest giver for the dungeon's quests you can take now. A quest
+  that needs an earlier quest first gets the earlier one instead. Once you have it, its
+  objectives and turn-in are always in the route, whatever **Objectives of open quests** says and
+  even if it's unticked. Handing it in brings the next quest of the chain into the route. The
+  dungeon's entrance is the last stop.
+- **What's left out:** quests above your level ("you can take it at level 25"), quests started by
+  an item or inside the dungeon, quests Questie says you can't take yet (race, class, reputation,
+  professions, another version already taken), and quests that would overfill your 20-quest log.
+  Hover the goal line at the top of the tracker for the list.
+- **Ready:** once there's nothing left to pick up or finish, an alert says "Ready for The
+  Deadmines: 4 quests" and only the entrance is left. Reaching it, or entering any instance, ends
+  the goal.
+- **Stop:** click the goal line at the top of the tracker, choose **Stop preparing** in the route
+  menu or a goal stop's menu, or type `/qr dungeon off`. Skipping a pickup from its menu leaves
+  that quest out.
+
+The goal is saved per character, so it survives a `/reload`. Which quests belong to a dungeon,
+and what they need first, comes from Questie's data. Some dungeon quests are filed under the zone
+outside instead of the dungeon, and those aren't found.
+
 ## When the route is planned
 
 QuestRunner plans:
