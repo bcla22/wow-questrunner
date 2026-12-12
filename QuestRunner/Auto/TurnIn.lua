@@ -108,12 +108,20 @@ local SLOTS = {
     INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 },
 }
 
+-- Item info: the old globals where the client has them, else C_Item (WoW Forever has only C_Item).
+local function getItemInfo(link)
+    local fn = GetItemInfo or (C_Item and C_Item.GetItemInfo)
+    if not fn then return nil end
+    return fn(link)
+end
+
 local function itemLevel(link)
-    if GetDetailedItemLevelInfo then
-        local l = GetDetailedItemLevelInfo(link)
+    local detailed = GetDetailedItemLevelInfo or (C_Item and C_Item.GetDetailedItemLevelInfo)
+    if detailed then
+        local l = detailed(link)
         if l then return l end
     end
-    return select(4, GetItemInfo(link))
+    return (select(4, getItemInfo(link)))
 end
 
 local function money(c)
@@ -127,7 +135,7 @@ local function pickReward(n, rule)
         local link = GetQuestItemLink("choice", i)
         local _, _, count, _, isUsable = GetQuestItemInfo("choice", i)
         if not link then return nil, "wait" end
-        local _, _, _, _, _, _, _, _, equipLoc, _, sellPrice = GetItemInfo(link)
+        local _, _, _, _, _, _, _, _, equipLoc, _, sellPrice = getItemInfo(link)
         if sellPrice == nil then return nil, "wait" end
         local value = sellPrice * math.max(count or 1, 1)
         if value > bestValue then best, bestValue = i, value end
