@@ -1594,6 +1594,46 @@ do
     check(Goal.Get() == nil, "no goal left behind")
 end
 
+-- Reward choice on a client with only C_Item (WoW Forever has no GetItemInfo global): the reward
+-- that sells for most, or the item-level upgrade with "upgrade".
+do
+    local rewards = {
+        { link = "item:1", sell = 500, equip = "INVTYPE_CHEST", ilvl = 30 },
+        { link = "item:2", sell = 900, equip = "INVTYPE_FINGER", ilvl = 20 },
+        { link = "item:3", sell = 100, equip = "INVTYPE_HEAD", ilvl = 40 },
+    }
+    local byLink = {}
+    for _, rw in ipairs(rewards) do byLink[rw.link] = rw end
+    local chosen
+    G.GetItemInfo, G.GetDetailedItemLevelInfo = nil, nil
+    G.C_Item = {
+        GetItemInfo = function(link)
+            local rw = byLink[link]
+            if not rw then return nil end
+            return "Reward", link, 2, rw.ilvl, 1, "Armor", "Cloth", 1, rw.equip, 0, rw.sell
+        end,
+        GetDetailedItemLevelInfo = function(link) return byLink[link] and byLink[link].ilvl end,
+    }
+    G.GetQuestID = function() return 4242 end
+    G.GetNumQuestChoices = function() return #rewards end
+    G.GetQuestItemLink = function(_, i) return rewards[i] and rewards[i].link end
+    G.GetQuestItemInfo = function() return "Reward", nil, 1, 0, true end
+    G.GetInventoryItemLink = function(_, slot) return slot == 1 and "item:equipped-head" or nil end
+    G.GetQuestReward = function(i) chosen = i end
+    S:Set("autoTurnInScope", "any")
+    H.Fire("QUEST_COMPLETE")
+    check(chosen == 2, "reward choice through C_Item: the one that sells for most (" .. tostring(chosen) .. ")")
+    chosen = nil
+    S:Set("rewardRule", "upgrade")
+    H.Fire("QUEST_COMPLETE")
+    check(chosen == 3, "reward choice through C_Item: the item-level upgrade (" .. tostring(chosen) .. ")")
+    S:Set("rewardRule", "vendor")
+    S:Set("autoTurnInScope", "route")
+    G.C_Item, G.GetQuestID, G.GetNumQuestChoices, G.GetQuestItemLink, G.GetQuestItemInfo = nil, nil, nil, nil, nil
+    G.GetInventoryItemLink, G.GetQuestReward = nil, nil
+    noErrors("reward choice")
+end
+
 -- Timers and per-frame handlers: an error inside one is reported, not raised, and a broken OnUpdate
 -- reaches the error handler once instead of every frame.
 do
