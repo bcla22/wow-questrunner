@@ -43,8 +43,10 @@ local function known()
     return QuestRunnerCharDB.flightsKnown
 end
 
+local myFaction -- read once it is known: a character's faction doesn't change in a session
 local function factionOk(n)
-    local mine = playerFactionNumber()
+    local mine = myFaction or playerFactionNumber()
+    if mine ~= 0 then myFaction = mine end
     return n[5] == 3 or n[5] == mine
 end
 
@@ -307,9 +309,10 @@ function Flights.MapPosition(p)
 end
 
 ---Seconds to walk from a to b on one continent: the real way round where Shortest Path Forever has
----measured it (Core/Walks.lua), else the straight line at walking speed (gs, default WalkSpeed).
-function Flights.WalkTime(a, b, gs)
-    local t = ns.Walks.Time(a, b)
+---measured it (Core/Walks.lua, at ground speed `speed`, default GroundSpeed), else the straight
+---line at walking speed (gs, default WalkSpeed).
+function Flights.WalkTime(a, b, gs, speed)
+    local t = ns.Walks.Time(a, b, speed)
     if t then return t end
     local dx, dy = a.x - b.x, a.y - b.y
     return sqrt(dx * dx + dy * dy) / (gs or Flights.WalkSpeed())
@@ -338,9 +341,10 @@ function Flights.MakeCost(continentCost)
     local network = Flights.Network()
     local gs = network.gs
     local nodes, T = network.nodes, network.T
+    local speed = Flights.GroundSpeed()
     local nearestCache = setmetatable({}, { __mode = "k" })
     local pairCache = setmetatable({}, { __mode = "k" })
-    local function walk(a, b) return Flights.WalkTime(a, b, gs) end
+    local function walk(a, b) return Flights.WalkTime(a, b, gs, speed) end
 
     -- The nearest network nodes, timed by the walk there (measured where Shortest Path Forever has).
     local function nearest(p)

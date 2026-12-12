@@ -260,7 +260,7 @@ local function createArrow()
         elapsed = 0
         local leg = ns.Route.Next()
         if not leg then self:Hide(); return end
-        local c = ns.Route.NavTarget(leg)
+        local c = ns.Route.NavPoint(leg)
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
         if not px then
             self.arrow:Hide()

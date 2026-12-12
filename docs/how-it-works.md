@@ -27,6 +27,8 @@ flowchart LR
 1. **[`Core/QuestLog.lua`](../QuestRunner/Core/QuestLog.lua)** reads the quest log: quests ready
    to turn in, open quests with their objectives and progress, rewards, quest items and tracking
    (ticks). It handles both the legacy quest-log API and `C_QuestLog`.
+   Live objective progress is read once and kept until the game reports a quest log change
+   (`QUEST_LOG_UPDATE` and friends), since the arrow, tracker and nameplates ask for it often.
 2. **[`Core/Stops.lua`](../QuestRunner/Core/Stops.lua)** turns ready quests into stops: one per
    finisher, shared by quests with the same finisher. Each stop has a *candidate* position for
    every known spawn, plus dungeon entrances when **Include finishers inside dungeons** is on.

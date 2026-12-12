@@ -500,6 +500,16 @@ function Route.Next()
     return r and r.legs[1] or nil
 end
 
+---Where to head for a leg right now, without the label (Route.NavTarget's point): for callers that
+---run often, such as the arrow's update.
+function Route.NavPoint(leg)
+    local landing = ns.Flights.InFlightTo()
+    if landing and leg == Route.Next() then return landing end
+    local t = leg.transit
+    if t then return t.from end
+    return leg.cand
+end
+
 ---Where to head for a leg right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label
 function Route.NavTarget(leg)
@@ -529,9 +539,25 @@ function Route.WorkTime(leg)
     return st.work or 0
 end
 
----Estimated seconds of one leg: travel plus any objective work. The next leg (index 1) is priced
----live from where you stand; later legs use the planned cost from the stop before them.
-function Route.LegTime(leg, index)
+-- The next leg's time and the route's remaining time, kept for the rest of the frame: the tracker,
+-- broker, arrow and menus all ask after the same event, and the next leg is priced from where you
+-- stand. Forgotten on a new frame, a quest log change, and any message that changes the answer
+-- (Route's listeners run before the UI's, which load later).
+local memo = { at = nil, version = nil, leg1 = nil, leg1Time = nil, legs = nil, remaining = nil }
+local function memoFresh()
+    local now, v = GetTime(), QL and QL.version
+    if memo.at ~= now or memo.version ~= v then
+        memo.at, memo.version = now, v
+        memo.leg1, memo.leg1Time, memo.legs, memo.remaining = nil, nil, nil, nil
+    end
+end
+local function memoForget() memo.at = nil end
+for _, msg in ipairs({ "ROUTE_UPDATED", "PROGRESS_UPDATED", "SETTING_CHANGED", "FLIGHT_STARTED", "FLIGHT_LANDED",
+    "WALKS_UPDATED", "HEARTH_USED" }) do
+    ns.On(msg, memoForget)
+end
+
+local function legTime(leg, index)
     local travel = leg.cost or 0
     if index == 1 and Route.costFn and not leg.viaHearth then
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
@@ -565,13 +591,26 @@ function Route.LegTime(leg, index)
     return travel + Route.WorkTime(leg)
 end
 
+---Estimated seconds of one leg: travel plus any objective work. The next leg (index 1) is priced
+---live from where you stand; later legs use the planned cost from the stop before them.
+function Route.LegTime(leg, index)
+    if index ~= 1 then return legTime(leg, index) end
+    memoFresh()
+    if memo.leg1 ~= leg then memo.leg1, memo.leg1Time = leg, legTime(leg, 1) end
+    return memo.leg1Time
+end
+
 ---Seconds the remaining route is estimated to take.
 function Route.RemainingTime()
     local r = Route.current
     if not r then return 0 end
-    local t = 0
-    for i, leg in ipairs(r.legs) do t = t + Route.LegTime(leg, i) end
-    return t
+    memoFresh()
+    if memo.legs ~= r.legs then
+        local t = 0
+        for i, leg in ipairs(r.legs) do t = t + Route.LegTime(leg, i) end
+        memo.legs, memo.remaining = r.legs, t
+    end
+    return memo.remaining
 end
 
 ---Leaves a stop's quests out of the route until restored (Route.Unskip) or /reload.

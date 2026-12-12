@@ -104,7 +104,7 @@ function MinimapUI.Refresh()
             elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(1, 0.62, 0.25)
             else pin.tex:SetVertexColor(r, g, b) end
             -- The next stop's pin sits where to head now: the flight master on a flight leg.
-            local c = (i == 1) and ns.Route.NavTarget(leg) or leg.cand
+            local c = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
             Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, i == 1)
             if i == 1 then
                 nextPin, nextTarget = pin, c

@@ -167,11 +167,12 @@ function Walks.Yards(a, b)
     return lookup(keyOf(a), keyOf(b))
 end
 
----Seconds to walk from a to b along SPF's walking map at your ground speed, or nil where it isn't
----known or SPF found no way (callers keep their straight-line guess: Flights.WalkTime).
-function Walks.Time(a, b)
+---Seconds to walk from a to b along SPF's walking map at your ground speed (speed, when the caller
+---has it already), or nil where it isn't known or SPF found no way (callers keep their
+---straight-line guess: Flights.WalkTime).
+function Walks.Time(a, b, speed)
     local y = Walks.Yards(a, b)
-    if y then return y / ns.Flights.GroundSpeed() end
+    if y then return y / (speed or ns.Flights.GroundSpeed()) end
     return nil
 end
 
@@ -434,7 +435,7 @@ end
 local function liveTarget()
     local leg = ns.Route.Next()
     if not leg or leg.viaHearth or ns.Flights.OnTaxi() then return nil end
-    return (ns.Route.NavTarget(leg))
+    return ns.Route.NavPoint(leg)
 end
 
 local function requestLive(A, target, me)

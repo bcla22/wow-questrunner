@@ -613,7 +613,7 @@ function Tracker.Refresh()
             row, y = addRow(y, "stop", ("%d. %s%s"):format(i, tag, label), r, g, b)
             row.leg, row.index = leg, i
             -- The next stop measures to where you head now (its flight master on a flight leg).
-            row.point = (i == 1) and ns.Route.NavTarget(leg) or leg.cand
+            row.point = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
             if s:Get("trackerDistance") then row.dist:SetText(measureText(row)) end
             local landing = (i == 1) and ns.Flights.InFlightTo() or nil
             if landing then
