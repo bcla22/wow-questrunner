@@ -52,8 +52,9 @@ end
 
 -- Menu contents ---------------------------------------------------------------------------
 
----The "Prepare for a dungeon" submenu: dungeons near your level with the quests you can take for
----each, the current one ticked, and a way to stop.
+---The "Prepare for a dungeon" submenu: dungeons near your level, lowest level range first, each
+---with its level range and the quests you can take for it ("The Deadmines (17-22): 4 quests"),
+---the current one ticked, and a way to stop.
 function Menu.DungeonItems()
     local Goal = ns.Goal
     local items = {}
@@ -72,13 +73,14 @@ function Menu.DungeonItems()
         items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
     end
     for _, e in ipairs(list) do
+        local label = e.range and ("%s (%s)"):format(e.name, e.range) or e.name
         if e.total > 0 then
             local areaId = e.areaId
-            items[#items + 1] = { text = ("%s (%s)"):format(e.name, ns.Util.Plural(e.total, "quest")), radio = true,
+            items[#items + 1] = { text = ("%s: %s"):format(label, ns.Util.Plural(e.total, "quest")), radio = true,
                 checked = function() local cur = Goal.Get(); return cur and cur.areaId == areaId end,
                 func = function() Goal.Set(areaId) end }
         else
-            items[#items + 1] = { text = ("%s (%s)"):format(e.name, e.reason), disabled = true, func = function() end }
+            items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = function() end }
         end
     end
     return items

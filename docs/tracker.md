@@ -76,8 +76,9 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 
 - Re-plan the route now
 - Open quest objectives: Off / Along the way / All open quests
-- Prepare for a dungeon: the dungeons near your level with the quests you can take for each (the
-  current one ticked), and Stop preparing
+- Prepare for a dungeon: the dungeons near your level, lowest first, each with its level range
+  and the quests you can take ("The Deadmines (17-22): 4 quests"; the current one ticked), and
+  Stop preparing
 - Compact tracker, Lock tracker
 - Restore N quests you skipped (when you've skipped any)
 - Announce the route to your group (when you're in a party or raid): posts the stops in order

@@ -31,12 +31,14 @@ local FQ = {
         -- 43 is above the player's level, 44 starts from an item, Questie says no to 46.
         [40] = { name = "Scout the Crypt", startedBy = { { 110 } }, finishedBy = { { 110 } }, requiredLevel = 20, zoneOrSort = 12,
             objectives = { { { 201, "Crypt Rat slain" } } } },
-        [41] = { name = "Into the Depths", startedBy = { { 111 } }, finishedBy = { { 111 } }, requiredLevel = 22,
+        [41] = { name = "Into the Depths", startedBy = { { 111 } }, finishedBy = { { 111 } }, requiredLevel = 22, questLevel = 26,
             preQuestSingle = { 40 }, zoneOrSort = 99 },
-        [42] = { name = "Depths Relic", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 21, zoneOrSort = 99 },
-        [43] = { name = "Depths Overlord", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 40, zoneOrSort = 99 },
+        [42] = { name = "Depths Relic", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 21, questLevel = 24, zoneOrSort = 99 },
+        [43] = { name = "Depths Overlord", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 40, questLevel = 45, zoneOrSort = 99 },
         [44] = { name = "Strange Map", startedBy = { nil, nil, { 9001 } }, requiredLevel = 20, zoneOrSort = 99 },
         [46] = { name = "Forbidden Tome", startedBy = { { 112 } }, requiredLevel = 20, zoneOrSort = 99 },
+        -- A lower dungeon (area 98, "Lower Vault"), listed before Test Depths.
+        [47] = { name = "Vault Key", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 15, questLevel = 18, zoneOrSort = 98 },
     },
     npcs = {
         [100] = { name = "Marshal Dughan", friendlyToFaction = "A", spawns = { [12] = { { 50, 50 } } } },
@@ -94,10 +96,12 @@ end
 local modules = {
     ZoneDB = {
         GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411 })[areaId] end,
-        GetDungeonLocation = function(_, areaId) return areaId == 99 and { { 12, 70, 70 } } or nil end,
-        GetDungeons = function() return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } } } end,
-        GetLocalizedDungeonName = function(_, areaId) return areaId == 99 and "Test Depths" or nil end,
-        IsDungeonZone = function(areaId) return areaId == 99 end,
+        GetDungeonLocation = function(_, areaId) return (areaId == 99 or areaId == 98) and { { 12, 70, 70 } } or nil end,
+        GetDungeons = function()
+            return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } }, [98] = { "Lower Vault", nil, nil, { { 12, 70, 70 } } } }
+        end,
+        GetLocalizedDungeonName = function(_, areaId) return ({ [99] = "Test Depths", [98] = "Lower Vault" })[areaId] end,
+        IsDungeonZone = function(areaId) return areaId == 99 or areaId == 98 end,
         GetParentZoneId = function() return nil end,
     },
     QuestieDB = { IsDoable = function(id) return id ~= 46 end },
@@ -1201,14 +1205,19 @@ do
 
     H.prints = {}
     G.SlashCmdList.QUESTRUNNER("dungeon")
-    check(H.Printed("Test Depths: 2 quests"), "/qr dungeon lists the dungeon with the quests you can take")
+    check(H.Printed("Test Depths %(24%-45%): 2 quests"), "/qr dungeon lists the dungeon with its levels and the quests you can take")
+    local lines = table.concat(H.prints, "\n")
+    local lower, depths = lines:find("Lower Vault (18): 1 quest", 1, true), lines:find("Test Depths (24-45)", 1, true)
+    check(lower and depths and lower < depths, "dungeons are listed by level: " .. lines)
     G.SlashCmdList.QUESTRUNNER("dungeon nowhere")
     check(H.Printed("no dungeon called"), "an unknown dungeon name is explained")
 
     -- From the route menu.
     header._scripts.OnClick(header, "RightButton")
     local prep = findItem(H.menus[#H.menus], "Prepare for a dungeon")
-    local item = prep and findItem(prep, "Test Depths %(2 quests%)")
+    local item = prep and findItem(prep, "Test Depths %(24%-45%): 2 quests")
+    local first = prep and prep.items[1]
+    check(first and first.text == "Lower Vault (18): 1 quest", "the menu lists the lowest dungeon first: " .. tostring(first and first.text))
     check(item, "the route menu offers the dungeon")
     if item then item.b() end
     H.Advance(1)

@@ -24,7 +24,7 @@
 --     cached in QuestRunnerDB per QuestieDB version and locale)
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
---     level (required player level), races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
+--     level (required player level), questLevel|nil, races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
 --     exclusiveTo|nil (quest id lists), zone|nil (zoneOrSort) } for the dungeon goal (Core/Goal.lua)
 -- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them, and
 -- QuestData.DungeonQuests(areaId) gives the quests whose zone is that dungeon, from a background
@@ -231,7 +231,7 @@ ns.Data.questInfo = lazy(function(questId)
     return {
         name = name,
         npcStarters = ids(s[1]), objectStarters = ids(s[2]), itemStarters = ids(s[3]),
-        level = Q.Get(questId, "requiredLevel") or 0,
+        level = Q.Get(questId, "requiredLevel") or 0, questLevel = Q.Get(questId, "questLevel"),
         races = Q.Get(questId, "requiredRaces"), classes = Q.Get(questId, "requiredClasses"),
         preSingle = idList(Q.Get(questId, "preQuestSingle")), preGroup = idList(Q.Get(questId, "preQuestGroup")),
         exclusiveTo = idList(Q.Get(questId, "exclusiveTo")),

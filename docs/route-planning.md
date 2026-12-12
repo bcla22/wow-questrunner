@@ -79,8 +79,9 @@ done. Pick the dungeon and QuestRunner adds that to the route, on top of your ot
 
 - **Start:** right-click the tracker's title (or the minimap button) and choose **Prepare for a
   dungeon**, or type `/qr dungeon <name>` (part of the name is enough: `/qr dungeon dead`).
-  `/qr dungeon` on its own lists the dungeons near your level with the quests you can take for
-  each.
+  Both list the dungeons near your level, lowest first, each with its level range (the levels of
+  its quests) and how many quests you can take: "The Deadmines (17-22): 4 quests". A dungeon
+  you'll soon be able to prepare for is greyed out with the level you need.
 - **What's added:** a stop at each quest giver for the dungeon's quests you can take now. A quest
   that needs an earlier quest first gets the earlier one instead. Once you have it, its
   objectives and turn-in are always in the route, whatever **Objectives of open quests** says and

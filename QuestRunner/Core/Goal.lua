@@ -179,7 +179,8 @@ function Goal.Name(areaId)
 end
 
 ---What preparing for a dungeon takes now.
----@return table state { areaId, name, loading, total, have, minLevel, pickups = {questIds},
+---@return table state { areaId, name, loading, total, have, minLevel (lowest required level),
+---  levelLow, levelHigh (the levels of its quests for your race and class), pickups = {questIds},
 ---  force = { [questId] = true } (goal quests in the log), chainActive (earlier quests in the log),
 ---  left = { {questID, title, reason} } (dungeon quests left out), dungeonSet = { [questId] = true } }
 function Goal.Evaluate(areaId)
@@ -195,6 +196,12 @@ function Goal.Evaluate(areaId)
     for _, id in ipairs(list) do state.dungeonSet[id] = true end
     for _, id in ipairs(list) do
         local info = ns.Data.questInfo[id]
+        -- The dungeon's level range: the levels of its quests (done or not) for this character.
+        local ql = info and info.questLevel
+        if ql and ql > 0 and forPlayer(info, ctx.race, ctx.class) then
+            if not state.levelLow or ql < state.levelLow then state.levelLow = ql end
+            if not state.levelHigh or ql > state.levelHigh then state.levelHigh = ql end
+        end
         if info and forPlayer(info, ctx.race, ctx.class) and not completed(id) and not exclusiveTaken(ctx, info) then
             if info.level > 0 and (not state.minLevel or info.level < state.minLevel) then state.minLevel = info.level end
             local st, why = walk(ctx, id, 0)
@@ -291,15 +298,20 @@ function Goal.Build(playerInst)
     return state, stops, entrance
 end
 
----Every dungeon worth listing, lowest level first: { areaId, name, total, have, minLevel,
----reason (why it is greyed out) }. Those with total > 0 can be prepared for.
+---Every dungeon worth listing, by level range (lowest first): { areaId, name, total, have, minLevel,
+---levelLow, levelHigh, range ("17-22", or nil when its quests have no level), reason (why it is
+---greyed out) }. Those with total > 0 can be prepared for.
 function Goal.ListDungeons()
     local out = {}
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then return out end
     local level = playerLevel()
     for areaId, name in pairs(ns.QuestData.Dungeons()) do
         local st = Goal.Evaluate(areaId)
-        local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0 }
+        local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0,
+            levelLow = st.levelLow, levelHigh = st.levelHigh }
+        if st.levelLow then
+            entry.range = st.levelLow == st.levelHigh and tostring(st.levelLow) or ("%d-%d"):format(st.levelLow, st.levelHigh)
+        end
         if st.total > 0 then
             out[#out + 1] = entry
         elseif st.minLevel and st.minLevel > level and st.minLevel <= level + NEAR_LEVELS then
@@ -307,8 +319,12 @@ function Goal.ListDungeons()
             out[#out + 1] = entry
         end
     end
+    -- By level range; a dungeon whose quests have no level goes by the level they need.
     table.sort(out, function(a, b)
-        if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+        local al, bl = a.levelLow or a.minLevel, b.levelLow or b.minLevel
+        if al ~= bl then return al < bl end
+        local ah, bh = a.levelHigh or al, b.levelHigh or bl
+        if ah ~= bh then return ah < bh end
         return a.name < b.name
     end)
     return out

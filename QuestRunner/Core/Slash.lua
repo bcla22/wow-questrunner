@@ -40,7 +40,8 @@ local function dungeonCommand(rest)
         if #list == 0 then ns.Print("no dungeon has quests you can take right now."); return end
         ns.Print("dungeons with quests for you (/qr dungeon <name> to prepare):")
         for _, e in ipairs(list) do
-            ns.Print(("- %s: %s"):format(e.name, e.total > 0 and ns.Util.Plural(e.total, "quest") or e.reason))
+            ns.Print(("- %s%s: %s"):format(e.name, e.range and (" (" .. e.range .. ")") or "",
+                e.total > 0 and ns.Util.Plural(e.total, "quest") or e.reason))
         end
         return
     end
