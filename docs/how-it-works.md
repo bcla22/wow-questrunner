@@ -30,9 +30,11 @@ flowchart LR
 2. **[`Core/Stops.lua`](../QuestRunner/Core/Stops.lua)** turns ready quests into stops: one per
    finisher, shared by quests with the same finisher. Each stop has a *candidate* position for
    every known spawn, plus dungeon entrances when **Include finishers inside dungeons** is on.
+   A finisher's place is worked out once per continent and kept for the session.
 3. **[`Core/Objectives.lua`](../QuestRunner/Core/Objectives.lua)** turns unfinished objectives of
    open quests into stops. It groups spawns into areas (110-yard clusters; up to 5 busiest kept
-   as candidates). In "along the way" mode it picks which quests join by cheapest insertion into
+   as candidates), once per objective and continent, kept for the session so a re-plan only
+   looks them up. In "along the way" mode it picks which quests join by cheapest insertion into
    the turn-in-only route.
 4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
    known flight points and the boats and zeppelins your faction can use. It precomputes the

@@ -9,6 +9,9 @@
 -- top of the turn-in route (cheapest insertion into that route); "all" adds every open quest.
 -- Quests of the dungeon goal (Core/Goal.lua) are always added, whatever the mode, and even when
 -- they are elite or group quests and objectiveSkipGroup is on.
+--
+-- An objective's areas depend only on the quest data, the continent and crossContinent, so they
+-- are worked out once per session and shared by every route after that: nothing may change them.
 local _, ns = ...
 
 local Objectives = {}
@@ -108,8 +111,11 @@ function Objectives.Cluster(points, radius)
     return keep
 end
 
+-- od (an objective's data table) -> { ["continent|crossContinent"] = { areas, why } }.
+local areaCache = setmetatable({}, { __mode = "k" })
+
 -- Where one objective can be done: candidate areas, or nil and why not.
-local function objectiveAreas(od, playerInst, crossContinent)
+local function findAreas(od, playerInst, crossContinent)
     local Data = ns.Data
     local code = od[1]
     if code == "r" then return nil, "reputation objective" end
@@ -150,6 +156,23 @@ local function objectiveAreas(od, playerInst, crossContinent)
     return Objectives.Cluster(points, code == "e" and 60 or CLUSTER_RADIUS)
 end
 
+-- findAreas, worked out once per objective, continent and crossContinent.
+local function objectiveAreas(od, playerInst, crossContinent)
+    local byPlace = areaCache[od]
+    if not byPlace then
+        byPlace = {}
+        areaCache[od] = byPlace
+    end
+    local key = crossContinent and "all" or tostring(playerInst)
+    local hit = byPlace[key]
+    if not hit then
+        local areas, why = findAreas(od, playerInst, crossContinent)
+        hit = { areas, why }
+        byPlace[key] = hit
+    end
+    return hit[1], hit[2]
+end
+
 ---Builds objective stops for open quests.
 ---@param open table[] from QuestLog.GetOpen
 ---@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
@@ -167,7 +190,6 @@ function Objectives.Build(open, playerInst, force)
     local crossContinent = S:Get("crossContinent")
     local secs = S:Get("objectiveSeconds")
     local skipGroup = S:Get("objectiveSkipGroup")
-    local finisherCache = {}
     for _, q in ipairs(open) do
         maybeYield()
         local data = ns.Data.objectives[q.questID]
@@ -204,7 +226,7 @@ function Objectives.Build(open, playerInst, force)
             if missing then
                 g.noTurnin = missing
             else
-                local f, why = ns.Stops.Finisher(q, playerInst, finisherCache)
+                local f, why = ns.Stops.Finisher(q, playerInst)
                 if f then
                     g.turnin = { kind = "pending", key = "p" .. q.questID, fkey = f.key, name = f.name,
                         isObject = f.isObject, quests = { q }, cands = f.cands }
@@ -336,5 +358,8 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     end
     return chosen, left
 end
+
+-- Quest data read again (Questie reloaded it): spawns may have moved.
+ns.On("DATA_READY", function() wipe(areaCache) end)
 
 return Objectives

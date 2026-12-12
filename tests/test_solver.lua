@@ -235,5 +235,27 @@ do
     check(#legs == 1 and legs[1].stop == 1, "a lone stop with an empty after list is routed")
 end
 
+-- The heuristic re-scores only the part of an order a move changed, keeping the layers before it.
+-- With CheckScores on, every such score is compared with a full one (it raises on a mismatch):
+-- hearth or not, precedence, a stop wanted first, two continents.
+Solver.CheckScores = true
+for trial = 1, 24 do
+    local n = 6 + trial % 12
+    local input = randomInput(n, 4, trial % 2 == 0, trial % 3 == 0)
+    if trial % 4 < 2 then
+        for s = 3, n, 3 do input.stops[s].after = { s - 2, s - 1 } end
+    end
+    if trial % 5 == 0 then input.fixedFirst = 2 end
+    local ok, legs, total = pcall(Solver.SolveHeuristic, input)
+    check(ok, ("trial %d: partial scores match full ones (%s)"):format(trial, ok and "" or tostring(legs)))
+    if ok then
+        check(validLegs(input, legs) and respects(input, legs), ("trial %d: partial scoring gives a valid route"):format(trial))
+        local order = {}
+        for i, l in ipairs(legs) do order[i] = l.stop end
+        check(math.abs(total - Solver.EvalOrder(input, order)) < 1e-6, ("trial %d: total matches the order's score"):format(trial))
+    end
+end
+Solver.CheckScores = false
+
 print(("solver: %d checks, %d failures (heuristic worst ratio %.3f, with precedence %.3f)"):format(checks, failures, worst, worstAfter))
 return failures
