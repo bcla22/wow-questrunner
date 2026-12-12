@@ -18,8 +18,8 @@
 -- item or inside the dungeon, above the player's level or past a full quest log are left out
 -- with a reason the tracker shows. The log's size comes from the client (40 on WoW Forever).
 --
--- The goal is saved per character in QuestRunnerCharDB.goal = { kind = "dungeons", list =
--- { areaIds in the order picked }, readyAnnounced }. Changes fire GOAL_CHANGED (event, state):
+-- The goal is saved per character in QuestRunnerCharDB.goal = { list = { areaIds in the order
+-- picked }, readyAnnounced }. Changes fire GOAL_CHANGED (event, state):
 -- "changed" (a dungeon added or removed), "cleared" or "ready". When nothing is left to pick up
 -- or finish for any of them, "ready" fires once and only the entrances stay in the route;
 -- reaching one (or entering that dungeon) takes that dungeon off the list. A dungeon with nothing
@@ -46,15 +46,13 @@ function Goal.LogSize()
     end
     return MAX_LOG
 end
-Goal.state = nil            -- the last evaluation (see Goal.Evaluate), for the UI
+Goal.state = nil            -- the last plan's goal state (see Goal.Build), for the UI
 
 -- Player and quests ---------------------------------------------------------------------------
 
 local function hasBit(mask, n)
     if not mask or mask == 0 or not n then return true end
-    local b = 2 ^ (n - 1)
-    if bit and bit.band then return bit.band(mask, b) ~= 0 end
-    return math.floor(mask / b) % 2 == 1
+    return ns.QuestData.HasFlag(mask, 2 ^ (n - 1))
 end
 
 local function playerIds()
@@ -82,10 +80,16 @@ end
 
 -- Following chains ----------------------------------------------------------------------------
 
-local function newContext()
+-- The player and their quest log, read once per plan or list and shared by every dungeon.
+local function newPlayer()
     local inLog, count = ns.QuestLog.InLogSet()
     local race, class = playerIds()
-    return { inLog = inLog, count = count, level = playerLevel(), race = race, class = class,
+    return { inLog = inLog, count = count, level = playerLevel(), race = race, class = class }
+end
+
+-- One dungeon's walk: the player's context plus what this walk found.
+local function newContext(player)
+    return { inLog = player.inLog, level = player.level, race = player.race, class = player.class,
         memo = {}, pickups = {}, active = {} }
 end
 
@@ -183,21 +187,22 @@ function Goal.Name(areaId)
 end
 
 ---What preparing for a dungeon takes now.
+---@param player table? from newPlayer (read when not given)
+---@param name string? the dungeon's name (looked up when not given)
 ---@return table state { areaId, name, loading, total, have, minLevel (lowest required level),
 ---  levelLow, levelHigh (the levels of its quests for your race and class), pickups = {questIds},
----  force = { [questId] = true } (goal quests in the log), chainActive (earlier quests in the log),
+---  force = { [questId] = true } (goal quests in the log),
 ---  left = { {questID, title, reason} } (dungeon quests left out), dungeonSet = { [questId] = true },
 ---  held (quests held back only for this session: skipped by you, itself or an earlier quest) }
-function Goal.Evaluate(areaId)
-    local state = { areaId = areaId, name = Goal.Name(areaId) or ("dungeon " .. tostring(areaId)),
-        total = 0, have = 0, held = 0, pickups = {}, force = {}, chainActive = 0, left = {}, dungeonSet = {} }
+function Goal.Evaluate(areaId, player, name)
+    local state = { areaId = areaId, name = name or Goal.Name(areaId) or ("dungeon " .. tostring(areaId)),
+        total = 0, have = 0, held = 0, pickups = {}, force = {}, left = {}, dungeonSet = {} }
     local list = ns.QuestData.DungeonQuests(areaId)
     if not list then
         state.loading = true
         return state
     end
-    local ctx = newContext()
-    state.logCount = ctx.count
+    local ctx = newContext(player or newPlayer())
     for _, id in ipairs(list) do state.dungeonSet[id] = true end
     for _, id in ipairs(list) do
         local info = ns.Data.questInfo[id]
@@ -224,22 +229,14 @@ function Goal.Evaluate(areaId)
     end
     table.sort(ctx.pickups)
     state.pickups = ctx.pickups
-    for _, id in ipairs(ctx.active) do
-        state.force[id] = true
-        if not state.dungeonSet[id] then state.chainActive = state.chainActive + 1 end
-    end
+    for _, id in ipairs(ctx.active) do state.force[id] = true end
     return state
 end
 
----The saved goal, or nil: { list = { areaIds, in the order picked }, readyAnnounced }. A goal
----saved by an older version ({ kind = "dungeon", areaId }) is turned into a list of one.
+---The saved goal, or nil: { list = { areaIds, in the order picked }, readyAnnounced }.
 function Goal.Get()
     local g = QuestRunnerCharDB and QuestRunnerCharDB.goal
-    if type(g) ~= "table" then return nil end
-    if g.kind == "dungeon" and type(g.areaId) == "number" then
-        g.list, g.kind, g.areaId = { g.areaId }, "dungeons", nil
-    end
-    if g.kind == "dungeons" and type(g.list) == "table" and #g.list > 0 then return g end
+    if type(g) == "table" and type(g.list) == "table" and #g.list > 0 then return g end
     return nil
 end
 
@@ -261,12 +258,7 @@ Goal.JoinNames = joinNames
 local function entranceStop(areaId, name, playerInst)
     local points = ns.QuestData.DungeonEntrances(areaId)
     if not points then return nil end
-    local cands = ns.Stops.Candidates(points, "entrance", areaId, name)
-    if not ns.Settings:Get("crossContinent") and playerInst then
-        local same = {}
-        for _, c in ipairs(cands) do if c.inst == playerInst then same[#same + 1] = c end end
-        cands = same
-    end
+    local cands = ns.Stops.SameContinent(ns.Stops.Candidates(points, "entrance", areaId, name), playerInst)
     if #cands == 0 then return nil end
     return { kind = "entrance", key = "g" .. areaId, areaId = areaId, name = name, quests = {}, cands = cands,
         goal = name, goalAreas = { areaId } }
@@ -275,7 +267,8 @@ end
 ---The goal's stops for the planner: pickups (one per quest giver) and the entrances, in the
 ---order the dungeons were picked. The state combines every dungeon's (see Goal.Evaluate) and adds
 ---dungeons = { per-dungeon states }, names = { [areaId] = name }, questFor = { [questId] = areaId }
----(the dungeon a pickup or goal quest in the log is for), name (all of them), ready, nothing.
+---(the dungeon a pickup or goal quest in the log is for), name (all of them), chainActive (earlier
+---quests in the log), inLog (the quest log set it was built from), ready, nothing.
 ---@return table? state (nil without a goal), table[] pickups, table[] entrance stops
 function Goal.Build(playerInst)
     local g = Goal.Get()
@@ -283,17 +276,16 @@ function Goal.Build(playerInst)
         Goal.state = nil
         return nil, {}, {}
     end
-    local state = { list = {}, dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, held = 0, pickups = {},
-        force = {}, chainActive = 0, left = {}, dungeonSet = {}, order = ns.Settings:Get("dungeonOrder") }
+    local player = newPlayer()
+    local state = { dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, held = 0, pickups = {},
+        force = {}, chainActive = 0, left = {}, dungeonSet = {}, inLog = player.inLog }
     local nameList = {}
     for _, areaId in ipairs(g.list) do
-        local st = Goal.Evaluate(areaId)
-        state.list[#state.list + 1] = areaId
+        local st = Goal.Evaluate(areaId, player)
         state.dungeons[#state.dungeons + 1] = st
         state.names[areaId] = st.name
         nameList[#nameList + 1] = st.name
         if st.loading then state.loading = true end
-        state.logCount = st.logCount or state.logCount
         state.total, state.have = state.total + st.total, state.have + st.have
         state.held = state.held + (st.held or 0)
         for id in pairs(st.dungeonSet) do state.dungeonSet[id] = true end
@@ -312,16 +304,22 @@ function Goal.Build(playerInst)
             state.left[#state.left + 1] = l
         end
     end
+    -- Earlier quests in the log, in all and per dungeon.
+    local forcedIn = {}
     for id in pairs(state.force) do
-        if not state.dungeonSet[id] then state.chainActive = state.chainActive + 1 end
+        if not state.dungeonSet[id] then
+            state.chainActive = state.chainActive + 1
+            local area = state.questFor[id]
+            forcedIn[area] = (forcedIn[area] or 0) + 1
+        end
     end
-    state.name = joinNames(nameList, state.order)
+    state.name = joinNames(nameList, ns.Settings:Get("dungeonOrder"))
     Goal.state = state
     if state.loading then return state, {}, {} end
 
     local Data, Stops = ns.Data, ns.Stops
     local cache, byKey, stops = {}, {}, {}
-    local free = Goal.LogSize() - (state.logCount or 0)
+    local free = Goal.LogSize() - player.count
     local perDungeon = {}
     for _, st in ipairs(state.dungeons) do perDungeon[st.areaId] = st end
     local function leave(id, info, reason)
@@ -333,7 +331,6 @@ function Goal.Build(playerInst)
             st.total = math.max(st.have, st.total - 1)
             state.total = math.max(state.have, state.total - 1)
         end
-        if st then st.leftOut = (st.leftOut or 0) + 1 end
         -- On another continent (with crossContinent off): back once the player is there.
         if reason == "on another continent" then
             state.held = state.held + 1
@@ -372,19 +369,14 @@ function Goal.Build(playerInst)
     for _, stop in ipairs(stops) do
         local names = {}
         for _, a in ipairs(stop.goalAreas) do names[#names + 1] = state.names[a] end
-        stop.goal = table.concat(names, " and ")
+        stop.goal = joinNames(names)
     end
-    state.pickupStops = #stops
     state.ready = #stops == 0 and state.chainActive == 0 and state.have > 0
     -- Nothing at all, not even quests held back for now (skipped this session, on another continent).
     state.nothing = #stops == 0 and state.chainActive == 0 and state.have == 0 and state.held == 0
     -- A dungeon with nothing to pick up, nothing to finish and none of its quests: not worth a stop.
     for _, st in ipairs(state.dungeons) do
-        local forced = 0
-        for id, area in pairs(state.questFor) do
-            if area == st.areaId and state.force[id] and not state.dungeonSet[id] then forced = forced + 1 end
-        end
-        st.empty = (st.pickupCount or 0) == 0 and forced == 0 and st.have == 0 and (st.held or 0) == 0
+        st.empty = (st.pickupCount or 0) == 0 and (forcedIn[st.areaId] or 0) == 0 and st.have == 0 and st.held == 0
     end
 
     local entrances = {}
@@ -399,18 +391,20 @@ function Goal.Build(playerInst)
 end
 
 ---Every dungeon worth listing, by level range (lowest first): { areaId, name, total, have, minLevel,
----levelLow, levelHigh, range ("17-22", or nil when its quests have no level), reason (why it is
----greyed out) }. Those with total > 0 can be prepared for.
+---levelLow, levelHigh, label ("The Deadmines (17-22)": the name, with the levels of its quests when
+---they have one), reason (why it is greyed out) }. Those with total > 0 can be prepared for.
 function Goal.ListDungeons()
     local out = {}
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then return out end
-    local level = playerLevel()
+    local player = newPlayer()
+    local level = player.level
     for areaId, name in pairs(ns.QuestData.Dungeons()) do
-        local st = Goal.Evaluate(areaId)
+        local st = Goal.Evaluate(areaId, player, name)
         local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0,
-            levelLow = st.levelLow, levelHigh = st.levelHigh }
+            levelLow = st.levelLow, levelHigh = st.levelHigh, label = name }
         if st.levelLow then
-            entry.range = st.levelLow == st.levelHigh and tostring(st.levelLow) or ("%d-%d"):format(st.levelLow, st.levelHigh)
+            entry.label = ("%s (%s)"):format(name, st.levelLow == st.levelHigh and tostring(st.levelLow)
+                or ("%d-%d"):format(st.levelLow, st.levelHigh))
         end
         if st.total > 0 then
             out[#out + 1] = entry
@@ -459,7 +453,7 @@ function Goal.Add(areaId)
         g.readyAnnounced = nil
         ns.Print(("also preparing for %s: its quests are added to the route."):format(name))
     else
-        QuestRunnerCharDB.goal = { kind = "dungeons", list = { areaId } }
+        QuestRunnerCharDB.goal = { list = { areaId } }
         ns.Print(("preparing for %s: its quests are added to the route."):format(name))
     end
     changed()
@@ -473,12 +467,11 @@ function Goal.Remove(areaId, why)
     for i, id in ipairs(g.list) do
         if id == areaId then
             table.remove(g.list, i)
-            ns.Print(why or ("stopped preparing for %s."):format(Goal.Name(areaId) or "that dungeon"))
+            why = why or ("stopped preparing for %s."):format(Goal.Name(areaId) or "that dungeon")
             if #g.list == 0 then
-                QuestRunnerCharDB.goal = nil
-                Goal.state = nil
-                ns.Fire("GOAL_CHANGED", "cleared")
+                Goal.Clear(why)
             else
+                ns.Print(why)
                 changed()
             end
             return true
@@ -493,17 +486,9 @@ function Goal.Toggle(areaId)
     return Goal.Add(areaId)
 end
 
----Starts preparing for this dungeon alone. Kept for callers that pick one.
-function Goal.Set(areaId)
-    if not Goal.Name(areaId) then return false end
-    QuestRunnerCharDB.goal = nil
-    Goal.state = nil
-    return Goal.Add(areaId)
-end
-
 ---Stops preparing for every dungeon. why: shown in chat when given.
 function Goal.Clear(why)
-    if not Goal.Get() then return end
+    if not (QuestRunnerCharDB and QuestRunnerCharDB.goal) then return end
     local name = Goal.state and Goal.state.name
     QuestRunnerCharDB.goal = nil
     Goal.state = nil
@@ -532,11 +517,19 @@ function Goal.AfterPlan(state)
         Goal.Clear(why .. ".")
         return
     end
-    for _, st in ipairs(state.dungeons) do
-        if st.empty and not state.logFull then
-            Goal.Remove(st.areaId, ("nothing to prepare for %s right now, so it's left out."):format(st.name))
-            return -- that plans again
+    -- Dungeons with nothing to prepare go, all at once (one GOAL_CHANGED, so one plan).
+    if not state.logFull then
+        local dropped = false
+        for _, st in ipairs(state.dungeons) do
+            if st.empty then
+                for i, id in ipairs(g.list) do
+                    if id == st.areaId then table.remove(g.list, i); break end
+                end
+                ns.Print(("nothing to prepare for %s right now, so it's left out."):format(st.name))
+                dropped = true
+            end
         end
+        if dropped then changed(); return end -- that plans again
     end
     if state.ready and not g.readyAnnounced then
         g.readyAnnounced = true
@@ -593,11 +586,12 @@ local function checkArrival()
 end
 
 ---A signature of the goal's quests in the log or done, so taking or handing in one plans again.
-function Goal.Signature()
+---@param inLog table? the quest log set to use (read when not given)
+function Goal.Signature(inLog)
     local st = Goal.state
     if not st then return "" end
     local parts = {}
-    local inLog = ns.QuestLog.InLogSet()
+    inLog = inLog or ns.QuestLog.InLogSet()
     local seen = {}
     local function add(id)
         if seen[id] then return end

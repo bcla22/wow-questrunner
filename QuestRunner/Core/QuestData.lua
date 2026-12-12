@@ -25,7 +25,7 @@
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
 --     level (required player level), questLevel|nil, races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
---     exclusiveTo|nil (quest id lists), zone|nil (zoneOrSort) } for the dungeon goal (Core/Goal.lua)
+--     exclusiveTo|nil (quest id lists) } for the dungeon goal (Core/Goal.lua)
 -- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them,
 -- QuestData.DungeonOfInstance(instanceID) says which one the player is in, and
 -- QuestData.DungeonQuests(areaId) gives the quests whose zone is that dungeon, from a background
@@ -236,7 +236,6 @@ ns.Data.questInfo = lazy(function(questId)
         races = Q.Get(questId, "requiredRaces"), classes = Q.Get(questId, "requiredClasses"),
         preSingle = idList(Q.Get(questId, "preQuestSingle")), preGroup = idList(Q.Get(questId, "preQuestGroup")),
         exclusiveTo = idList(Q.Get(questId, "exclusiveTo")),
-        zone = Q.Get(questId, "zoneOrSort"),
     }
 end)
 
@@ -332,6 +331,7 @@ local function hasFlag(flags, flag)
     if bit and bit.band then return bit.band(flags, flag) ~= 0 end
     return floor(flags / flag) % 2 == 1 -- flag is a single bit
 end
+QuestData.HasFlag = hasFlag
 
 local scanFrame = CreateFrame("Frame")
 scanFrame:Hide()
@@ -409,7 +409,9 @@ end
 
 ---Every dungeon Questie knows, as { [areaId] = name }; empty before the data is ready or when this
 ---Questie has no dungeon list.
+local dungeonNames -- built once: names don't change within a session
 function QuestData.Dungeons()
+    if dungeonNames then return dungeonNames end
     local out = {}
     local dungeons = QuestData.ready and dungeonTable()
     for areaId, d in pairs(dungeons or {}) do
@@ -417,6 +419,7 @@ function QuestData.Dungeons()
         name = ok and name or (type(d) == "table" and d[1]) or nil
         if type(name) == "string" then out[areaId] = name end
     end
+    if next(out) then dungeonNames = out end
     return out
 end
 

@@ -63,11 +63,9 @@ function Stops.Entities(npcIds, objectIds, playerInst, cache)
         if x.e[4] then hasEntrance = true end
         if includeDungeons then addCandidates(cands, x.e[4], x.kind, x.id, x.e[1], true) end
     end
-    if not S:Get("crossContinent") and playerInst and #cands > 0 then
-        local same = {}
-        for _, c in ipairs(cands) do if c.inst == playerInst then same[#same + 1] = c end end
-        if #same == 0 then reason = "on another continent" end
-        cands = same
+    if #cands > 0 then
+        cands = Stops.SameContinent(cands, playerInst)
+        if #cands == 0 then reason = "on another continent" end
     end
     local f
     if #cands == 0 then
@@ -86,6 +84,14 @@ function Stops.Finisher(q, playerInst, cache)
     local d = ns.Data.quests and ns.Data.quests[q.questID]
     if not d then return nil, nil end
     return Stops.Entities(d[1], d[2], playerInst, cache)
+end
+
+---The candidates on the player's continent, unless crossContinent allows them all.
+function Stops.SameContinent(cands, playerInst)
+    if ns.Settings:Get("crossContinent") or not playerInst then return cands end
+    local same = {}
+    for _, c in ipairs(cands) do if c.inst == playerInst then same[#same + 1] = c end end
+    return same
 end
 
 ---Points from { [uiMapId] = { x1, y1, ... } } (0-100), as candidates of a stop.

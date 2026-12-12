@@ -654,7 +654,7 @@ function Tracker.Refresh()
                     local G = C().GOAL_COLOR
                     for _, q in ipairs(st.pickups or {}) do
                         local _
-                        _, y = addRow(y, "quest", C().PICKUP_ICON .. "Pick up: " .. q.title, G[1], G[2], G[3])
+                        _, y = addRow(y, "quest", C().PickupLine(q), G[1], G[2], G[3])
                     end
                 end
             end

@@ -55,7 +55,8 @@ end
 ---@return table[] ready list of { questID, title } to route
 ---@return table<number, boolean> readySet
 ---@return table[] hidden ready quests left out because they are unticked in the quest log
-function QL.GetReady()
+---@param force table? { [questId] = true }: quests routed even when unticked (the dungeon goal's)
+function QL.GetReady(force)
     local ready, set, hidden = {}, {}, {}
     local respect = ns.Settings:Get("respectTracking")
     local seen = {}
@@ -66,7 +67,7 @@ function QL.GetReady()
             local isReady = (isComplete == 1) or (isComplete ~= -1 and objectiveCount(i, questID) == 0)
             if isReady then
                 local q = { questID = questID, title = title }
-                if respect and not isTracked(i, questID) then
+                if respect and not (force and force[questID]) and not isTracked(i, questID) then
                     hidden[#hidden + 1] = q
                 else
                     set[questID] = true
@@ -146,7 +147,8 @@ local logIndexOf = {}
 ---Quests in the log that are not ready yet and not failed, with their unfinished objectives.
 ---@return table[] open { questID, title, logIndex, group = reason|nil, objectives = {...} }
 ---@return table[] hidden open quests left out because they are unticked
-function QL.GetOpen()
+---@param force table? { [questId] = true }: quests routed even when unticked (the dungeon goal's)
+function QL.GetOpen(force)
     local open, hidden = {}, {}
     local respect = ns.Settings:Get("respectTracking")
     local seen = {}
@@ -159,7 +161,11 @@ function QL.GetOpen()
             if isComplete ~= 1 and isComplete ~= -1 and objectiveCount(i, questID) > 0 then
                 local q = { questID = questID, title = title, logIndex = i, group = groupReason(i, questID),
                     objectives = QL.Objectives(questID, i) }
-                if respect and not isTracked(i, questID) then hidden[#hidden + 1] = q else open[#open + 1] = q end
+                if respect and not (force and force[questID]) and not isTracked(i, questID) then
+                    hidden[#hidden + 1] = q
+                else
+                    open[#open + 1] = q
+                end
             end
         end
     end

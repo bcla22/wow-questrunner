@@ -28,7 +28,6 @@ local lastSig, lastSet, lastHiddenSig = nil, {}, nil
 local lastOpenSig, lastProgressSig = nil, nil
 local lastGoalSig = ""
 local lastGoalActive = false
-local forcedHiddenReady = {} -- unticked ready quests of the dungeon goal the last plan routed anyway
 
 local solveFrame = CreateFrame("Frame")
 
@@ -185,6 +184,15 @@ local function walkTime(a, b)
     return ns.Flights.WalkTime(a, b)
 end
 
+-- What a turn-in, pending turn-in or pickup stop is from what it holds now (after a merge or a
+-- prune): "turnin" when a ready quest is handed in there, "pending" when only quests still being
+-- done are, "pickup" when it is only for picking up.
+local function stopKind(st)
+    if #st.quests == 0 then return "pickup" end
+    for _, q in ipairs(st.quests) do if not q.objectives then return "turnin" end end
+    return "pending"
+end
+
 local function buildResult(input, legs, total, method, unknown, skipped, reason)
     local out = {}
     local prev = input.start
@@ -226,11 +234,10 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
             end
             merged.goal = merged.goal or stop.goal
             merged.goalAreas = merged.goalAreas or stop.goalAreas
-            if last.stop.kind == "pickup" then
-                merged.kind, merged.key = stop.kind, stop.key
-            elseif stop.kind ~= "pending" and stop.kind ~= "pickup" then
-                merged.kind, merged.key = stop.kind, stop.key
+            if last.stop.kind == "pickup" or (stop.kind ~= "pending" and stop.kind ~= "pickup") then
+                merged.key = stop.key
             end
+            merged.kind = stopKind(merged)
             last.stop = merged
             last.cost = (last.cost or 0) + (leg.cost or 0)
         else
@@ -260,6 +267,16 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
     }
 end
 
+-- The open quests the route looks at: every one, or with objectives "off" only the dungeon
+-- goal's (force), so progress in other quests doesn't plan again.
+local function routedOpen(mode, force)
+    if mode ~= "off" then return QL.GetOpen(force) end
+    if not next(force) then return {}, {} end
+    local out = {}
+    for _, q in ipairs((QL.GetOpen(force))) do if force[q.questID] then out[#out + 1] = q end end
+    return out, {}
+end
+
 ---Plans from the player's current position.
 ---@param reason string for debug output
 ---@param fixedFirstKey string? stop key that must come first
@@ -278,14 +295,22 @@ function Route.Plan(reason, fixedFirstKey)
     end
     Route.waitingForData = false
 
-    local ready, _, hidden = QL.GetReady()
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+
+    -- The dungeon goal: its pickups and entrance, and its quests in the log (force), which are
+    -- routed whatever the objectives setting says (and even when unticked).
+    local goalState, goalStops, entrances = ns.Goal.Build(pinst)
+    local force = goalState and goalState.force or {}
+    lastGoalSig = ns.Goal.Signature(goalState and goalState.inLog)
+    lastGoalActive = goalState ~= nil
+
+    local ready, _, hidden = QL.GetReady(force)
     local allReady = ready
     lastSig = QL.Signature(ready)
     lastHiddenSig = QL.Signature(hidden)
     lastSet = {}
     for _, q in ipairs(ready) do lastSet[q.questID] = true end
 
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
     if not px then
         -- Inside an instance the client gives no position; keep the old route and retry later.
         Route.waitingForPosition = true
@@ -294,42 +319,10 @@ function Route.Plan(reason, fixedFirstKey)
     end
     Route.waitingForPosition = false
 
-    -- The dungeon goal: its pickups and entrance, and its quests in the log, which are routed
-    -- whatever the objectives setting says (and even when unticked).
-    local goalState, goalStops, entrances = ns.Goal.Build(pinst)
-    local force = goalState and goalState.force or {}
-    lastGoalSig = ns.Goal.Signature()
-    lastGoalActive = ns.Goal.Get() ~= nil
-
     local mode = S:Get("objectives")
-    local open, openHidden = {}, {}
-    if mode ~= "off" or lastGoalActive then open, openHidden = QL.GetOpen() end
+    local open, openHidden = routedOpen(mode, force)
     lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
     lastProgressSig = QL.ProgressSignature(open)
-    local forcedOpen = {}
-    forcedHiddenReady = {}
-    if next(force) then
-        for _, list in ipairs({ open, openHidden }) do
-            for _, q in ipairs(list) do if force[q.questID] then forcedOpen[#forcedOpen + 1] = q end end
-        end
-        local keepHidden = {}
-        for _, q in ipairs(hidden) do
-            if force[q.questID] then
-                ready[#ready + 1] = q
-                forcedHiddenReady[q.questID] = true
-            else
-                keepHidden[#keepHidden + 1] = q
-            end
-        end
-        hidden = keepHidden
-        allReady = ready
-        if mode ~= "off" then
-            local keepOpenHidden = {}
-            for _, q in ipairs(openHidden) do if not force[q.questID] then keepOpenHidden[#keepOpenHidden + 1] = q end end
-            openHidden = keepOpenHidden
-        end
-    end
-    if mode == "off" then open, openHidden = {}, {} end
 
     -- Quests the player skipped stay out (the signatures above still see them, so skipping does
     -- not look like a quest log change).
@@ -339,7 +332,7 @@ function Route.Plan(reason, fixedFirstKey)
             for _, q in ipairs(list) do if not Route.userSkipped[q.questID] then out[#out + 1] = q end end
             return out
         end
-        ready, open, forcedOpen = keep(allReady), keep(open), keep(forcedOpen)
+        ready, open = keep(allReady), keep(open)
     end
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
     for _, st in ipairs(goalStops) do stops[#stops + 1] = st end
@@ -392,20 +385,14 @@ function Route.Plan(reason, fixedFirstKey)
         publish(result)
         ns.Goal.AfterPlan(goalState)
     end
-    if #input.stops == 0 and #open == 0 and #forcedOpen == 0 then
+    if #input.stops == 0 and #open == 0 then
         finish(input, {}, 0, "empty")
         return
     end
 
     local co = coroutine.create(function()
         local groups, objLeft = {}, {}
-        local toBuild, inBuild = {}, {}
-        for _, list in ipairs({ open, forcedOpen }) do
-            for _, q in ipairs(list) do
-                if not inBuild[q.questID] then inBuild[q.questID] = true; toBuild[#toBuild + 1] = q end
-            end
-        end
-        if #toBuild > 0 then groups, objLeft = ns.Objectives.Build(toBuild, pinst, force) end
+        if #open > 0 then groups, objLeft = ns.Objectives.Build(open, pinst, force) end
         local legs, total, method = {}, 0, "empty"
         if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
         if #groups == 0 then return input, legs, total, method, objLeft end
@@ -476,7 +463,7 @@ end
 function Route.Prune(readySet)
     local r = Route.current
     if not r then return end
-    QL.GetOpen() -- refreshes which quests are in the log
+    local inLog = QL.InLogSet()
     local legs = {}
     for _, leg in ipairs(r.legs) do
         local qs = {}
@@ -489,19 +476,17 @@ function Route.Prune(readySet)
         else
             for _, q in ipairs(st.quests) do
                 -- A pending turn-in stays while its quest is still in the log.
-                -- An unticked goal quest isn't in readySet, but stays while it is in the log.
-                if readySet[q.questID] or ((q.objectives or forcedHiddenReady[q.questID]) and QL.InLog(q.questID)) then
-                    qs[#qs + 1] = q
-                end
+                if readySet[q.questID] or (q.objectives and inLog[q.questID]) then qs[#qs + 1] = q end
             end
             -- A pickup stays until the quest is taken (or done).
             local pk = {}
             for _, q in ipairs(st.pickups or {}) do
-                if not QL.InLog(q.questID) and not ns.Goal.Completed(q.questID) then pk[#pk + 1] = q end
+                if not inLog[q.questID] and not ns.Goal.Completed(q.questID) then pk[#pk + 1] = q end
             end
             if #qs > 0 or #pk > 0 then
                 leg.stop.quests = qs
                 if st.pickups then leg.stop.pickups = pk end
+                leg.stop.kind = stopKind(leg.stop)
                 legs[#legs + 1] = leg
             end
         end
@@ -653,7 +638,8 @@ end
 
 local function onQuestsChanged()
     if not S:Get("enabled") then return end
-    local ready, set, hidden = QL.GetReady()
+    local force = ns.Goal.state and ns.Goal.state.force or {}
+    local ready, set, hidden = QL.GetReady(force)
     local sig = QL.Signature(ready)
     local hiddenSig = QL.Signature(hidden)
 
@@ -671,7 +657,7 @@ local function onQuestsChanged()
     -- Open quest objectives: finishing one (or adding, dropping, ticking a quest) re-plans; a kill
     -- that only moves a count refreshes the displays.
     if S:Get("objectives") ~= "off" or lastGoalActive then
-        local open, openHidden = QL.GetOpen()
+        local open, openHidden = routedOpen(S:Get("objectives"), force)
         local openSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
         local progressSig = QL.ProgressSignature(open)
         if openSig ~= lastOpenSig then

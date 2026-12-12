@@ -81,7 +81,7 @@ function Util.ActionText(a)
     elseif a.kind == "entrance" then
         if a.arrived then return ("Enter %s"):format(a.name or "the dungeon") end
         goal = ("Go to the entrance of %s"):format(a.name or "the dungeon")
-    elseif a.kind == "pickup" or (a.quests == 0 and p > 0) then
+    elseif a.kind == "pickup" then
         if a.arrived then
             if a.isObject then return ("Click %s to pick up %s"):format(a.name or "it", Util.Plural(p, "quest")) end
             return ("Talk to %s to pick up %s"):format(a.name or "the NPC", Util.Plural(p, "quest"))

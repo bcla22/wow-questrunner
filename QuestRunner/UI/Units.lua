@@ -159,7 +159,7 @@ local function iconFor(name)
             local now = ns.UICommon.Progress(st)
             if not (now and now.done) then return "!", OBJ_COLOR end
         elseif e.i == 1 then
-            return (#st.quests == 0 and st.pickups) and "!" or "?", NEXT_COLOR
+            return st.kind == "pickup" and "!" or "?", NEXT_COLOR
         end
     end
     return nil

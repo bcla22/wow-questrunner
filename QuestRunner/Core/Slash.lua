@@ -67,7 +67,7 @@ local function dungeonCommand(rest)
         if #list == 0 then ns.Print("no dungeon has quests you can take right now."); return end
         ns.Print("dungeons with quests for you (/qr dungeon <name> to add one):")
         for _, e in ipairs(list) do
-            ns.Print(("- %s%s: %s%s"):format(e.name, e.range and (" (" .. e.range .. ")") or "",
+            ns.Print(("- %s: %s%s"):format(e.label,
                 e.total > 0 and ns.Util.Plural(e.total, "quest") or e.reason, Goal.Has(e.areaId) and " (preparing)" or ""))
         end
         return
@@ -116,7 +116,7 @@ local function dumpRoute()
     local g = r.goal
     if g then
         ns.Print(("dungeon goal: %s [%s], %d of %d quests%s%s, %d to pick up, %d earlier quests open, entrance %s, Questie check %s"):format(
-            g.name, table.concat(g.list, ","), g.have, g.total, g.loading and " (reading quests)" or "", g.ready and " (ready)" or "",
+            g.name, table.concat((ns.Goal.Get() or { list = {} }).list, ","), g.have, g.total, g.loading and " (reading quests)" or "", g.ready and " (ready)" or "",
             #g.pickups, g.chainActive, g.entrance and "known" or "unknown",
             ns.QuestData.HasDoableCheck() and "used" or "not available"))
         for _, l in ipairs(g.left) do

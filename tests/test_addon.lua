@@ -1278,7 +1278,7 @@ do
         return legOf(function(l) for _, q in ipairs(l.stop.quests) do if q.questID == 40 then return true end end end)
     end
     check(turnsIn40(), "the finished goal quest is turned in on the route: " .. kinds())
-    Route.Prune(select(2, ns.QuestLog.GetReady()))
+    Route.Prune(select(2, ns.QuestLog.GetReady(Goal.state.force)))
     check(turnsIn40(), "pruning keeps the turn-in of an unticked goal quest")
     for i, q in ipairs(H.quests) do if q.questID == 40 then table.remove(H.quests, i) break end end
     H.completed[40] = true
@@ -1379,12 +1379,6 @@ do
     G.SlashCmdList.QUESTRUNNER("dungeon off")
     H.Advance(1)
     check(G.QuestRunnerDB.dungeonQuests.key:find("|test$"), "the dungeon index is keyed by Questie's version too")
-
-    -- A goal saved by the one-dungeon version still loads.
-    G.QuestRunnerCharDB.goal = { kind = "dungeon", areaId = 99 }
-    local old = Goal.Get()
-    check(old and #old.list == 1 and old.list[1] == 99, "a goal saved for one dungeon becomes a list")
-    G.QuestRunnerCharDB.goal = nil
 
     -- Several dungeons: both dungeons' pickups, then the entrances, in the order picked.
     H.player = { x = 500, y = 500, inst = 0 }

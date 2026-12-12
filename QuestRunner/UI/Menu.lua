@@ -68,7 +68,7 @@ function Menu.DungeonItems()
             items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
         end
         for _, e in ipairs(list) do
-            local label = e.range and ("%s (%s)"):format(e.name, e.range) or e.name
+            local label = e.label
             local areaId = e.areaId
             if e.total > 0 or Goal.Has(areaId) then
                 items[#items + 1] = { text = ("%s: %s"):format(label, ns.Util.Plural(e.total, "quest")),
@@ -90,11 +90,9 @@ function Menu.DungeonItems()
                     checked = function() return S:Get("dungeonOrder") == "fastest" end,
                     func = function() S:Set("dungeonOrder", "fastest") end },
             } }
-            items[#items + 1] = { text = "Stop preparing for all of them", func = function() Goal.Clear() end }
-        else
-            items[#items + 1] = { text = "Stop preparing for " .. (Goal.Name(g.list[1]) or "the dungeon"),
-                func = function() Goal.Clear() end }
         end
+        items[#items + 1] = { func = function() Goal.Clear() end, text = #g.list > 1 and "Stop preparing for all of them"
+            or ("Stop preparing for " .. (Goal.Name(g.list[1]) or "the dungeon")) }
     end
     return items
 end

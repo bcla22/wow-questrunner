@@ -15,6 +15,13 @@ Common.GOAL_COLOR = { 0.55, 0.85, 1 }
 Common.OBJ_COLOR = OBJ_COLOR
 local function byte(v) return math.floor(v * 255 + 0.5) end
 Common.OBJ_HEX = ("|cff%02x%02x%02x"):format(byte(OBJ_COLOR[1]), byte(OBJ_COLOR[2]), byte(OBJ_COLOR[3]))
+local GOAL = Common.GOAL_COLOR
+Common.GOAL_HEX = ("|cff%02x%02x%02x"):format(byte(GOAL[1]), byte(GOAL[2]), byte(GOAL[3]))
+
+---"Pick up: <quest>" with the pickup icon, for a quest picked up at a stop (colour it GOAL_COLOR).
+function Common.PickupLine(q)
+    return Common.PICKUP_ICON .. "Pick up: " .. q.title
+end
 
 function Common.ZoneName(c)
     local info = c and c.map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(c.map)
@@ -185,7 +192,7 @@ function Common.LegTooltip(tt, leg, index, opts)
         if Common.SinglePickup(st) then
             add(tt, st.name)
         else
-            for _, q in ipairs(st.pickups) do add(tt, Common.PICKUP_ICON .. "Pick up: " .. q.title, G[1], G[2], G[3]) end
+            for _, q in ipairs(st.pickups) do add(tt, Common.PickupLine(q), G[1], G[2], G[3]) end
         end
         add(tt, ("In the route because you are preparing for %s."):format(st.goal or "a dungeon"), 0.6, 0.8, 0.6)
     end
