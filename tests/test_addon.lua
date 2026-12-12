@@ -654,6 +654,23 @@ do
     H.Advance(0.5)
 end
 check(H.minimapIcons > #Route.current.legs, "minimap shows pins plus spawn dots")
+-- The minimap line is drawn again only when something it depends on moved.
+do
+    H.Advance(0.2)
+    local mm = ns.MinimapUI.stats
+    local draws = mm.draws
+    H.Advance(1)
+    check(mm.draws == draws, ("standing still doesn't redraw the minimap line (%d redraws)"):format(mm.draws - draws))
+    local x0 = H.player.x
+    H.player.x = x0 + 5
+    H.Advance(0.2)
+    check(mm.draws > draws, ("moving redraws the minimap line (%d, %d lines)"):format(mm.draws - draws, mm.lines))
+    H.player.x = x0
+    draws = mm.draws
+    S:Set("lineColor", S:Get("lineColor"))
+    H.Advance(0.2)
+    check(mm.draws > draws, "a setting change redraws it")
+end
 local pin
 for _, w in ipairs(H.frames) do
     if w._kind == "Button" and w.isHearth == false and not w.step and w.leg and w:IsVisible() and w.index > 1 then pin = w end

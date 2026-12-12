@@ -7,6 +7,9 @@
 -- pins (HBDPins:GetMinimapView: the view radius, and whether the minimap turns with you), so the
 -- line meets the next stop's pin. When the stop is off the minimap, its pin sits on the edge where
 -- the path leaves, not in the stop's straight-line direction, so the line still ends on it.
+--
+-- The line is looked at 20 times a second but drawn again only when what it depends on changed
+-- (where you stand, the view, the next pin's place, the live path), and not at all without a route.
 local _, ns = ...
 
 local MinimapUI = {}
@@ -24,7 +27,11 @@ local lineFrame
 local lines, usedLines = {}, 0
 local nextPin, nextTarget, nextAlpha
 local edgePin -- the next stop's pin where the walking path leaves the minimap
-MinimapUI.stats = { lines = 0, path = false, edge = false }
+local lineDirty = true -- the line must be drawn again whatever changed
+-- What the line is drawn from, read once per look (sameView): where you stand, the minimap's view,
+-- the next pin's offsets and the live path.
+local seen = {}
+MinimapUI.stats = { lines = 0, path = false, edge = false, draws = 0 }
 
 local function newPin()
     local pin = CreateFrame("Frame", nil, Minimap)
@@ -81,8 +88,11 @@ function MinimapUI.Refresh()
     used, usedDots = 0, 0
     nextPin, nextTarget = nil, nil
     if edgePin then edgePin:Hide() end
+    lineDirty = true
 
     local S = ns.Settings
+    -- Nothing to draw: the line frame hides, which also stops its OnUpdate.
+    if lineFrame then lineFrame:Hide() end
     local route = ns.Route.current
     if not route or #route.legs == 0 then return end
     local showPins, showLine = S:On("minimapPins"), S:On("minimapLine")
@@ -114,6 +124,7 @@ function MinimapUI.Refresh()
             end
         end
     end
+    if lineFrame and nextPin then lineFrame:Show() end
 end
 
 local function putLine(x1, y1, x2, y2, r, g, b)
@@ -151,22 +162,20 @@ end
 -- there is no path to draw (the caller draws the straight line instead); else true, and when the
 -- stop is off the minimap, the minimap offsets where the path first leaves it.
 local function drawPath(r, g, b)
-    local pts = nextTarget and ns.Walks.LivePath(nextTarget)
-    if not pts or not ns.HBDPins.GetMinimapView then return false end
+    local v = seen
+    local pts = v.pts
+    if not pts or not v.radius then return false end
     -- Round and square minimaps only: other shapes (corners, sides) keep the straight line.
-    local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
-    if shape ~= "ROUND" and shape ~= "SQUARE" then return false end
-    local radius, rotating = ns.HBDPins:GetMinimapView()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-    if not (radius and radius > 0 and px) or pinst ~= nextTarget.inst then return false end
+    if v.shape ~= "ROUND" and v.shape ~= "SQUARE" then return false end
+    local px, py = v.px, v.py
+    if not (v.radius > 0 and px) or v.pinst ~= nextTarget.inst then return false end
     viewSin, viewCos = nil, nil
-    if rotating then
-        local facing = ns.Plain(GetPlayerFacing())
-        if not facing then return false end
-        viewSin, viewCos = math.sin(facing), math.cos(facing)
+    if v.rotating then
+        if not v.facing then return false end
+        viewSin, viewCos = math.sin(v.facing), math.cos(v.facing)
     end
-    viewX, viewY, viewR, viewSquare = px, py, radius, shape == "SQUARE"
-    local w, h = Minimap:GetWidth() / 2, Minimap:GetHeight() / 2
+    viewX, viewY, viewR, viewSquare = px, py, v.radius, v.shape == "SQUARE"
+    local w, h = v.w / 2, v.h / 2
     local ax, ay = 0, 0
     local exitX, exitY
     for k = ns.Util.PathAhead(pts, px, py) or #pts, #pts do
@@ -217,8 +226,37 @@ local function placeEdgePin(ox, oy)
     return true
 end
 
+-- Reads what the line depends on into `seen`; true when nothing changed since it was last drawn.
+local function sameView()
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local radius, rotating
+    if ns.HBDPins.GetMinimapView then radius, rotating = ns.HBDPins:GetMinimapView() end
+    local facing = rotating and ns.Plain(GetPlayerFacing()) or nil
+    local ox, oy
+    if nextPin then
+        local _
+        _, _, _, ox, oy = nextPin:GetPoint(1)
+    end
+    local pts = nextTarget and ns.Walks.LivePath(nextTarget) or nil
+    local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
+    local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+    local shown = nextPin and nextPin:IsShown() or false
+    local v = seen
+    if not lineDirty and v.px == px and v.py == py and v.pinst == pinst and v.radius == radius
+        and v.rotating == rotating and v.facing == facing and v.ox == ox and v.oy == oy and v.pts == pts
+        and v.shape == shape and v.w == w and v.h == h and v.shown == shown then
+        return true
+    end
+    v.px, v.py, v.pinst, v.radius, v.rotating, v.facing, v.ox, v.oy, v.pts, v.shape, v.w, v.h, v.shown =
+        px, py, pinst, radius, rotating, facing, ox, oy, pts, shape, w, h, shown
+    lineDirty = false
+    return false
+end
+
 local function updateLine()
     if not lineFrame then return end
+    if sameView() then return end
+    MinimapUI.stats.draws = MinimapUI.stats.draws + 1
     usedLines = 0
     local onPath, edge = false, false
     if nextPin and ns.Settings:On("minimapLine") then
@@ -226,10 +264,7 @@ local function updateLine()
         local ex, ey
         onPath, ex, ey = drawPath(r, g, b)
         edge = placeEdgePin(ex, ey)
-        if not onPath and nextPin:IsShown() then
-            local _, _, _, ox, oy = nextPin:GetPoint(1)
-            if ox then putLine(0, 0, ox, oy, r, g, b) end
-        end
+        if not onPath and seen.shown and seen.ox then putLine(0, 0, seen.ox, seen.oy, r, g, b) end
     elseif nextPin then
         placeEdgePin(nil)
     end
