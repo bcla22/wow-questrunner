@@ -1,9 +1,10 @@
 -- Quest, NPC, object and objective data, read live from Questie's database on the player's machine.
 --
 -- QuestRunner ships no quest data. Questie (with its QuestieDB database addon) is a required
--- dependency, and this module reads it through QuestieDB's public API (`LibQuestieDB`, checked
--- with `RequireContract`) once Questie reports ready (`Questie.API.RegisterOnReady`), so its
--- corrections are part of what we read. Updating Questie updates the data; nothing is exported.
+-- dependency, and this module reads it through QuestieDB's public API, asked for with
+-- `GetLibQuestieDB(contract, addonName)` (or, on a QuestieDB older than 1.1.12, the `LibQuestieDB`
+-- global checked with `RequireContract`) once Questie reports ready (`Questie.API.RegisterOnReady`),
+-- so its corrections are part of what we read. Updating Questie updates the data; nothing is exported.
 --
 -- Two things come from Questie internals because no public API offers them: zone -> map ids and
 -- dungeon entrances (Questie's ZoneDB module) and the auto turn-in blocklists (AutoQuesting).
@@ -22,12 +23,15 @@
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
 -- Before the data is ready every lookup returns nil. Fires DATA_READY when it becomes usable.
-local _, ns = ...
+local ADDON, ns = ...
 
 local QuestData = {}
 ns.QuestData = QuestData
 
-QuestData.CONTRACT = 4      -- the QuestieDB contract version this file is written against
+-- QuestieDB contract versions. GetLibQuestieDB came with contract 6, so that is what we ask it for;
+-- a QuestieDB from before it is checked against 4, the newest contract whose features we use.
+QuestData.CONTRACT = 6
+QuestData.LEGACY_CONTRACT = 4
 local MAX_SOURCES = 40      -- an item dropped by more NPCs than this is a world drop; keep the first ones
 local SPAWN_CELL = 0.6      -- map percent; spawns closer than this on one map are merged (about 20 yd)
 local SCAN_BUDGET_MS = 4    -- per frame, for the background flight master scan
@@ -377,20 +381,31 @@ local function onQuestieReady()
     scanFlightMasters()
 end
 
+local function incompatible(why)
+    fail("incompatible", "QuestRunner can't read this Questie database version" ..
+        (why and (": " .. tostring(why)) or ".") .. " Update Questie and QuestRunner.")
+end
+
 ---Checks Questie and QuestieDB and waits for Questie to finish loading. Called once at login.
 function QuestData.Start()
-    DB = LibQuestieDB
+    local modern = GetLibQuestieDB ~= nil
+    if modern then
+        -- Never read the LibQuestieDB global when this exists: QuestieDB names addons that still do.
+        local refused
+        DB, refused = GetLibQuestieDB(QuestData.CONTRACT, ADDON)
+        if not DB then return incompatible(refused) end -- QuestieDB has told the player too
+    else
+        DB = LibQuestieDB -- a QuestieDB from before 1.1.12
+    end
     if not (DB and DB.Quest and DB.Npc and Questie and Questie.API and Questie.API.RegisterOnReady) then
         fail("missing", "Questie is not loaded, and QuestRunner reads its quest data from Questie. " ..
             "Install or enable Questie (it comes with its QuestieDB database), then /reload.")
         return
     end
-    local ok, msg = false, nil
-    if DB.RequireContract then ok, msg = DB.RequireContract(QuestData.CONTRACT) end
-    if not ok then
-        fail("incompatible", "QuestRunner can't read this Questie database version" ..
-            (msg and (": " .. msg) or ".") .. " Update Questie and QuestRunner.")
-        return
+    if not modern then
+        local ok, msg = false, nil
+        if DB.RequireContract then ok, msg = DB.RequireContract(QuestData.LEGACY_CONTRACT) end
+        if not ok then return incompatible(msg) end
     end
     Questie.API.RegisterOnReady(ns.Safe(onQuestieReady))
 end

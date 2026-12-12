@@ -53,9 +53,22 @@ end
 local questieReady, onReady = false, {}
 G.LibQuestieDB = {
     Quest = entity(FQ.quests), Npc = entity(FQ.npcs), Object = entity(FQ.objects), Item = entity(FQ.items),
-    contractVersion = 4, ObjectiveFirst = {}, Enum = { npcFlags = { FLIGHT_MASTER = 8192 } },
+    contractVersion = 6, ObjectiveFirst = {}, Enum = { npcFlags = { FLIGHT_MASTER = 8192 } },
     RequireContract = function(n) return n == 4, n ~= 4 and "contract mismatch" or nil end,
 }
+-- QuestieDB 1.1.12+: the library comes from GetLibQuestieDB, which records who asked for what.
+local libAsks = {}
+local function fakeGetLib(lib)
+    return function(contract, addonName)
+        libAsks[#libAsks + 1] = { contract = contract, addon = addonName }
+        if contract < 1 or contract > lib.contractVersion then
+            return nil, "this addon needs contract " .. contract
+        end
+        return lib
+    end
+end
+local fakeLib = G.LibQuestieDB
+G.GetLibQuestieDB = fakeGetLib(fakeLib)
 G.Questie = { API = { RegisterOnReady = function(fn)
     if questieReady then fn() else onReady[#onReady + 1] = fn end
 end } }
@@ -1150,17 +1163,35 @@ noErrors("guarded timers")
 
 -- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
 do
-    local real = G.LibQuestieDB
+    local real, realGet = G.LibQuestieDB, G.GetLibQuestieDB
+    check(#libAsks >= 1 and libAsks[1].contract == 6 and libAsks[1].addon == "QuestRunner",
+        "QuestieDB is asked for contract 6 by name")
     H.prints = {}
-    G.LibQuestieDB = nil
+    -- Questie and QuestieDB not installed at all.
+    G.LibQuestieDB, G.GetLibQuestieDB = nil, nil
     ns.QuestData.Start()
     check(ns.QuestData.status == "missing" and H.Printed("Install or enable Questie"), "missing Questie is explained")
     Route.Plan("test")
     check(Route.waitingForData, "no planning without Questie")
+    -- A QuestieDB that refuses our contract: incompatible, not missing, and the global is never read.
+    local globalRead = false
+    G.LibQuestieDB = setmetatable({}, { __index = function() globalRead = true end })
+    G.GetLibQuestieDB = fakeGetLib(setmetatable({ contractVersion = 5 }, { __index = real }))
+    H.prints = {}
+    ns.QuestData.Start()
+    check(ns.QuestData.status == "incompatible" and H.Printed("needs contract 6"), "a refused contract is explained")
+    check(not H.Printed("Install or enable Questie"), "a refused contract is not called missing Questie")
+    check(not globalRead, "the LibQuestieDB global is left alone when GetLibQuestieDB exists")
+    -- A QuestieDB from before GetLibQuestieDB: the global, checked with RequireContract.
+    G.GetLibQuestieDB = nil
     G.LibQuestieDB = setmetatable({ RequireContract = function() return false, "contract mismatch" end }, { __index = real })
     ns.QuestData.Start()
     check(ns.QuestData.status == "incompatible" and H.Printed("contract mismatch"), "a wrong QuestieDB version is explained")
     G.LibQuestieDB = real
+    H.prints = {}
+    ns.QuestData.Start()
+    check(ns.QuestData.status == "waiting" or ns.QuestData.status == "ready", "an older QuestieDB still works through the global")
+    G.GetLibQuestieDB = realGet
     H.prints = {}
     ns.QuestData.Start()
     H.Advance(4)
