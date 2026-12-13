@@ -137,5 +137,40 @@ eq(clip(-3, 2, 3, 2, 1, true), "none", "a segment above the square")
 eq(clip(-0.5, -0.5, 0.5, 0.5, 1, true), "-0.500 -0.500 0.500 0.500", "a segment inside the square is whole")
 eq(clip(0.2, 0.2, 0.2, 0.2, 1, false), "0.200 0.200 0.200 0.200", "a point inside the circle")
 
+-- Language-neutral parsing: NPC ids from GUIDs, objective counts in any client language.
+do
+    eq(Util.NpcIdFromGUID("Creature-0-4170-0-12-1234-0000ABCDEF"), 1234, "NPC id from a creature GUID")
+    eq(Util.NpcIdFromGUID("Vehicle-0-4170-0-12-555-0000ABCDEF"), 555, "NPC id from a vehicle GUID")
+    eq(Util.NpcIdFromGUID("Player-4170-0ABCDEF1"), nil, "a player has no NPC id")
+    eq(Util.NpcIdFromGUID("GameObject-0-4170-0-12-777-0000ABCDEF"), nil, "an object is not an NPC")
+    eq(Util.NpcIdFromGUID(nil), nil, "no GUID")
+    eq(Util.NpcIdFromGUID({}), nil, "not a string (a secret value)")
+
+    local function counts(text)
+        local have, need = Util.ObjectiveCounts(text)
+        return tostring(have) .. "/" .. tostring(need)
+    end
+    eq(counts("Wolf Pelt: 3/8"), "3/8", "counts after the name")
+    eq(counts("Peau de loup : 3/8"), "3/8", "counts after a spaced colon (frFR)")
+    eq(counts("狼皮：3/8"), "3/8", "counts after a full-width colon (zhCN)")
+    eq(counts("3/8 Wolf Pelt"), "3/8", "counts before the name")
+    eq(counts("늑대 가죽 3 / 8"), "3/8", "spaced counts")
+    eq(counts("狼皮：3／8"), "3/8", "a full-width slash")
+    eq(counts("Explore the cave"), "nil/nil", "no counts")
+
+    eq(Util.ObjectiveName("Gnoll Paw: 3/8"), "Gnoll Paw", "name before the counts")
+    eq(Util.ObjectiveName("Murloc Forager slain: 2/10"), "Murloc Forager slain", "English kill objective")
+    eq(Util.ObjectiveName("Peau de loup : 3/8"), "Peau de loup", "spaced colon (frFR)")
+    eq(Util.ObjectiveName("Шкура волка: 3/8"), "Шкура волка", "Cyrillic name (ruRU)")
+    eq(Util.ObjectiveName("늑대 가죽: 3/8"), "늑대 가죽", "Hangul name (koKR)")
+    eq(Util.ObjectiveName("狼皮：3/8"), "狼皮", "full-width colon (zhCN)")
+    eq(Util.ObjectiveName("3/8 Wolf Pelt"), "Wolf Pelt", "counts first")
+    eq(Util.ObjectiveName("3/8: Wolf Pelt"), "Wolf Pelt", "counts first, then a colon")
+    eq(Util.ObjectiveName("Explore the cave"), "Explore the cave", "no counts: unchanged")
+    eq(Util.ObjectiveName("3/8"), "3/8", "only counts: unchanged")
+    eq(Util.ObjectiveName(""), "", "empty text")
+    eq(Util.ObjectiveName(nil), "?", "no text")
+end
+
 print(("util: %d checks, %d failures"):format(checks, failures))
 return failures
