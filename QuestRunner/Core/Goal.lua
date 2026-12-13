@@ -87,37 +87,74 @@ local function earlierDone(info)
     return true
 end
 
+-- Reasons -------------------------------------------------------------------------------------
+-- A reason is { code, a, b }: the logic reads the code, never the text made from it, which is in
+-- the player's language.
+
+local function reason(code, a, b) return { code = code, a = a, b = b } end
+
+local REASON_TEXT = {
+    nodata = "not in the quest data",
+    race = "not for your race or class",
+    exclusive = "you took another version of it",
+    skipped = "skipped by you",
+    level = "you can take it at level %d",       -- a: the level
+    unavailable = "not available to you yet",
+    item = "starts from an item",
+    nogiver = "no known quest giver",
+    chain = "too long a chain of earlier quests",
+    loop = "a loop of earlier quests",
+    notavailable = "not available",
+    giverinside = "its quest giver is inside the dungeon",
+    logfull = "quest log full",
+    -- needs: a = the earlier quest's name, b = its reason ("needs "%s" first (%s)")
+    -- place: a = Stops' code for where its quest giver is (Stops.REASON_TEXT)
+}
+
+function Goal.ReasonText(r)
+    if not r then return "" end
+    if r.code == "needs" then return ("needs \"%s\" first (%s)"):format(r.a, Goal.ReasonText(r.b)) end
+    if r.code == "place" then return ns.Stops.REASON_TEXT[r.a] or r.a end
+    return (REASON_TEXT[r.code] or r.code):format(r.a)
+end
+
+---The reason at the bottom of a chain of "needs ... first": what actually holds the quest back.
+function Goal.RootReason(r)
+    while r and r.code == "needs" do r = r.b end
+    return r
+end
+
 local walk
 
 local function blockedBy(id, why)
-    if why and why:find("^needs ") then return why end
+    if why and why.code == "needs" then return why end
     local info = ns.Data.questInfo[id]
-    return ("needs \"%s\" first (%s)"):format(info and info.name or ("quest " .. id), why or "not available")
+    return reason("needs", info and info.name or ("quest " .. id), why or reason("notavailable"))
 end
 
 -- Returns "done", "active" (in the log), "pickup" (can be taken now), "chain" (an earlier quest is
 -- active or can be taken), or nil and why not.
 local function resolve(ctx, id, depth)
     local info = ns.Data.questInfo[id]
-    if not info then return nil, "not in the quest data" end
+    if not info then return nil, reason("nodata") end
     if completed(id) then return "done" end
     if ctx.inLog[id] then
         ctx.active[#ctx.active + 1] = id
         return "active"
     end
-    if not forPlayer(info, ctx.race, ctx.class) then return nil, "not for your race or class" end
-    if exclusiveTaken(ctx, info) then return nil, "you took another version of it" end
+    if not forPlayer(info, ctx.race, ctx.class) then return nil, reason("race") end
+    if exclusiveTaken(ctx, info) then return nil, reason("exclusive") end
     if earlierDone(info) then
-        if ns.Route.userSkipped[id] then return nil, "skipped by you" end
-        if info.level > ctx.level then return nil, ("you can take it at level %d"):format(info.level) end
-        if ns.QuestData.IsDoable(id) == false then return nil, "not available to you yet" end
+        if ns.Route.userSkipped[id] then return nil, reason("skipped") end
+        if info.level > ctx.level then return nil, reason("level", info.level) end
+        if ns.QuestData.IsDoable(id) == false then return nil, reason("unavailable") end
         if #info.npcStarters == 0 and #info.objectStarters == 0 then
-            return nil, (#info.itemStarters > 0) and "starts from an item" or "no known quest giver"
+            return nil, reason((#info.itemStarters > 0) and "item" or "nogiver")
         end
         ctx.pickups[#ctx.pickups + 1] = id
         return "pickup"
     end
-    if depth >= MAX_DEPTH then return nil, "too long a chain of earlier quests" end
+    if depth >= MAX_DEPTH then return nil, reason("chain") end
     if info.preGroup then
         for _, p in ipairs(info.preGroup) do
             if not completed(p) then
@@ -137,19 +174,19 @@ local function resolve(ctx, id, depth)
     for _, p in ipairs(info.preSingle) do
         local st, why = walk(ctx, p, depth + 1)
         if st then return "chain" end
-        if not firstId and why ~= "not for your race or class" then firstId, firstWhy = p, why end
+        if not firstId and not (why and why.code == "race") then firstId, firstWhy = p, why end
     end
     if firstId then return nil, blockedBy(firstId, firstWhy) end
-    return nil, "not for your race or class"
+    return nil, reason("race")
 end
 
 walk = function(ctx, id, depth)
     local m = ctx.memo[id]
     if m then return m.status, m.reason end
-    ctx.memo[id] = { reason = "a loop of earlier quests" }
-    local status, reason = resolve(ctx, id, depth)
-    ctx.memo[id] = { status = status, reason = reason }
-    return status, reason
+    ctx.memo[id] = { reason = reason("loop") }
+    local status, why = resolve(ctx, id, depth)
+    ctx.memo[id] = { status = status, reason = why }
+    return status, why
 end
 
 -- Evaluation ----------------------------------------------------------------------------------
@@ -187,9 +224,11 @@ function Goal.Evaluate(areaId, player, name)
                 if st == "active" then state.have = state.have + 1 end
             else
                 -- Skipped for this session (itself or an earlier quest): held back, not gone.
-                if why and why:find("skipped by you", 1, true) then state.held = state.held + 1 end
-                if why ~= "skipped by you" and why ~= "not for your race or class" then
-                    state.left[#state.left + 1] = { questID = id, title = info.name, reason = why, level = info.level }
+                local code, root = why and why.code, Goal.RootReason(why)
+                if root and root.code == "skipped" then state.held = state.held + 1 end
+                if code ~= "skipped" and code ~= "race" then
+                    state.left[#state.left + 1] = { questID = id, title = info.name, reason = Goal.ReasonText(why),
+                        why = why, level = info.level }
                 end
             end
         end
@@ -286,32 +325,37 @@ function Goal.Build(playerInst)
     local free = Goal.LogSize() - player.count
     local perDungeon = {}
     for _, st in ipairs(state.dungeons) do perDungeon[st.areaId] = st end
-    local function leave(id, info, reason)
+    local function leave(id, info, why)
         local st = perDungeon[state.questFor[id]]
-        local entry = { questID = id, title = info.name, reason = reason, level = info.level, dungeon = st and st.name }
-        if not state.dungeonSet[id] then entry.reason = reason .. " (earlier quest of a dungeon quest)" end
+        local text = Goal.ReasonText(why)
+        local entry = { questID = id, title = info.name, reason = text, why = why, level = info.level,
+            dungeon = st and st.name }
+        if not state.dungeonSet[id] then
+            entry.reason = text .. " (earlier quest of a dungeon quest)"
+        end
         state.left[#state.left + 1] = entry
         if state.dungeonSet[id] and st then
             st.total = math.max(st.have, st.total - 1)
             state.total = math.max(state.have, state.total - 1)
         end
         -- On another continent (with crossContinent off): back once the player is there.
-        if reason == "on another continent" then
+        if why.code == "place" and why.a == "continent" then
             state.held = state.held + 1
             if st then st.held = (st.held or 0) + 1 end
         end
     end
     for _, id in ipairs(state.pickups) do
         local info = Data.questInfo[id]
-        local place, why = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
+        local place, whyCode = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
         local cands = {}
         for _, c in ipairs(place and place.cands or {}) do
             if not c.dungeon then cands[#cands + 1] = c end
         end
         if #cands == 0 then
-            leave(id, info, (place and "its quest giver is inside the dungeon") or why or "no known quest giver")
+            leave(id, info, (place and reason("giverinside")) or (whyCode and reason("place", whyCode))
+                or reason("nogiver"))
         elseif free <= 0 then
-            leave(id, info, "quest log full")
+            leave(id, info, reason("logfull"))
             state.logFull = true
         else
             free = free - 1
@@ -489,7 +533,7 @@ function Goal.AfterPlan(state)
     if state.ready and not g.readyAnnounced then
         g.readyAnnounced = true
         local full = {}
-        for _, l in ipairs(state.left) do if l.reason:find("^quest log full") then full[#full + 1] = l end end
+        for _, l in ipairs(state.left) do if l.why and l.why.code == "logfull" then full[#full + 1] = l end end
         state.fullLeft = #full > 0 and questList(full) or nil
         ns.Fire("GOAL_CHANGED", "ready", state)
     elseif not state.ready and g.readyAnnounced then

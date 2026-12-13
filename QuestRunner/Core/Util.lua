@@ -250,6 +250,43 @@ function Util.ClipSegment(x1, y1, x2, y2, r, square)
     return x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1
 end
 
+local FULLWIDTH_COLON = "\239\188\154" -- "：" (U+FF1A), used by zhCN and zhTW
+local FULLWIDTH_SLASH = "\239\188\143" -- "／" (U+FF0F)
+
+local function plainSeparators(text)
+    return (text:gsub(FULLWIDTH_COLON, ":"):gsub(FULLWIDTH_SLASH, "/"))
+end
+
+-- The game's text differs by client language, so these read only digits, separators and the GUID
+-- layout, never words.
+function Util.NpcIdFromGUID(guid)
+    if type(guid) ~= "string" then return nil end
+    local kind, id = guid:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)")
+    if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+    return nil
+end
+
+function Util.ObjectiveCounts(text)
+    if type(text) ~= "string" then return nil end
+    local have, need = plainSeparators(text):match("(%d+)%s*/%s*(%d+)")
+    return tonumber(have), tonumber(need)
+end
+
+---"Gnoll Paw" from "Gnoll Paw: 3/8" (or "3/8 Gnoll Paw").
+function Util.ObjectiveName(text)
+    if type(text) ~= "string" or text == "" then return text or "?" end
+    local s = plainSeparators(text)
+    local name, n = s:gsub("%s*%d+%s*/%s*%d+%s*$", "")
+    if n > 0 then
+        name = name:gsub("%s*:%s*$", "")
+    else
+        name, n = s:gsub("^%s*%d+%s*/%s*%d+%s*", "")
+        if n > 0 then name = name:gsub("^:%s*", "") end
+    end
+    if n == 0 or name == "" then return text end
+    return name
+end
+
 function Util.Thin(list, n)
     if #list <= n then return list end
     local out = {}

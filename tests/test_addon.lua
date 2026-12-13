@@ -795,6 +795,140 @@ G.UnitIsDead = function() return false end
 H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 noErrors("units")
 
+-- Other client languages ---------------------------------------------------------------------------
+do
+    local keepPrints = H.prints -- later checks read the chat from before this block
+    local function tipFor(unit, name, guid)
+        H.units[unit], H.guids[unit], H.tooltipUnit = name, guid, name
+        tt:SetOwner(G.UIParent)
+        for _, fn in ipairs(H.tooltipHooks or {}) do fn(tt) end
+        H.tooltipUnit = nil
+        return table.concat(tt._lines, "\n")
+    end
+    check(tipFor("mouseover", "Murlocsammler", "Creature-0-1-0-12-200-00AB"):find("kill for Murloc Trouble", 1, true),
+        "a mob with a translated name is matched by the NPC id in its GUID")
+    check(tipFor("mouseover", "Murloc Forager", H.SECRET):find("kill for Murloc Trouble", 1, true),
+        "a secret GUID falls back to the name")
+    check(not tipFor("mouseover", "Murlocsammler", H.SECRET):find("QuestRunner", 1, true),
+        "a secret GUID and an unknown name: nothing")
+    check(tipFor("mouseover", "Murloc Forager", "Creature-0-1-0-12-999-00AB"):find("kill for Murloc Trouble", 1, true),
+        "an id the route doesn't know still falls back to the name")
+    check(not tipFor("mouseover", "Ein Eber", "Creature-0-1-0-12-999-00AB"):find("QuestRunner", 1, true),
+        "an id the route doesn't know with another name: nothing")
+    local guide = tipFor("mouseover", "Marschall Dughan", "Creature-0-1-0-12-100-00AB")
+    check(guide:find("turn in 2 quests", 1, true), "a turn-in NPC is matched by id: " .. guide)
+    H.units.mouseover, H.guids.mouseover = nil, nil
+
+    local p = H.NewWidget("Frame", nil, G.UIParent)
+    H.plates.nameplate7, H.units.nameplate7, H.guids.nameplate7 = p, "Murlocsammler", "Creature-0-1-0-12-200-00AC"
+    H.Fire("NAME_PLATE_UNIT_ADDED", "nameplate7")
+    local m
+    for _, w in ipairs(H.frames) do if w._parent == p and w.text then m = w end end
+    check(m and m:IsShown() and m.text._text == "!", "a nameplate is matched by NPC id too")
+    H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate7")
+    H.plates.nameplate7, H.units.nameplate7, H.guids.nameplate7 = nil, nil, nil
+
+    local learned = G.QuestRunnerDB.npcNames
+    check(learned and learned.locale == "enUS" and learned.names[100] == "Marschall Dughan",
+        "the client's name of a route NPC is learned")
+    check(ns.Units.LearnedName(101) == nil, "other NPCs keep Questie's name")
+    local dLeg
+    for _, leg in ipairs(Route.current.legs) do if leg.stop.name == "Marshal Dughan" then dLeg = leg end end
+    if check(dLeg, "Marshal Dughan is in the route") then
+        Route.SetNext(dLeg.stop.key)
+        H.Advance(0.5)
+        local macro = G.QuestRunnerTargetButton:GetAttribute("macrotext")
+        check(macro == "/targetexact Marschall Dughan", "the target key uses the learned name: " .. tostring(macro))
+        H.units.target, H.guids.target = "Marschall Dughan", "Creature-0-1-0-12-100-00AB"
+        S:Set("targetNotify", true)
+        H.prints = {}
+        G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
+        check(H.Printed("targeted"), "the target key's hit is checked by NPC id")
+        H.guids.target = "Creature-0-1-0-12-102-00AB"
+        H.prints = {}
+        G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
+        check(H.Printed("targeted"), "another NPC id of the same name is a hit too")
+        H.units.target, H.guids.target = nil, nil
+        H.units.target, H.guids.target = G.UNKNOWNOBJECT, "Creature-0-1-0-12-100-00AB"
+        H.Fire("PLAYER_TARGET_CHANGED")
+        check(learned.names[100] == "Marschall Dughan", "an unloaded unit's \"Unknown\" isn't learned")
+        H.units.target, H.guids.target = nil, nil
+        H.units.target, H.guids.target = "Wache Thomas", "Creature-0-1-0-12-101-00AD"
+        H.Fire("PLAYER_TARGET_CHANGED")
+        check(learned.names[101] == "Wache Thomas", "targeting a route NPC learns its client name: "
+            .. tostring(learned.names[101]))
+        H.units.target, H.guids.target = nil, nil
+        Route.SetNext(nil)
+        H.Advance(0.5)
+    end
+    H.locale = "deDE"
+    check(ns.Units.LearnedName(100) == nil, "learned names are kept per client language")
+    H.locale = "enUS"
+    G.QuestRunnerDB.npcNames = nil
+    G.QuestRunnerTargetButton:SetAttribute("macrotext", "")
+    ns.TargetButton.Update()
+
+    local q4 = H.QuestByID(4)
+    local oldText = q4.objectives[1].text
+    q4.objectives[1].text = "魚人覓食者：2/10"
+    ns.QuestLog.Changed()
+    Route.Plan("test")
+    H.Advance(1)
+    local objName
+    for _, leg in ipairs(Route.current.legs) do if leg.stop.kind == "objective" then objName = leg.stop.name end end
+    check(objName == "魚人覓食者", "an objective's name is read past a full-width colon: " .. tostring(objName))
+    q4.objectives[1].text = oldText
+    ns.QuestLog.Changed()
+    Route.Plan("test")
+    H.Advance(1)
+
+    local known = G.QuestRunnerCharDB.flightsKnown
+    known[2] = nil
+    local saved = { G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID, G.C_TaxiMap }
+    G.NumTaxiNodes = function() return 1 end
+    G.TaxiNodeGetType = function() return "REACHABLE" end
+    G.TaxiNodeName = function() return "Fernpunkt, Elwynn" end
+    G.GetTaxiMapID = function() return 1429 end
+    G.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 1, nodeID = 2, name = "Fernpunkt, Elwynn" } } end }
+    H.Fire("TAXIMAP_OPENED")
+    check(known[2], "a flight point is learned by its taxi node id")
+    known[2] = nil
+    G.C_TaxiMap = nil
+    G.TaxiNodeName = function() return "Far Point, Elwynn" end
+    H.Fire("TAXIMAP_OPENED")
+    check(known[2], "without ids a flight point is learned by name")
+    G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID, G.C_TaxiMap =
+        saved[1], saved[2], saved[3], saved[4], saved[5]
+    H.Advance(1)
+
+    local Goal = ns.Goal
+    check(Goal.ReasonText({ code = "level", a = 40 }) == "you can take it at level 40", "a reason's text has its values")
+    check(Goal.ReasonText({ code = "place", a = "continent" }) == "on another continent",
+        "a quest giver's place reads as Stops' text for its code")
+    local nested = { code = "needs", a = "Scout the Crypt", b = { code = "skipped" } }
+    check(Goal.ReasonText(nested) == "needs \"Scout the Crypt\" first (skipped by you)", "a reason names the earlier quest")
+    check(Goal.RootReason(nested).code == "skipped", "the reason under a chain of earlier quests")
+    local gs = Goal.Evaluate(99)
+    if check(not gs.loading, "the dungeon's quests are indexed") then
+        local codes = {}
+        for _, l in ipairs(gs.left) do codes[l.questID] = l.why and l.why.code end
+        check(codes[43] == "level" and codes[44] == "item" and codes[46] == "unavailable",
+            "quests left out carry reason codes")
+    end
+    S:Set("crossContinent", false)
+    H.Advance(1)
+    local advice
+    for _, n in ipairs(ns.Tracker.Notes(Route.current)) do
+        if n.title == "Left out of the route" then advice = table.concat(n.tip, "\n") end
+    end
+    check(advice and advice:find("Include finishers on other continents", 1, true),
+        "a finisher on another continent gets the advice for it: " .. tostring(advice))
+    S:Set("crossContinent", true)
+    H.Advance(1)
+    H.prints = keepPrints
+end
+noErrors("other client languages")
+
 -- Flight master alert: standing at the flight master of a flight leg.
 do
     local fl = flightLeg()
@@ -919,13 +1053,18 @@ do
     noErrors("flight map")
 
     local started, landed = hear("FLIGHT_STARTED"), hear("FLIGHT_LANDED")
+    local mapID, taxiMap = G.GetTaxiMapID, G.C_TaxiMap
+    G.GetTaxiMapID = function() return 1429 end
+    G.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 2, nodeID = 2 } } end }
     G.TakeTaxiNode(2)
+    G.GetTaxiMapID, G.C_TaxiMap = mapID, taxiMap
     H.onTaxi = true
     H.Fire("PLAYER_CONTROL_LOST")
     H.Advance(0.5)
     check(hear("FLIGHT_STARTED") == started + 1 and Flights.OnTaxi(), "losing control on a flight starts it")
     local to = Flights.InFlightTo()
     check(to and to.name == "Far Point, Elwynn", "the flight goes where it was clicked: " .. tostring(to and to.name))
+    check(Flights.InFlightTo() == to, "the landing is the same point each time, so travel costs stay cached")
     H.Advance(1)
     check(hear("FLIGHT_STARTED") == started + 1, "a flight starts once")
     Route.Plan("test")

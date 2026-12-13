@@ -140,20 +140,12 @@ function QL.Objectives(questID, logIndex)
     if GetQuestLogLeaderBoard and logIndex then
         for j = 1, (GetNumQuestLeaderBoards and GetNumQuestLeaderBoards(logIndex) or 0) do
             local text, kind, finished = GetQuestLogLeaderBoard(j, logIndex)
-            local have, need = (text or ""):match("(%d+)%s*/%s*(%d+)")
+            local have, need = ns.Util.ObjectiveCounts(text)
             out[j] = { index = j, text = text or "", type = kind, done = finished and true or false,
-                have = tonumber(have) or (finished and 1 or 0), need = tonumber(need) or 1 }
+                have = have or (finished and 1 or 0), need = need or 1 }
         end
     end
     return out
-end
-
----"Gnoll Paw" from "Gnoll Paw: 3/8".
-function QL.ObjectiveName(text)
-    local name = (text or ""):gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", "")
-    name = name:gsub("^%d+%s*/%s*%d+%s*", "")
-    if name == "" then name = text or "?" end
-    return name
 end
 
 local logIndexOf = {}

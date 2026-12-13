@@ -244,7 +244,6 @@ return function()
     G.UnitName = function(u) return H.units[u] end
     G.UnitIsPlayer = function() return false end
     G.UnitIsDead = function() return false end
-    G.UnitGUID = function() return H.guid end
     G.GetBindLocation = function() return "Goldshire" end
     G.GetPlayerFacing = function() return 0 end
     G.C_Container = { GetItemCooldown = function() return H.itemCooldown[1], H.itemCooldown[2] end }
@@ -491,6 +490,20 @@ return function()
     function ldb:NewDataObject(name, t) self.objects[name] = t; return t end
     H.ldb = ldb
     G.LibStub = function(name) if name == "LibDataBroker-1.1" then return ldb end end
+
+    -- Client language and unit GUIDs ----------------------------------------------------------
+    -- H.locale is what GetLocale says. H.guids[unit] is a unit's GUID (H.SECRET for a secret one);
+    -- units without one have none, except the NPC you talk to (auto turn-in): H.guid when set, else NPC 100.
+    H.locale = "enUS"
+    G.UNKNOWNOBJECT = "Unknown"
+    G.GetLocale = function() return H.locale end
+    H.guids = {}
+    G.UnitGUID = function(u)
+        local g = H.guids[u]
+        if g ~= nil then return g end
+        if u == "npc" or u == "questnpc" then return H.guid ~= nil and H.guid or "Creature-0-0-0-0-100-0" end
+        return nil
+    end
 
     function H.Printed(pattern, from)
         for i = from or 1, #H.prints do

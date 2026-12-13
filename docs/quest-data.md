@@ -59,6 +59,22 @@ Spawns and entrances are `{ [uiMapID] = { x1, y1, x2, y2, ... } }` in 0–100 ma
 They're converted to world yards with QuestRunner's private copy of HereBeDragons (see
 [Architecture](architecture.md#libraries)).
 
+### Names and the client's language
+
+Names (NPCs, objects, quests) come in the client's language where QuestieDB has a translation:
+QuestieDB 1.1.13 ships translations of NPC, object, item and quest names for deDE, esES, esMX,
+frFR, koKR, ptBR, ruRU, zhCN and zhTW, picked by `GetLocale()`, and falls back to the English
+name where a translation is missing. An older QuestieDB gives English names only. So QuestRunner
+never relies on a name matching the game's:
+
+- Units are matched by the NPC id in their GUID (`ns.UnitNpcId`), by name only when the GUID is
+  a secret value ([`UI/Units.lua`](../QuestRunner/UI/Units.lua)).
+- The target key's `/targetexact` macro needs the name the client shows, so it uses the name
+  learned from a unit seen with that NPC id where there is one (`QuestRunnerDB.npcNames`, per
+  locale), else Questie's ([`UI/TargetButton.lua`](../QuestRunner/UI/TargetButton.lua)).
+- Flight points are learned by taxi node id (`C_TaxiMap.GetAllTaxiNodes`), which is what
+  `Data/Flights.lua` is keyed by ([`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)).
+
 ## Questie internals
 
 A few things have no public API, so they come from Questie's modules. All are feature-detected:
