@@ -216,8 +216,8 @@ inside an instance or on a flight, and there's something to route (try `/qr obje
 
 ### How do I report a bug?
 
-Open an issue on [GitHub](https://github.com/bcla22/wow-questrunner/issues/new/choose) and pick
-**Bug report**. A wrong NPC position, spawn or quest finisher comes from Questie's data, so report
+Type `/qr report`, copy what the window shows, and paste it into a new issue on
+[GitHub](https://github.com/bcla22/wow-questrunner/issues/new/choose) under **Bug report**. A wrong NPC position, spawn or quest finisher comes from Questie's data, so report
 those to [Questie](https://github.com/Questie/Questie/issues). What to include is in
 [Troubleshooting: reporting a problem](troubleshooting.md#reporting-a-problem).
 
