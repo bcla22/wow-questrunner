@@ -26,11 +26,8 @@ end
 local function npcAllowed(unit)
     local guid = UnitGUID(unit)
     if issecretvalue and issecretvalue(guid) then return false end
-    if guid then
-        local kind, _, _, _, _, id = strsplit("-", guid)
-        if (kind == "Creature" or kind == "Vehicle") and ns.Data.disallowedNPCs[tonumber(id)] then return false end
-    end
-    return true
+    local id = ns.Util.NpcIdFromGUID(guid)
+    return not (id and ns.Data.disallowedNPCs[id])
 end
 
 local function questAllowed(questID, isComplete)

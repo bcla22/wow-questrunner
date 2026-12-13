@@ -1,6 +1,5 @@
 -- "Target next turn-in" key (a hidden secure /targetexact button, so updates wait for combat to
--- end) and the optional Interact-key soft-targeting CVar. /targetexact needs the name the client
--- shows: the one learned when the NPC was seen (UI/Units.lua), else Questie's.
+-- end) and the optional Interact-key soft-targeting CVar.
 local _, ns = ...
 
 local TargetButton = {}
@@ -42,30 +41,25 @@ function TargetButton.Update()
         elseif leg.stop.kind == "entrance" then
             currentName = nil -- a dungeon's entrance: nobody to target
         elseif not leg.stop.isObject then
-            currentName = leg.stop.name
-            currentId = leg.cand and leg.cand.kind == "npc" and leg.cand.id or nil
+            -- The chosen spawn's NPC: a stop can merge several NPCs under the first one's name.
+            local c = leg.cand and leg.cand.kind == "npc" and leg.cand or nil
+            currentName, currentId = c and c.name or leg.stop.name, c and c.id or nil
         end
     end
-    local Units = ns.Units
-    if Units then
-        wipe(Units.targetIds)
-        if currentId and currentName then Units.targetIds[currentId] = currentName end
-        currentName = currentName and Units.TargetName(currentId, currentName)
-    end
+    -- /targetexact needs the name the client shows, which may not be Questie's.
+    currentName = ns.Units.AimAt(currentId, currentName)
     if currentName then text = "/targetexact " .. currentName end
     button:SetAttribute("macrotext", text)
 end
 
--- Whether the target is the unit the key aims at: by NPC id when the GUID can be read, else by name.
 local function targetIsCurrent()
     if not UnitExists("target") then return false end
     -- An id match settles it; otherwise compare names, since /targetexact picks any NPC of that name
     -- (an area's mobs often share a name across several NPC ids).
     local id = ns.UnitNpcId("target")
-    if id and currentId and id == currentId then return true end
-    local name = UnitName("target")
-    if issecretvalue and issecretvalue(name) then return false end
-    return name == currentName
+    if id and id == currentId then return true end
+    local name = ns.Plain(UnitName("target"))
+    return name ~= nil and name == currentName
 end
 
 button:SetScript("PostClick", function(_, _, down)

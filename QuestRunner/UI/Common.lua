@@ -237,8 +237,8 @@ function Common.TickQuest(q)
 end
 
 local function finisherLine(q)
-    local f, reason = ns.Stops.Finisher(q, nil)
-    if not f then return nil, reason end
+    local f, code = ns.Stops.Finisher(q, nil)
+    if not f then return nil, ns.Stops.REASON_TEXT[code] end
     local where = Common.ZoneName(f.cands[1])
     return ("%s%s"):format(f.name, where and (", " .. where) or "")
 end

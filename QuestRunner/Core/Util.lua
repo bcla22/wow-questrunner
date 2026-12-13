@@ -272,6 +272,7 @@ function Util.ObjectiveCounts(text)
     return tonumber(have), tonumber(need)
 end
 
+---"Gnoll Paw" from "Gnoll Paw: 3/8" (or "3/8 Gnoll Paw").
 function Util.ObjectiveName(text)
     if type(text) ~= "string" or text == "" then return text or "?" end
     local s = plainSeparators(text)
@@ -282,8 +283,7 @@ function Util.ObjectiveName(text)
         name, n = s:gsub("^%s*%d+%s*/%s*%d+%s*", "")
         if n > 0 then name = name:gsub("^:%s*", "") end
     end
-    if n == 0 then return text end -- nothing to take off: keep the game's text as it is
-    if name == "" then return text end
+    if n == 0 or name == "" then return text end
     return name
 end
 

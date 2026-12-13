@@ -108,17 +108,14 @@ local REASON_TEXT = {
     giverinside = "its quest giver is inside the dungeon",
     logfull = "quest log full",
     -- needs: a = the earlier quest's name, b = its reason ("needs "%s" first (%s)")
-    -- place: a = Stops' text for where its quest giver is (on another continent, ...), b = Stops' code
+    -- place: a = Stops' code for where its quest giver is (Stops.REASON_TEXT)
 }
 
----The text for a reason: what the tracker and chat show.
 function Goal.ReasonText(r)
     if not r then return "" end
     if r.code == "needs" then return ("needs \"%s\" first (%s)"):format(r.a, Goal.ReasonText(r.b)) end
-    if r.code == "place" then return r.a end
-    local text = REASON_TEXT[r.code] or r.code
-    if r.code == "level" then return text:format(r.a) end
-    return text
+    if r.code == "place" then return ns.Stops.REASON_TEXT[r.a] or r.a end
+    return (REASON_TEXT[r.code] or r.code):format(r.a)
 end
 
 ---The reason at the bottom of a chain of "needs ... first": what actually holds the quest back.
@@ -334,7 +331,6 @@ function Goal.Build(playerInst)
         local entry = { questID = id, title = info.name, reason = text, why = why, level = info.level,
             dungeon = st and st.name }
         if not state.dungeonSet[id] then
-            entry.earlier = true
             entry.reason = text .. " (earlier quest of a dungeon quest)"
         end
         state.left[#state.left + 1] = entry
@@ -343,20 +339,20 @@ function Goal.Build(playerInst)
             state.total = math.max(state.have, state.total - 1)
         end
         -- On another continent (with crossContinent off): back once the player is there.
-        if why.code == "place" and why.b == "continent" then
+        if why.code == "place" and why.a == "continent" then
             state.held = state.held + 1
             if st then st.held = (st.held or 0) + 1 end
         end
     end
     for _, id in ipairs(state.pickups) do
         local info = Data.questInfo[id]
-        local place, whyText, whyCode = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
+        local place, whyCode = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
         local cands = {}
         for _, c in ipairs(place and place.cands or {}) do
             if not c.dungeon then cands[#cands + 1] = c end
         end
         if #cands == 0 then
-            leave(id, info, (place and reason("giverinside")) or (whyText and reason("place", whyText, whyCode))
+            leave(id, info, (place and reason("giverinside")) or (whyCode and reason("place", whyCode))
                 or reason("nogiver"))
         elseif free <= 0 then
             leave(id, info, reason("logfull"))

@@ -40,7 +40,6 @@ function ns.Plain(v)
     return v
 end
 
----nil for players and objects, and when the GUID is missing or a secret value.
 function ns.UnitNpcId(unit)
     if not (unit and UnitGUID) then return nil end
     local ok, guid = pcall(UnitGUID, unit)

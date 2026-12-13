@@ -1,6 +1,5 @@
 -- Reads the quest log, on both the classic API and C_QuestLog. Objective progress is cached until
--- the log changes; QL.version counts those changes. Objective text is in the client's language, so
--- it is only read for its counts (Util.ObjectiveCounts).
+-- the log changes; QL.version counts those changes.
 local _, ns = ...
 
 local QL = {}
@@ -147,11 +146,6 @@ function QL.Objectives(questID, logIndex)
         end
     end
     return out
-end
-
----"Gnoll Paw" from "Gnoll Paw: 3/8".
-function QL.ObjectiveName(text)
-    return ns.Util.ObjectiveName(text)
 end
 
 local logIndexOf = {}

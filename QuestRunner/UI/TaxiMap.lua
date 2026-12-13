@@ -1,6 +1,5 @@
 -- Highlights the planned flight on the flight master's map: both the classic TaxiFrame and the
--- newer FlightMapFrame. Flight points are matched by taxi node id, by name only when the client
--- gives no ids.
+-- newer FlightMapFrame.
 local _, ns = ...
 
 local TaxiMap = {}
@@ -67,32 +66,30 @@ local function link(a, b)
     top:SetDrawLayer("OVERLAY")
 end
 
+-- Returns slot -> node frame, slot -> taxi node id, id -> slot, then the parent and frame level.
 local function collectNodes()
-    local bySlot, byId, byName = {}, {}, {}
+    local bySlot, idOf, slotOf = {}, {}, {}
+    local function add(slot, frame, clientId, name)
+        bySlot[slot] = frame
+        local id = ns.Flights.NodeId(clientId, name)
+        if id then idOf[slot], slotOf[id] = id, slot end
+    end
     if FlightMapFrame and FlightMapFrame:IsShown() and FlightMapFrame.EnumeratePinsByTemplate then
         for pin in FlightMapFrame:EnumeratePinsByTemplate("FlightMap_FlightPointPinTemplate") do
             local d = pin.taxiNodeData
-            if d and d.slotIndex then
-                bySlot[d.slotIndex] = pin
-                if d.nodeID then byId[d.nodeID] = d.slotIndex end
-                if d.name then byName[d.name] = d.slotIndex end
-            end
+            if d and d.slotIndex then add(d.slotIndex, pin, d.nodeID, d.name) end
         end
         local canvas = FlightMapFrame:GetCanvas()
-        return bySlot, byId, byName, canvas, canvas:GetFrameLevel() + 1
+        return bySlot, idOf, slotOf, canvas, canvas:GetFrameLevel() + 1
     end
     if TaxiFrame and TaxiFrame:IsShown() then
         local ids = ns.Flights.TaxiNodeIds() or {}
         for i = 1, NumTaxiNodes() do
             local button = _G["TaxiButton" .. i]
-            if button and button:IsShown() then
-                bySlot[i] = button
-                if ids[i] then byId[ids[i]] = i end
-                byName[TaxiNodeName(i)] = i
-            end
+            if button and button:IsShown() then add(i, button, ids[i], TaxiNodeName(i)) end
         end
         local parent = TaxiRouteMap or TaxiFrame
-        return bySlot, byId, byName, parent, parent:GetFrameLevel() + 1
+        return bySlot, idOf, slotOf, parent, parent:GetFrameLevel() + 1
     end
 end
 
@@ -128,13 +125,13 @@ local function hopSlots(here, dest)
     return slots
 end
 
-local function plannedFlight(hereId, hereName)
+local function plannedFlight(hereId)
     local route = ns.Route.current
     if not route then return nil end
     for _, leg in ipairs(route.legs) do
         for _, st in ipairs(leg.steps or {}) do
             if st.kind == "flight" then
-                if hereId and st.from.id == hereId or not hereId and st.from.name == hereName then return leg, st end
+                if hereId and st.from.id == hereId then return leg, st end
             end
         end
     end
@@ -146,15 +143,13 @@ function TaxiMap.Refresh()
     hideAll()
     TaxiMap.stats.segments, TaxiMap.stats.dest = 0, nil
     if not ns.Settings:On("taxiHighlight") then return end
-    local bySlot, byId, byName, parent, level = collectNodes()
+    local bySlot, idOf, slotOf, parent, level = collectNodes()
     if not parent then return end
     local here = currentSlot()
     if not here then return end
-    local hereId
-    for id, slot in pairs(byId) do if slot == here then hereId = id end end
-    local leg, flight = plannedFlight(hereId, TaxiNodeName(here))
+    local leg, flight = plannedFlight(idOf[here])
     if not (leg and flight) then return end
-    local dest = (flight.to.id and byId[flight.to.id]) or byName[flight.to.name]
+    local dest = slotOf[flight.to.id]
     if not dest or dest == here then return end
 
     ensureOverlay(parent, level)

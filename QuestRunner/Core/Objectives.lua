@@ -81,7 +81,7 @@ function Objectives.Cluster(points, radius)
         out[#out + 1] = {
             x = best.x, y = best.y, inst = best.inst, map = best.map, mx = best.mx, my = best.my,
             area = true, count = n, radius = math.max(40, math.min(250, sqrt(far) + 25)),
-            name = name, id = name and idOf[name] or nil, isObject = isObject, spawns = c.members,
+            name = name, id = idOf[name], isObject = isObject, spawns = c.members,
         }
     end
     table.sort(out, function(a, b)
@@ -188,7 +188,7 @@ function Objectives.Build(open, playerInst, force)
             for _, ob in ipairs(q.objectives) do
                 if not ob.done then
                     local od = data[ob.index]
-                    local name = ns.QuestLog.ObjectiveName(ob.text)
+                    local name = ns.Util.ObjectiveName(ob.text)
                     local areas, why
                     if od then areas, why = objectiveAreas(od, playerInst, crossContinent) else why = "not in the data" end
                     if areas and #areas > 0 then
@@ -216,7 +216,7 @@ function Objectives.Build(open, playerInst, force)
                     g.turnin = { kind = "pending", key = "p" .. q.questID, fkey = f.key, name = f.name,
                         isObject = f.isObject, quests = { q }, cands = f.cands }
                 else
-                    g.noTurnin = "turn-in: " .. (why or "finisher not in the data")
+                    g.noTurnin = "turn-in: " .. (ns.Stops.REASON_TEXT[why] or "finisher not in the data")
                 end
             end
             if #g.stops > 0 then groups[#groups + 1] = g end

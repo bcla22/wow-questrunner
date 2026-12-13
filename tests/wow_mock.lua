@@ -244,7 +244,6 @@ return function()
     G.UnitName = function(u) return H.units[u] end
     G.UnitIsPlayer = function() return false end
     G.UnitIsDead = function() return false end
-    G.UnitGUID = function() return H.guid end
     G.GetBindLocation = function() return "Goldshire" end
     G.GetPlayerFacing = function() return 0 end
     G.C_Container = { GetItemCooldown = function() return H.itemCooldown[1], H.itemCooldown[2] end }

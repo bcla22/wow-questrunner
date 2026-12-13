@@ -796,9 +796,6 @@ H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
 noErrors("units")
 
 -- Other client languages ---------------------------------------------------------------------------
--- Units are matched by the NPC id in their GUID, so a name the client shows in another language
--- (here a German one Questie has no translation for) still finds the route; a secret GUID falls
--- back to the name. Seen by id, an NPC's client name is learned for the target key.
 do
     local keepPrints = H.prints -- later checks read the chat from before this block
     local function tipFor(unit, name, guid)
@@ -831,12 +828,10 @@ do
     H.Fire("NAME_PLATE_UNIT_REMOVED", "nameplate7")
     H.plates.nameplate7, H.units.nameplate7, H.guids.nameplate7 = nil, nil, nil
 
-    -- The name seen for Marshal Dughan (by id) is learned per locale, and the target key uses it.
     local learned = G.QuestRunnerDB.npcNames
     check(learned and learned.locale == "enUS" and learned.names[100] == "Marschall Dughan",
         "the client's name of a route NPC is learned")
-    check(ns.Units.TargetName(100, "Marshal Dughan") == "Marschall Dughan", "and used for targeting")
-    check(ns.Units.TargetName(101, "Guard Thomas") == "Guard Thomas", "other NPCs keep Questie's name")
+    check(ns.Units.LearnedName(101) == nil, "other NPCs keep Questie's name")
     local dLeg
     for _, leg in ipairs(Route.current.legs) do if leg.stop.name == "Marshal Dughan" then dLeg = leg end end
     if check(dLeg, "Marshal Dughan is in the route") then
@@ -844,7 +839,6 @@ do
         H.Advance(0.5)
         local macro = G.QuestRunnerTargetButton:GetAttribute("macrotext")
         check(macro == "/targetexact Marschall Dughan", "the target key uses the learned name: " .. tostring(macro))
-        -- The key hit: checked by id, whatever the name.
         H.units.target, H.guids.target = "Marschall Dughan", "Creature-0-1-0-12-100-00AB"
         S:Set("targetNotify", true)
         H.prints = {}
@@ -855,12 +849,10 @@ do
         G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
         check(H.Printed("targeted"), "another NPC id of the same name is a hit too")
         H.units.target, H.guids.target = nil, nil
-        -- A unit the client hasn't loaded yet is "Unknown": that name isn't learned.
         H.units.target, H.guids.target = G.UNKNOWNOBJECT, "Creature-0-1-0-12-100-00AB"
         H.Fire("PLAYER_TARGET_CHANGED")
         check(learned.names[100] == "Marschall Dughan", "an unloaded unit's \"Unknown\" isn't learned")
         H.units.target, H.guids.target = nil, nil
-        -- Targeting a route NPC by hand learns its client name too.
         H.units.target, H.guids.target = "Wache Thomas", "Creature-0-1-0-12-101-00AD"
         H.Fire("PLAYER_TARGET_CHANGED")
         check(learned.names[101] == "Wache Thomas", "targeting a route NPC learns its client name: "
@@ -869,7 +861,6 @@ do
         Route.SetNext(nil)
         H.Advance(0.5)
     end
-    -- Another language: names learned for the old one are dropped.
     H.locale = "deDE"
     check(ns.Units.LearnedName(100) == nil, "learned names are kept per client language")
     H.locale = "enUS"
@@ -877,7 +868,6 @@ do
     G.QuestRunnerTargetButton:SetAttribute("macrotext", "")
     ns.TargetButton.Update()
 
-    -- Objective text in another language: counts after a full-width colon, or before the name.
     local q4 = H.QuestByID(4)
     local oldText = q4.objectives[1].text
     q4.objectives[1].text = "魚人覓食者：2/10"
@@ -892,7 +882,6 @@ do
     Route.Plan("test")
     H.Advance(1)
 
-    -- Flight points are learned by taxi node id, whatever the client calls them.
     local known = G.QuestRunnerCharDB.flightsKnown
     known[2] = nil
     local saved = { G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID, G.C_TaxiMap }
@@ -903,7 +892,6 @@ do
     G.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 1, nodeID = 2, name = "Fernpunkt, Elwynn" } } end }
     H.Fire("TAXIMAP_OPENED")
     check(known[2], "a flight point is learned by its taxi node id")
-    -- Without ids from the client: by name, when it matches the data's.
     known[2] = nil
     G.C_TaxiMap = nil
     G.TaxiNodeName = function() return "Far Point, Elwynn" end
@@ -913,9 +901,10 @@ do
         saved[1], saved[2], saved[3], saved[4], saved[5]
     H.Advance(1)
 
-    -- Reasons: the logic reads codes, the player reads text made from them.
     local Goal = ns.Goal
     check(Goal.ReasonText({ code = "level", a = 40 }) == "you can take it at level 40", "a reason's text has its values")
+    check(Goal.ReasonText({ code = "place", a = "continent" }) == "on another continent",
+        "a quest giver's place reads as Stops' text for its code")
     local nested = { code = "needs", a = "Scout the Crypt", b = { code = "skipped" } }
     check(Goal.ReasonText(nested) == "needs \"Scout the Crypt\" first (skipped by you)", "a reason names the earlier quest")
     check(Goal.RootReason(nested).code == "skipped", "the reason under a chain of earlier quests")
@@ -926,7 +915,6 @@ do
         check(codes[43] == "level" and codes[44] == "item" and codes[46] == "unavailable",
             "quests left out carry reason codes")
     end
-    -- Finishers the route can't reach: the tracker's advice comes from the reason code.
     S:Set("crossContinent", false)
     H.Advance(1)
     local advice

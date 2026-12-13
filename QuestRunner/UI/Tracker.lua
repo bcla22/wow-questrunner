@@ -754,7 +754,7 @@ function Tracker.Notes(route)
         local quests, advice, seen = {}, {}, {}
         for _, sk in ipairs(route.skipped) do
             quests[#quests + 1] = { questID = sk.quest.questID, title = sk.quest.title, reason = sk.reason }
-            local a = sk.code and SKIP_ADVICE[sk.code]
+            local a = SKIP_ADVICE[sk.code]
             if a and not seen[a] then seen[a] = true; advice[#advice + 1] = a end
         end
         local tip = { "Their finisher is known, but not somewhere the route can go." }
