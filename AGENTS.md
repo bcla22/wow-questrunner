@@ -248,7 +248,9 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
 - Print to chat with `ns.Print` and debug output with `ns.Debug`, which only shows when the
   `debug` setting is on. Don't use bare `print`.
 - Player-facing text is plain English and explains what to do, as the existing messages do.
-- Keep comments at the top of each file current. They are the module's documentation.
+- Comment sparingly: say why (a client quirk, a unit, a constraint, heavy math, a data shape), not
+  what the code already says. A file header is a line or two, and a function needs no doc comment
+  unless its contract isn't clear from its name and signature. Behaviour is documented in `docs/`.
 - Keep `docs/` current. A new or changed setting needs `make docs` (`make test` fails until the
   settings reference matches `Core/Settings.lua`). A change players can see updates its page in
   `docs/` (the index is `docs/README.md`), and an internal change updates the developer pages

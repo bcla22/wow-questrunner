@@ -1,14 +1,8 @@
--- Navigation arrow to the next stop: TomTom's arrow when installed (and chosen), otherwise a
--- small built-in arrow. With Shortest Path Forever's walking paths (Core/Walks.lua) either arrow
--- points at the next bend of the way round instead of straight at the stop, and gives the yards
--- left along the path to the stop. TomTom's arrow would count its own straight yards to wherever
--- its waypoint is, so while a path is followed QuestRunner takes the arrow over through TomTom's
--- public HijackCrazyArrow API: the waypoint stays on the stop, and the arrow points at the bend and
--- shows the yards left along the path in TomTom's units. When the path ends the arrow is handed
--- back. A waypoint of the player's own (/way, a map click), seen through TomTom's public
--- ArrowTargetChanged callback, keeps the arrow until the route moves on to another stop. A TomTom
--- without that API, or one whose arrow another addon holds, gets a waypoint on the bend instead,
--- with the yards left in its title, kept current by a short ticker.
+-- Arrow to the next stop: TomTom's when installed and chosen, else a built-in one. Along a walking
+-- path, TomTom's arrow is taken over through its HijackCrazyArrow API, since it would otherwise
+-- count straight-line yards to its waypoint. Without that API, or when another addon holds the
+-- arrow, the waypoint goes on the next bend with the yards left in its title. A waypoint of the
+-- player's own keeps the arrow until the route moves to another stop.
 local _, ns = ...
 
 local Nav = {}
@@ -31,9 +25,8 @@ local function useTomTom()
     return ns.Settings:Get("arrowSource") == "tomtom" and tomtomAvailable()
 end
 
--- We still hold TomTom's arrow. Another addon that hijacks it after us replaces our OnUpdate on
--- TomTom's arrow frame (TomTomCrazyArrow, not part of TomTom's API, so only read when there), and
--- then it's theirs, not ours to release.
+-- Another addon that hijacks after us replaces our OnUpdate on TomTomCrazyArrow (not part of
+-- TomTom's API, so only read when there), and then the arrow is theirs, not ours to release.
 local function stillHeld()
     local f = TomTomCrazyArrow
     if hijackFn and type(f) == "table" and f.GetScript and f:GetScript("OnUpdate") ~= hijackFn then
@@ -42,7 +35,6 @@ local function stillHeld()
     return hijackFn ~= nil
 end
 
--- TomTom's arrow can be taken over: its API is there, and no other addon holds it.
 local function canHijack()
     return TomTom.HijackCrazyArrow and TomTom.ReleaseCrazyArrow and TomTom.SetCrazyArrowDirection
         and TomTom.SetCrazyArrowTitle and TomTom.GetFormattedDistance
@@ -55,7 +47,6 @@ local function release()
     if TomTom and TomTom.ReleaseCrazyArrow then pcall(TomTom.ReleaseCrazyArrow, TomTom) end
 end
 
--- The player or another addon pointed TomTom's arrow at a waypoint of theirs.
 local function othersTarget()
     return arrowTarget ~= nil and tomtomUid ~= nil and arrowTarget ~= tomtomUid
 end
@@ -68,8 +59,7 @@ local function clearTomTom()
     tomtomUid, tomtomKey, tomtomTitle, tomtomStop, alongShown = nil, nil, nil, nil, nil
 end
 
--- The callback only notes the target: the arrow's own update lets go of it when another waypoint
--- has it, and our waypoint back as the target takes it again.
+-- Only notes the target: the arrow's own update lets go or takes it back.
 local function watchArrowTarget()
     if callbacksFor == TomTom or not TomTom.RegisterCallback then return end
     callbacksFor, arrowTarget = TomTom, nil
@@ -79,7 +69,6 @@ local function watchArrowTarget()
     end))
 end
 
--- label: the second value of Route.NavTarget(leg), which the caller already has.
 local function legTitle(leg, label)
     local landing = ns.Flights.InFlightTo()
     if landing then
@@ -112,7 +101,6 @@ local function profileColor(a, name, r, g, b)
     return r, g, b
 end
 
--- TomTom's own arrow colours: red facing away, yellow across, green facing it.
 local function arrowColor(rel)
     local a = TomTom.db and TomTom.db.profile and TomTom.db.profile.arrow
     local perc = abs((PI - abs(rel)) / PI)
@@ -130,9 +118,7 @@ local function arrowColor(rel)
     return r1 + (r2 - r1) * perc, g1 + (g2 - g1) * perc, b1 + (b2 - b1) * perc
 end
 
--- The held arrow: at the path's next bend, with the yards left along it. Once there is no bend to
--- head for (near the stop, off the path, path gone), or another waypoint has the arrow, it goes
--- back to TomTom.
+-- The held arrow lets go when there is no bend ahead or another waypoint has it.
 local hijackElapsed, shownTitle, shownYards, shownEta = 0, nil, nil, nil
 local function hijackUpdate(_, dt)
     hijackElapsed = hijackElapsed + dt
@@ -171,8 +157,6 @@ local function setTomTom(leg)
     local target, label = ns.Route.NavTarget(leg)
     local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
     local title = legTitle(leg, label)
-    -- Along a walking path: take TomTom's arrow over and leave the waypoint on the stop. Without
-    -- that, the waypoint sits on the next bend, and the yards left along the path go in the title.
     local bend, along = ns.Walks.Steer(target)
     local hijack = bend and canHijack()
     alongShown = nil
@@ -192,9 +176,8 @@ local function setTomTom(leg)
     if not map then clearTomTom(); return end
     -- The key holds everything that places the waypoint; a change to it replaces the waypoint.
     local key = leg.stop.key .. "@" .. map .. ":" .. mx .. ":" .. my .. "|" .. arrival
-    -- The title carries the objective's live count (0/10, 1/10, ...), so it changes while the
-    -- key stays the same. Retitle the waypoint in place when TomTom lets us, so a kill doesn't
-    -- reset the arrow; otherwise replace the waypoint.
+    -- The title carries the live objective count, so it changes while the key doesn't. Retitling in
+    -- place, when TomTom allows it, keeps a kill from resetting the arrow.
     local placed = key == tomtomKey and title == tomtomTitle
     if key == tomtomKey and not placed and TomTom.SetCrazyArrow then
         if type(tomtomUid) == "table" then tomtomUid.title = title end
@@ -273,7 +256,6 @@ local function createArrow()
             return
         end
         local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
-        -- Along a walking path: point at its next bend, and count the yards left along it.
         local bend, along = ns.Walks.Steer(c, px, py, pinst)
         if bend then angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y) end
         local facing = ns.Plain(GetPlayerFacing())

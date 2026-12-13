@@ -1,6 +1,5 @@
--- Auto turn-in. You still open the NPC (a real key press or click is required by the game); from
--- there this selects the ready quests, completes them and picks a reward by the chosen rule.
--- Flow and safety lists follow Questie's AutoQuesting.
+-- Auto turn-in once you've opened the NPC (the game requires that click). Flow and safety lists
+-- follow Questie's AutoQuesting.
 local _, ns = ...
 
 local TurnIn = {}
@@ -44,7 +43,6 @@ local function questAllowed(questID, isComplete)
     return isComplete and true or false
 end
 
--- Gossip window (NPC with chat options).
 local function onGossipShow()
     if not enabled() or not npcAllowed("npc") then return end
     if C_GossipInfo and C_GossipInfo.GetActiveQuests then
@@ -68,7 +66,6 @@ local function onGossipShow()
     end
 end
 
--- Quest greeting window (NPC with only a quest list).
 local function onQuestGreeting()
     if not enabled() or not npcAllowed("npc") then return end
     for i = 1, GetNumActiveQuests() do

@@ -1,30 +1,8 @@
--- The dungeon goal: "prepare for a dungeon". The player picks one or more dungeons (menu,
--- /qr dungeon, see UI/Menu.lua and Core/Slash.lua) and the route gets everything still to do
--- before going in, on top of the normal route: picking up each of their quests the player can
--- take, the quests earlier in each chain, and the dungeons' entrances as the last stops, in the
--- order they were picked or in the fastest order (the `dungeonOrder` setting; Route sets that up).
---
--- Only the next step of each chain is planned. A quest that isn't in the log yet has no objective
--- progress to plan from, so the route takes the pickup now; once it is in the log its objectives
--- and turn-in are forced into the route (whatever the `objectives` setting says), and turning it
--- in makes the next quest of the chain a pickup. Each of those is a quest log change, which plans
--- the route again.
---
--- Which quests: those whose zone (Questie's zoneOrSort) is the dungeon, from QuestData's scan.
--- For each, earlier quests (preQuestGroup: all of them; preQuestSingle: one of them) are followed
--- back to the first one not done. A quest can be picked up when it is for the player's race and
--- class, its earlier quests are done, no exclusive version was taken, the player has its level,
--- and Questie's own check agrees (QuestData.IsDoable, when Questie has it). Quests started by an
--- item or inside the dungeon, above the player's level or past a full quest log are left out
--- with a reason the tracker shows. The log's size comes from the client (40 on WoW Forever).
---
--- The goal is saved per character in QuestRunnerCharDB.goal = { list = { areaIds in the order
--- picked }, readyAnnounced }. Changes fire GOAL_CHANGED (event, state):
--- "changed" (a dungeon added or removed), "cleared" or "ready". When nothing is left to pick up
--- or finish for any of them, "ready" fires once and only the entrances stay in the route;
--- reaching one (or entering that dungeon) takes that dungeon off the list. A dungeon with nothing
--- to prepare is dropped with a message, but not one whose quests are only held back for now
--- (skipped this session, or on another continent with crossContinent off).
+-- The dungeon goal: adds everything still to do before the picked dungeons to the normal route
+-- (quest pickups, earlier quests in each chain, then the entrances). Only the next step of each
+-- chain is planned: each pickup or turn-in changes the quest log, which plans again.
+-- Saved per character in QuestRunnerCharDB.goal = { list = { areaIds, in picked order },
+-- readyAnnounced }. Fires GOAL_CHANGED ("changed"|"cleared"|"ready", state).
 local _, ns = ...
 
 local Goal = {}
@@ -38,7 +16,6 @@ local NEAR_LEVELS = 5       -- the dungeon list also shows dungeons this many le
 
 Goal.MAX_LOG = MAX_LOG
 
----How many quests the quest log holds: the client's own number (as Questie's tracker shows it), else 20.
 function Goal.LogSize()
     if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
         local ok, n = pcall(C_QuestLog.GetMaxNumQuestsCanAccept)
@@ -80,14 +57,12 @@ end
 
 -- Following chains ----------------------------------------------------------------------------
 
--- The player and their quest log, read once per plan or list and shared by every dungeon.
 local function newPlayer()
     local inLog, count = ns.QuestLog.InLogSet()
     local race, class = playerIds()
     return { inLog = inLog, count = count, level = playerLevel(), race = race, class = class }
 end
 
--- One dungeon's walk: the player's context plus what this walk found.
 local function newContext(player)
     return { inLog = player.inLog, level = player.level, race = player.race, class = player.class,
         memo = {}, pickups = {}, active = {} }
@@ -114,15 +89,14 @@ end
 
 local walk
 
--- Why an earlier quest blocks this one: the innermost reason, named after its quest.
 local function blockedBy(id, why)
     if why and why:find("^needs ") then return why end
     local info = ns.Data.questInfo[id]
     return ("needs \"%s\" first (%s)"):format(info and info.name or ("quest " .. id), why or "not available")
 end
 
--- Status of a quest on the way to the goal: "done", "active" (in the log), "pickup" (can be taken
--- now), "chain" (an earlier quest is active or can be taken), or nil and why not.
+-- Returns "done", "active" (in the log), "pickup" (can be taken now), "chain" (an earlier quest is
+-- active or can be taken), or nil and why not.
 local function resolve(ctx, id, depth)
     local info = ns.Data.questInfo[id]
     if not info then return nil, "not in the quest data" end
@@ -153,7 +127,6 @@ local function resolve(ctx, id, depth)
         end
         return "chain"
     end
-    -- One of several earlier quests: the one in the log, else the first that leads somewhere.
     local firstWhy, firstId
     for _, p in ipairs(info.preSingle) do
         if ctx.inLog[p] then
@@ -181,19 +154,14 @@ end
 
 -- Evaluation ----------------------------------------------------------------------------------
 
----A dungeon's name, or nil when Questie doesn't know it.
 function Goal.Name(areaId)
     return ns.QuestData.Dungeons()[areaId]
 end
 
----What preparing for a dungeon takes now.
----@param player table? from newPlayer (read when not given)
----@param name string? the dungeon's name (looked up when not given)
 ---@return table state { areaId, name, loading, total, have, minLevel (lowest required level),
----  levelLow, levelHigh (the levels of its quests for your race and class), pickups = {questIds},
----  force = { [questId] = true } (goal quests in the log),
----  left = { {questID, title, reason} } (dungeon quests left out), dungeonSet = { [questId] = true },
----  held (quests held back only for this session: skipped by you, itself or an earlier quest) }
+---  levelLow, levelHigh (quest levels for your race and class), pickups = {questIds},
+---  force = { [questId] = true } (goal quests in the log), left = { {questID, title, reason} },
+---  dungeonSet = { [questId] = true }, held (quests skipped for this session) }
 function Goal.Evaluate(areaId, player, name)
     local state = { areaId = areaId, name = name or Goal.Name(areaId) or ("dungeon " .. tostring(areaId)),
         total = 0, have = 0, held = 0, pickups = {}, force = {}, left = {}, dungeonSet = {} }
@@ -206,7 +174,6 @@ function Goal.Evaluate(areaId, player, name)
     for _, id in ipairs(list) do state.dungeonSet[id] = true end
     for _, id in ipairs(list) do
         local info = ns.Data.questInfo[id]
-        -- The dungeon's level range: the levels of its quests (done or not) for this character.
         local ql = info and info.questLevel
         if ql and ql > 0 and forPlayer(info, ctx.race, ctx.class) then
             if not state.levelLow or ql < state.levelLow then state.levelLow = ql end
@@ -233,14 +200,13 @@ function Goal.Evaluate(areaId, player, name)
     return state
 end
 
----The saved goal, or nil: { list = { areaIds, in the order picked }, readyAnnounced }.
+---The saved goal: { list, readyAnnounced }, or nil.
 function Goal.Get()
     local g = QuestRunnerCharDB and QuestRunnerCharDB.goal
     if type(g) == "table" and type(g.list) == "table" and #g.list > 0 then return g end
     return nil
 end
 
----True when the player is preparing for this dungeon.
 function Goal.Has(areaId)
     local g = Goal.Get()
     if not g then return false end
@@ -264,11 +230,9 @@ local function entranceStop(areaId, name, playerInst)
         goal = name, goalAreas = { areaId } }
 end
 
----The goal's stops for the planner: pickups (one per quest giver) and the entrances, in the
----order the dungeons were picked. The state combines every dungeon's (see Goal.Evaluate) and adds
----dungeons = { per-dungeon states }, names = { [areaId] = name }, questFor = { [questId] = areaId }
----(the dungeon a pickup or goal quest in the log is for), name (all of them), chainActive (earlier
----quests in the log), inLog (the quest log set it was built from), ready, nothing.
+---The goal's stops for the planner. The state merges every dungeon's Goal.Evaluate and adds
+---dungeons, names = { [areaId] = name }, questFor = { [questId] = areaId }, chainActive (earlier
+---quests in the log), inLog, ready and nothing.
 ---@return table? state (nil without a goal), table[] pickups, table[] entrance stops
 function Goal.Build(playerInst)
     local g = Goal.Get()
@@ -372,9 +336,8 @@ function Goal.Build(playerInst)
         stop.goal = joinNames(names)
     end
     state.ready = #stops == 0 and state.chainActive == 0 and state.have > 0
-    -- Nothing at all, not even quests held back for now (skipped this session, on another continent).
+    -- Quests only held back for now (skipped, or another continent) don't count as nothing.
     state.nothing = #stops == 0 and state.chainActive == 0 and state.have == 0 and state.held == 0
-    -- A dungeon with nothing to pick up, nothing to finish and none of its quests: not worth a stop.
     for _, st in ipairs(state.dungeons) do
         st.empty = (st.pickupCount or 0) == 0 and (forcedIn[st.areaId] or 0) == 0 and st.have == 0 and st.held == 0
     end
@@ -390,9 +353,8 @@ function Goal.Build(playerInst)
     return state, stops, entrances
 end
 
----Every dungeon worth listing, by level range (lowest first): { areaId, name, total, have, minLevel,
----levelLow, levelHigh, label ("The Deadmines (17-22)": the name, with the levels of its quests when
----they have one), reason (why it is greyed out) }. Those with total > 0 can be prepared for.
+---Every dungeon worth listing, lowest level first. Those with total > 0 can be prepared for.
+---`reason` says why one is greyed out.
 function Goal.ListDungeons()
     local out = {}
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then return out end
@@ -413,7 +375,7 @@ function Goal.ListDungeons()
             out[#out + 1] = entry
         end
     end
-    -- By level range; a dungeon whose quests have no level goes by the level they need.
+    -- A dungeon whose quests have no level sorts by the level they require.
     table.sort(out, function(a, b)
         local al, bl = a.levelLow or a.minLevel, b.levelLow or b.minLevel
         if al ~= bl then return al < bl end
@@ -424,7 +386,6 @@ function Goal.ListDungeons()
     return out
 end
 
----Dungeons whose name contains the text (case ignored); an exact name wins.
 function Goal.Find(text)
     local want = text:lower()
     local found = {}
@@ -443,7 +404,6 @@ local function changed()
     ns.Fire("GOAL_CHANGED", "changed")
 end
 
----Adds a dungeon to prepare for (after the ones already picked). False when unknown or already there.
 function Goal.Add(areaId)
     local name = Goal.Name(areaId)
     if not name or Goal.Has(areaId) then return false end
@@ -460,7 +420,6 @@ function Goal.Add(areaId)
     return true
 end
 
----Stops preparing for one dungeon. why: shown in chat instead of the plain message.
 function Goal.Remove(areaId, why)
     local g = Goal.Get()
     if not g then return false end
@@ -480,13 +439,11 @@ function Goal.Remove(areaId, why)
     return false
 end
 
----Adds the dungeon, or stops preparing for it when it's already picked (the menu's checkboxes).
 function Goal.Toggle(areaId)
     if Goal.Has(areaId) then return Goal.Remove(areaId) end
     return Goal.Add(areaId)
 end
 
----Stops preparing for every dungeon. why: shown in chat when given.
 function Goal.Clear(why)
     if not (QuestRunnerCharDB and QuestRunnerCharDB.goal) then return end
     local name = Goal.state and Goal.state.name
@@ -502,8 +459,6 @@ local function questList(list)
     return table.concat(names, ", ")
 end
 
----Called by the planner after each plan: drops dungeons the player can do nothing for, ends a goal
----with nothing left, and announces a ready goal once.
 function Goal.AfterPlan(state)
     local g = Goal.Get()
     if not (g and state) or state.loading then return end
@@ -542,8 +497,7 @@ function Goal.AfterPlan(state)
     end
 end
 
--- Which dungeon the player is in, from the game's instance id (Questie's ZoneDB maps it), else by
--- name. The second value is true when the instance is a known dungeon (one of the goal's or not).
+-- The second value is true when the instance is a known dungeon, on the goal's list or not.
 local function dungeonHere()
     if not GetInstanceInfo then return nil, false end
     local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
@@ -555,7 +509,6 @@ local function dungeonHere()
     return nil, area ~= nil
 end
 
--- A ready goal ends dungeon by dungeon: at its entrance, or inside it.
 local function checkArrival()
     local g = Goal.Get()
     if not (g and g.readyAnnounced) then return end
@@ -585,8 +538,6 @@ local function checkArrival()
     end
 end
 
----A signature of the goal's quests in the log or done, so taking or handing in one plans again.
----@param inLog table? the quest log set to use (read when not given)
 function Goal.Signature(inLog)
     local st = Goal.state
     if not st then return "" end

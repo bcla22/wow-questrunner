@@ -1,23 +1,11 @@
 -- Owns the current route: decides when to plan, runs the solver in a coroutine spread over frames,
--- and announces "ROUTE_UPDATED" (route or nil) for the UI modules.
---
--- Also keeps the run's progress (stops finished, quests turned in, XP and money earned, when it
--- started), the quests the player skipped for this session, and fires "OBJECTIVE_DONE" (entry) and
--- "ROUTE_COMPLETE" (summary) for the alerts. A route that replaced another carries .change (how
--- it differs, see Util.RouteChange) so the UI can say so.
---
--- With a dungeon goal (Core/Goal.lua) the route also holds its pickup stops (kind "pickup", with
--- .pickups), the objectives and turn-ins of goal quests in the log whatever `objectives` says, and
--- the dungeons' entrances (kind "entrance"), which must come after every other stop (and, with
--- dungeonOrder "picked", after the entrance of the dungeon picked before). The route
--- carries the goal's state as .goal.
+-- and fires "ROUTE_UPDATED" (route or nil).
 local _, ns = ...
 
 local Route = { current = nil }
 ns.Route = Route
 
--- Costs are seconds. Hearthstone: 10 s cast plus arrival. A boat or zeppelin trip including the wait
--- and getting to the dock: ~5 minutes. Ground and flight legs come from Flights.MakeCost.
+-- Costs are seconds. A boat or zeppelin trip includes the wait and getting to the dock.
 Route.HEARTH_COST = 20
 Route.CONTINENT_COST = 300
 local FRAME_BUDGET_MS = 8
@@ -39,18 +27,13 @@ local function cancelSolve()
     ns.Solver.Yield = nil
 end
 
--- Progress of the current run. A run starts when a route appears and ends when it is empty, or at
--- a /reload. done: the last KEEP_DONE route stops finished, oldest first, each { key, name,
--- quests = {titles}, objective?, questID?, at = GetTime() of its last turn-in or of the objective }.
--- turnedIn, xp and money: every quest turned in during the run, on the route or not. objectives:
--- the route's objectives finished. startedAt: GetTime() when the run began; planned: seconds the
--- route was estimated to take then.
+-- Progress of the current run: from a route appearing until it is empty, or a /reload.
+-- done: oldest first, { key, name, quests = {titles}, objective?, questID?, at }. Times are GetTime().
 local KEEP_DONE = 10 -- more than the tracker shows (UI/Tracker.lua MAX_DONE)
 Route.progress = { done = {}, doneKeys = {}, turnedIn = 0, objectives = 0, xp = 0, money = 0,
     startedAt = nil, planned = 0 }
 
--- Quests the player skipped (tracker or map menu) until /reload or "Restore skipped stops".
--- questID -> title.
+-- Quests skipped until /reload or "Restore skipped stops": questID -> title.
 Route.userSkipped = {}
 
 local function legCount(r) return r and #r.legs or 0 end
@@ -98,14 +81,12 @@ local function publish(route)
     end
 end
 
----Adds a finished stop to progress.done, dropping the oldest past KEEP_DONE.
 local function addDone(entry)
     local done = Route.progress.done
     done[#done + 1] = entry
     if #done > KEEP_DONE then table.remove(done, 1) end
 end
 
----The route's stop that takes a quest, and the quest there, or nil.
 local function stopFor(r, questID)
     for _, leg in ipairs(r.legs) do
         for _, q in ipairs(leg.stop.quests) do
@@ -114,10 +95,8 @@ local function stopFor(r, questID)
     end
 end
 
----Counts a turned-in quest and its rewards towards the run, and ticks off the route's stop it
----belonged to. Quests the route didn't hold (left out, skipped, picked up and handed in between
----plans) count too; they just have no stop to tick. Outside a run (no route, or the route is done)
----nothing is counted, so a finished run's totals stay as its summary said.
+-- Quests the route didn't hold still count towards the run. Outside a run nothing is counted, so a
+-- finished run's totals stay as its summary said.
 local function recordTurnIn(questID, xp, money)
     local r = Route.current
     if not questID or legCount(r) == 0 then return end
@@ -139,7 +118,6 @@ local function recordTurnIn(questID, xp, money)
     ns.Fire("PROGRESS_UPDATED")
 end
 
----Records objectives of the current route that the quest log now shows as done.
 local function recordObjectives()
     local r = Route.current
     if not r then return end
@@ -160,7 +138,6 @@ local function recordObjectives()
     end
 end
 
----Quests turned in this run and still to go, then objectives done and still to go.
 function Route.Counts()
     local leftQ, leftO = 0, 0
     local r = Route.current
@@ -177,16 +154,11 @@ function Route.Clear()
     if Route.current then publish(nil) end
 end
 
--- Seconds to walk between two points on one continent (the real way round when Shortest Path
--- Forever has measured it, else a straight line), or nil.
 local function walkTime(a, b)
     if not (a and b) or a.inst ~= b.inst then return nil end
     return ns.Flights.WalkTime(a, b)
 end
 
--- What a turn-in, pending turn-in or pickup stop is from what it holds now (after a merge or a
--- prune): "turnin" when a ready quest is handed in there, "pending" when only quests still being
--- done are, "pickup" when it is only for picking up.
 local function stopKind(st)
     if #st.quests == 0 then return "pickup" end
     for _, q in ipairs(st.quests) do if not q.objectives then return "turnin" end end
@@ -210,7 +182,6 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
                 if st.kind == "flight" and not entry.flight then entry.flight = st end
             end
         end
-        -- Why the leg goes the way it does, for tooltips.
         if leg.viaHearth and leg.cost then
             local direct = D(prev, cand)
             if direct and direct > leg.cost then entry.hearthSaves = direct - leg.cost end
@@ -277,9 +248,6 @@ local function routedOpen(mode, force)
     return out, {}
 end
 
----Plans from the player's current position.
----@param reason string for debug output
----@param fixedFirstKey string? stop key that must come first
 function Route.Plan(reason, fixedFirstKey)
     if not S:Get("enabled") then Route.Clear(); return end
     if ns.Flights.OnTaxi() then
@@ -297,8 +265,6 @@ function Route.Plan(reason, fixedFirstKey)
 
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
 
-    -- The dungeon goal: its pickups and entrance, and its quests in the log (force), which are
-    -- routed whatever the objectives setting says (and even when unticked).
     local goalState, goalStops, entrances = ns.Goal.Build(pinst)
     local force = goalState and goalState.force or {}
     lastGoalSig = ns.Goal.Signature(goalState and goalState.inLog)
@@ -324,8 +290,7 @@ function Route.Plan(reason, fixedFirstKey)
     lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
     lastProgressSig = QL.ProgressSignature(open)
 
-    -- Quests the player skipped stay out (the signatures above still see them, so skipping does
-    -- not look like a quest log change).
+    -- Filtered after the signatures, so skipping does not look like a quest log change.
     if next(Route.userSkipped) then
         local function keep(list)
             local out = {}
@@ -451,15 +416,12 @@ function Route.Plan(reason, fixedFirstKey)
     step() -- small routes finish right away
 end
 
----Plans again because Shortest Path Forever measured walks the route had guessed (Core/Walks.lua),
----keeping a stop the player chose to do first.
 function Route.Refine()
     if not S:Get("enabled") or not Route.current then return end
     if solving then ns.After(2, Route.Refine); return end
     Route.Plan(ns.Walks.REFINE_REASON, Route.current.fixedFirstKey)
 end
 
----Drops quests that are no longer ready and stops that have none left, keeping the order.
 function Route.Prune(readySet)
     local r = Route.current
     if not r then return end
@@ -509,13 +471,12 @@ local function navPoint(leg)
     return leg.cand, false
 end
 
----Where to head for a leg right now, without the label (Route.NavTarget's point): for callers that
----run often, such as the arrow's update.
+---NavTarget without the label, for callers that run often.
 function Route.NavPoint(leg)
     return (navPoint(leg))
 end
 
----Where to head for a leg right now: the departure flight master on a flight leg, else the stop.
+---Where to head right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label
 function Route.NavTarget(leg)
     local p, landing = navPoint(leg)
@@ -533,7 +494,6 @@ function Route.NavTarget(leg)
     return p, leg.stop.name
 end
 
----Seconds of work at an objective stop that are left (kills or items still needed).
 function Route.WorkTime(leg)
     local st = leg.stop
     if st.kind ~= "objective" then return 0 end
@@ -542,10 +502,8 @@ function Route.WorkTime(leg)
     return st.work or 0
 end
 
--- The next leg's time and the route's remaining time are asked for by the tracker, broker, arrow
--- and menus, often while nothing changed. They are kept (memo: leg1, leg1Time, legs, remaining)
--- for as long as what they depend on stays the same: where you stand, where you are flying to,
--- your ground speed, the quest log (QL.version) and every internal message (ns.generation).
+-- Leg times are asked for often while nothing changed, so they are kept until you move or take off,
+-- your speed changes, or QL.version or ns.generation does.
 local memo = {}
 local function memoFresh()
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
@@ -593,8 +551,7 @@ local function legTime(leg, index)
     return travel + Route.WorkTime(leg)
 end
 
----Estimated seconds of one leg: travel plus any objective work. The next leg (index 1) is priced
----live from where you stand; later legs use the planned cost from the stop before them.
+---Seconds for one leg, travel plus objective work. Only leg 1 is priced live from where you stand.
 function Route.LegTime(leg, index)
     if index ~= 1 then return legTime(leg, index) end
     memoFresh()
@@ -602,7 +559,6 @@ function Route.LegTime(leg, index)
     return memo.leg1Time
 end
 
----Seconds the remaining route is estimated to take.
 function Route.RemainingTime()
     local r = Route.current
     if not r then return 0 end
@@ -615,7 +571,6 @@ function Route.RemainingTime()
     return memo.remaining
 end
 
----Leaves a stop's quests out of the route until restored (Route.Unskip) or /reload.
 function Route.Skip(stop)
     if not stop then return end
     if stop.kind == "objective" and stop.quest then
@@ -626,7 +581,6 @@ function Route.Skip(stop)
     Route.Plan("skipped a stop")
 end
 
----Leaves one quest out of the route (its objectives and turn-in) until restored or /reload.
 function Route.SkipQuest(questID, title)
     Route.userSkipped[questID] = title or "?"
     Route.Plan("skipped a quest")
@@ -637,7 +591,6 @@ function Route.UnskipQuest(questID)
     Route.Plan("restored a skipped quest")
 end
 
----The stop index a quest is turned in at (or one of its objectives is done at), or nil.
 function Route.StopOf(questID)
     local r = Route.current
     if not r then return nil end
@@ -659,7 +612,6 @@ function Route.HasSkipped()
     return next(Route.userSkipped) ~= nil
 end
 
----Quest IDs the current route will turn in.
 function Route.QuestSet()
     local set = {}
     local r = Route.current
@@ -788,9 +740,8 @@ ns.On("LOGIN", function()
     end)
 end)
 
--- Re-plans from where you are when the situation moves on without a quest log change: arriving on
--- another continent, reaching the far end of a boat or zeppelin crossing, or leaving an objective
--- area you went into (so a half-done objective is weighed again from there).
+-- Re-plans when things move on without a quest log change: a new continent, the far end of a
+-- crossing, or leaving an objective area (so a half-done objective is weighed again from there).
 local lastInst
 local function checkProgress()
     if not S:Get("enabled") or ns.Flights.OnTaxi() then return end

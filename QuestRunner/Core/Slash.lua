@@ -1,4 +1,3 @@
--- /qr chat commands, and the tips shown once to a new character (again with /qr tips).
 local _, ns = ...
 
 local HELP = {
@@ -17,7 +16,6 @@ local HELP = {
     "/qr announce - post the route to party or raid chat",
 }
 
--- /qr dungeon: list the dungeons, add one to prepare for, take one off, or stop.
 local function findOne(text, action)
     local found = ns.Goal.Find(text)
     if #found == 1 then return found[1] end
@@ -135,7 +133,6 @@ local function dumpRoute()
     ns.Print("data: " .. ns.QuestData.Describe())
 end
 
----Tips for a new player, tailored to what this character still lacks.
 local function showTips()
     ns.Print("|cffffd100getting started|r")
     ns.Print("- Completed quests are routed by themselves. Follow the arrow or the tracker, and talk to each NPC: quests are turned in for you.")
@@ -237,7 +234,6 @@ SlashCmdList.QUESTRUNNER = function(msg)
     end
 end
 
--- First login of a character with QuestRunner: tips, once.
 ns.On("LOGIN", function()
     if QuestRunnerCharDB.tipsShown then return end
     ns.After(10, function()

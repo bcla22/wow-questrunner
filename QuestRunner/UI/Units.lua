@@ -1,7 +1,5 @@
--- Route info on units: a line in the tooltip of a turn-in NPC or a mob an objective needs ("Stop 3:
--- turn in 2 quests", "Stop 1: Kill Murloc 4/10"), and a small icon over their nameplates (the next
--- turn-in NPC, and mobs for every objective in the route). Units are matched by name, since quest
--- data has no GUIDs; names come from the route and from Questie's data (Core/QuestData.lua).
+-- Route info in unit tooltips and on nameplates. Units are matched by name, since quest data has
+-- no GUIDs.
 local _, ns = ...
 
 local Units = {}
@@ -27,7 +25,6 @@ local function addName(name, leg, i)
     list[#list + 1] = { leg = leg, i = i }
 end
 
----Names of the mobs one objective stop needs (the quest's objective data, else its area's mob).
 function Units.MobNames(stop)
     local names = {}
     local data = ns.Data.objectives and ns.Data.objectives[stop.quest.questID]
@@ -64,7 +61,6 @@ function Units.Rebuild()
     Units.RefreshPlates()
 end
 
----Lines for a unit name: { text, r, g, b } each, or nil when the route doesn't need it.
 function Units.Lines(name)
     local list = name and index[name]
     if not list then return nil end
@@ -149,7 +145,6 @@ local function marker(plate)
     return m
 end
 
--- The icon for a unit name: objective mobs while still needed, and the next stop's NPC.
 local function iconFor(name)
     local list = name and index[name]
     if not list then return nil end

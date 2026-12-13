@@ -1,17 +1,5 @@
--- Open quest objectives as route stops.
---
--- Each unfinished objective of an open quest becomes a stop at an area where it can be done: the
--- spawns of the mobs, objects or vendors it needs (ns.Data.objectives, read from Questie) grouped into
--- areas, the busiest areas kept as candidates. When every unfinished objective of a quest has a
--- place, its turn-in becomes a stop too, which the solver must visit after those objectives.
---
--- "Along the way" adds a quest only when its stops cost at most a few extra minutes of travel on
--- top of the turn-in route (cheapest insertion into that route); "all" adds every open quest.
--- Quests of the dungeon goal (Core/Goal.lua) are always added, whatever the mode, and even when
--- they are elite or group quests and objectiveSkipGroup is on.
---
--- An objective's areas depend only on the quest data, the continent and crossContinent, so they
--- are worked out once per session and shared by every route after that: nothing may change them.
+-- Open quest objectives as route stops. An objective's areas are worked out once per session and
+-- shared between routes, so nothing may change them.
 local _, ns = ...
 
 local Objectives = {}
@@ -30,7 +18,6 @@ local function maybeYield()
     if ns.Solver.Yield then ns.Solver.Yield() end
 end
 
----True once the quest data has been read from Questie (see Core/QuestData.lua).
 function Objectives.HasData()
     return ns.QuestData.ready
 end
@@ -49,9 +36,8 @@ local function addPoints(out, sp, name, isObject, playerInst, crossContinent)
     end
 end
 
----Groups spawn points into areas; returns candidate points (one real spawn near each area's
----middle) with .radius, .count, .name (the most common mob/object there) and .spawns (every spawn
----point in the area, for the map's spawn dots), busiest first.
+---Groups spawn points into areas, busiest first. Each has a real spawn near its middle plus
+---.radius, .count, .name (most common mob/object) and .spawns (every point in the area).
 function Objectives.Cluster(points, radius)
     radius = radius or CLUSTER_RADIUS
     local r2 = radius * radius
@@ -114,7 +100,6 @@ end
 -- od (an objective's data table) -> { ["continent|crossContinent"] = { areas, why } }.
 local areaCache = setmetatable({}, { __mode = "k" })
 
--- Where one objective can be done: candidate areas, or nil and why not.
 local function findAreas(od, playerInst, crossContinent)
     local Data = ns.Data
     local code = od[1]
@@ -156,7 +141,6 @@ local function findAreas(od, playerInst, crossContinent)
     return Objectives.Cluster(points, code == "e" and 60 or CLUSTER_RADIUS)
 end
 
--- findAreas, worked out once per objective, continent and crossContinent.
 local function objectiveAreas(od, playerInst, crossContinent)
     local byPlace = areaCache[od]
     if not byPlace then
@@ -173,7 +157,6 @@ local function objectiveAreas(od, playerInst, crossContinent)
     return hit[1], hit[2]
 end
 
----Builds objective stops for open quests.
 ---@param open table[] from QuestLog.GetOpen
 ---@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
 ---@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
@@ -242,8 +225,7 @@ end
 
 -- Cheapest insertion ----------------------------------------------------------------------
 
--- The route as a list of points; hearth marks a leg that starts with the hearthstone, so whatever
--- comes before it does not change its cost.
+-- hearth marks a leg starting with the hearthstone: what comes before doesn't change its cost.
 local function routeSeq(input, legs)
     local seq = { { p = input.start } }
     for _, leg in ipairs(legs) do
@@ -267,8 +249,6 @@ local function bestInsert(D, seq, stop, from)
     return bestC, bestK, bestP
 end
 
--- Extra travel to fit a group's stops into seq (the turn-in after all of its objectives); returns
--- the delta and the new sequence.
 local function groupDelta(D, seq, stops)
     local work = {}
     for i, e in ipairs(seq) do work[i] = e end
@@ -288,7 +268,6 @@ local function groupDelta(D, seq, stops)
     return total, work
 end
 
----Picks which groups join the route.
 ---@param input table the turn-in-only solver input
 ---@param legs table[] its solved legs
 ---@param mode "off"|"along"|"all"
@@ -313,7 +292,6 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     end
 
     local seq = routeSeq(input, legs)
-    -- The dungeon goal's quests come whatever they cost; the rest are weighed against the route with them.
     local rest = {}
     for _, g in ipairs(groups) do
         if force[g.quest.questID] then
@@ -342,8 +320,7 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
         local d, work = groupDelta(D, seq, o.full)
         local stops = o.full
         if d > limitSec and o.g.turnin then
-            -- Too far with the turn-in: maybe the objectives alone fit (the turn-in joins the route
-            -- once the quest is complete).
+            -- Too far with the turn-in: maybe the objectives alone fit.
             local d2, work2 = groupDelta(D, seq, o.g.stops)
             if d2 <= limitSec then d, work, stops = d2, work2, o.g.stops end
         end
@@ -359,7 +336,6 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     return chosen, left
 end
 
--- Quest data read again (Questie reloaded it): spawns may have moved.
 ns.On("DATA_READY", function() wipe(areaCache) end)
 
 return Objectives

@@ -1,25 +1,7 @@
--- Walking paths from Shortest Path Forever (SPF), when it is installed and the `walkingPaths`
--- setting is on: real running distances along SPF's walking maps (baked from the game's terrain),
--- so the planner stops pricing walks as straight lines through mountains, and the bends of each
--- walk, so the maps and the arrow follow the way round. Without SPF, or with the setting off,
--- nothing here answers and everything keeps straight lines times the ground path factor.
---
--- Only SPF's query functions are used (ShortestPathForever.API, version 1 or 2: EstimateWalks,
--- WalkPath, NavVersion). Its own guidance (NavigateRoute, Navigate) is never touched.
---
---   costs  after each route, one EstimateWalks search from each point the route walks from (the
---          start, the hearth, every stop) to the stops' spawns and the nearest flight points and
---          docks. Answers are kept for the session per CELL-yard square, dropped when SPF's walking
---          data changes. When they move a walk's price well off the straight-line guess, the route
---          is planned again (Route.Refine, at most every REPLAN_GAP seconds).
---   paths  WalkPath for the route's next walks, for the world map to draw with their bends.
---   live   WalkPath from where you stand to where the arrow points, asked again as you move on
---          (every LIVE_MOVE yards) or stray from it. The arrow and the minimap line head for its
---          next bend still ahead (Walks.Steer, Util.PathAhead).
---
--- SPF runs one search per owner at a time and answers later, under its own frame budget and never
--- in combat, so each kind of request waits in its own queue. Fires "WALKS_UPDATED" when paths
--- arrive or the bend to head for changes.
+-- Optional walking distances and paths from Shortest Path Forever (SPF), so walks aren't priced or
+-- drawn as straight lines through mountains. Only SPF's query API is used, never its guidance.
+-- SPF runs one search per owner at a time and answers later, never in combat, so each kind of
+-- request waits in its own queue. Fires "WALKS_UPDATED".
 local _, ns = ...
 
 local Walks = {}
@@ -69,14 +51,12 @@ local function api()
     return A
 end
 
--- Reads whether walking paths are in use into `active`, which the hot lookups check. Called on
--- each route, each live-path tick and each setting change, so SPF appearing or going is noticed.
+-- Called on each route, live-path tick and setting change, so SPF appearing or going is noticed.
 local function refresh()
     active = (S():Get("walkingPaths") and api() ~= nil) and true or false
     return active
 end
 
----Walking paths are in use: SPF is there and the setting is on.
 function Walks.Active() return refresh() end
 
 local function keyOf(p)
@@ -92,7 +72,6 @@ local function straight(a, b)
     return sqrt(dx * dx + dy * dy)
 end
 
--- A route point as SPF names places: a uiMapID and 0-1 position on it.
 local function place(p)
     local map, x, y = ns.Flights.MapPosition(p)
     -- SPF refuses a whole search for one place off its map.
@@ -100,7 +79,6 @@ local function place(p)
     return { map = map, x = x, y = y }
 end
 
--- An SPF place back as a world point.
 local function world(pl)
     if type(pl) ~= "table" or type(pl.map) ~= "number" then return nil end
     local x, y, inst = ns.HBD:GetWorldCoordinatesFromZone(pl.x, pl.y, pl.map)
@@ -148,7 +126,6 @@ local function forget()
     surprised = false
 end
 
--- Drops what was learnt when SPF's walking data changes (a new SPF version).
 local function checkVersion(A)
     local ok, v = false, nil
     if type(A.NavVersion) == "function" then ok, v = pcall(A.NavVersion) end
@@ -160,15 +137,13 @@ local function checkVersion(A)
     navVersion = v
 end
 
----Yards to walk from a to b along SPF's walking map, once known: a number, false when SPF found no
----way, nil when not known (or walking paths are off).
+---Yards along SPF's walking map: false when it found no way, nil when not known yet.
 function Walks.Yards(a, b)
     if not active or a.inst ~= b.inst then return nil end
     return lookup(keyOf(a), keyOf(b))
 end
 
----Seconds to walk from a to b along SPF's walking map at your ground speed, or nil where it isn't
----known or SPF found no way (callers keep their straight-line guess: Flights.WalkTime).
+---nil where unknown; callers then keep their straight-line guess (Flights.WalkTime).
 function Walks.Time(a, b)
     local y = Walks.Yards(a, b)
     if y then return y / ns.Flights.GroundSpeed() end
@@ -177,7 +152,7 @@ end
 
 -- Requests ------------------------------------------------------------------------------------
 
--- Starts an SPF request: true, or false and why SPF refused it ("error" when it raised).
+-- Returns true, or false and why SPF refused ("error" when it raised).
 local function ask(fn, ...)
     local ok, cancel, why = pcall(fn, ...)
     if ok and cancel then return true end
@@ -185,8 +160,7 @@ local function ask(fn, ...)
     return false, ok and why or "error"
 end
 
--- Puts a refused job back when SPF will take it later: after combat (PLAYER_REGEN_ENABLED pumps
--- the queues again) or a moment after it finishes loading. true when it did.
+-- Requeues a job SPF can take later: after combat, or once it has finished loading.
 local function later(q, job, why, pump)
     if why ~= "combat" and why ~= "loading" then return false end
     table.insert(q, 1, job)
@@ -228,7 +202,6 @@ local function record(job, answer, reason)
     end
 end
 
--- Starts the next search, unless one is under way.
 local function pumpCosts()
     if costJob then return end
     local A = active and api()
@@ -284,8 +257,7 @@ local function pumpCosts()
     tryReplan()
 end
 
--- Queues a search from each point the route walks from to the places it may walk to: the stops'
--- spawns, and the flight points and docks the planner would walk to from there.
+-- Queues searches from each point the route walks from to the places it may walk to.
 local function collect(route)
     if not route or #route.legs == 0 then return end
     local A = active and api()
@@ -363,8 +335,6 @@ local function setPath(a, b, pts)
     paths[ka][keyOf(b)] = pts
 end
 
----The bends of the walk from a to b, as world points from a's end to b's, once SPF has found them;
----nil otherwise.
 function Walks.Path(a, b)
     if not active or not (a and b) or a.inst ~= b.inst then return nil end
     return knownPath(a, b) or nil
@@ -402,8 +372,7 @@ local function pumpPaths()
     end
 end
 
--- Queues paths for the walks of the route's next few legs. The walk from where you stand is the
--- live path's.
+-- The walk from where you stand is left to the live path.
 local function collectPaths(route)
     if not route or #route.legs == 0 or not S():On("mapLine") then return end
     wipe(pathQueue)
@@ -429,8 +398,6 @@ end
 
 -- Live path and steering ----------------------------------------------------------------------
 
--- Where the arrow points now (the stop, or the flight master or dock on the way), when it is a walk
--- from here on this continent.
 local function liveTarget()
     local leg = ns.Route.Next()
     if not leg or leg.viaHearth or ns.Flights.OnTaxi() then return nil end
@@ -464,7 +431,6 @@ local function requestLive(A, target, me)
     end
 end
 
--- Keeps the live path current; fires WALKS_UPDATED (once) when it or the bend to head for changes.
 local function updateLive()
     local A = refresh() and api()
     local target = A and type(A.WalkPath) == "function" and liveTarget()
@@ -509,10 +475,8 @@ function Walks.LivePath(target)
     return live.points
 end
 
----Where to head for now on the way to target: the live path's next bend still ahead, the yards
----left along the path, and the bend's index. nil (and maybe the yards) when you should head
----straight for target: no path yet, you left it, or only the target itself is left. px, py, pinst:
----where you stand, when the caller has it already.
+---The live path's next bend ahead, the yards left along the path and the bend's index. A nil bend
+---means head straight for target. px, py, pinst: your position, when the caller has it.
 ---@return table? bend, number? yards, integer? index
 function Walks.Steer(target, px, py, pinst)
     local pts = Walks.LivePath(target)
@@ -529,7 +493,6 @@ function Walks.Steer(target, px, py, pinst)
     return nil, remaining
 end
 
----Prints what walking paths are doing, for /qr debug.
 function Walks.Diagnose()
     local A = api()
     if not A then

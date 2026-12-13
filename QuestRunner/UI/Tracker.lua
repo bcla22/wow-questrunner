@@ -1,23 +1,5 @@
--- Turn-in tracker: a movable overlay (like Questie's quest tracker) listing the route's stops in
--- order, the quests at each with their XP and money, live travel times or distances, and the stops
--- just finished (ticked off for a minute and a half). The title counts what's left; its tooltip has
--- what this run has done. A line under the title says what to do next; after a re-plan that
--- changes the route a short notice says how. When the route is done it shows the run's summary.
--- Drag by the title; click the title to collapse; click a stop to go there next; right-click the
--- title or a stop for a menu (UI/Menu.lua). An objective stop is listed under its quest's name, the
--- objective and its progress on the line below; so is a turn-in stop for one quest, with the NPC
--- (and the reward) below. A stop that hands in several quests is listed under the NPC. Hover a quest for its objectives, text and turn-in
--- NPC; click it to open it in the quest log. The notes at the bottom (quests left out of the route)
--- explain themselves on hover, and clicking one offers the fix: tick the quest, open it, restore it.
--- When the route is empty because Along the way left every open quest out as too far, the tracker
--- stays up (`trackerStayOpen`) to say so and offers a click that switches to All. Drag the corner grip to resize: the width is kept, the
--- height is the most it grows to (scroll for the rest). Compact mode shows only the next stops.
--- Under the title, a small switch (Turn-ins / Along the way / All) sets the `objectives` setting.
--- While preparing for dungeons (Core/Goal.lua) the first row says so ("Preparing: The Deadmines,
--- then Wailing Caverns, 2 of 4 quests"); hover it for each dungeon's progress and the quests left
--- out and why, click it to stop preparing. Pickup
--- stops are listed under the quest to pick up (or the NPC when there are several), and the
--- dungeon's entrance as the last stop.
+-- The movable on-screen tracker: the route's stops, what to do next, recently finished stops and
+-- notes about quests left out. docs/tracker.md describes how it behaves.
 local _, ns = ...
 
 local Tracker = {}
@@ -64,9 +46,7 @@ local function progressText(stop)
     return ""
 end
 
--- An objective stop is listed under its quest's name: the quest is the line, the objective (icon,
--- what to do, progress) goes under it. The objective's own name is left out when it only repeats
--- the quest's.
+-- The objective's own name is left out when it only repeats the quest's.
 local function objectiveText(stop)
     local name = stop.name ~= stop.quest.title and stop.name or ""
     local text = name .. progressText(stop)
@@ -185,7 +165,6 @@ end
 
 local measureInset = 52
 
----@param kind "stop"|"quest"|"note"
 local function addRow(y, kind, text, r, g, b)
     local row = acquireRow()
     local font = kind == "stop" and "GameFontNormal" or "GameFontHighlightSmall"
@@ -210,7 +189,6 @@ local function distanceText(c)
     return d and ns.Util.Yards(d) or nil
 end
 
--- What a stop row shows on its right: travel time, distance, or both (see trackerMeasure).
 -- Distance falls back to time on another continent, where a straight line means nothing.
 local function measureText(row)
     local mode = S():Get("trackerMeasure")
@@ -221,7 +199,6 @@ local function measureText(row)
     return dist and (time .. "  " .. dist) or time
 end
 
----The re-plan notice and when it expires, or nil once it has.
 local function noticeText(route)
     local ch = route and route.change
     if not (ch and ch.significant and S():Get("replanNotice")) then return nil end
@@ -234,7 +211,6 @@ local function noticeText(route)
         ns.Util.Duration(ch.newTime or 0), was), expires
 end
 
----The last MAX_DONE stops finished within DONE_SECONDS, oldest first, and when the oldest expires.
 local function recentDone()
     local done, recent, now = ns.Route.progress.done, {}, GetTime()
     for i = #done, math.max(1, #done - MAX_DONE + 1), -1 do
@@ -312,8 +288,6 @@ local function create()
     f.count:SetPoint("RIGHT")
     f.header = header
 
-    -- The objectives switch, pinned under the title. Refresh sizes the buttons and marks the
-    -- active one.
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", 6, -HEADER_H + 2)
     bar:SetPoint("TOPRIGHT", -6, -HEADER_H + 2)
@@ -351,7 +325,6 @@ local function create()
         f.modeButtons[i] = b
     end
 
-    -- What to do next, pinned under the title (and the switch) so it never scrolls away.
     f.action = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.action:SetPoint("TOPLEFT", 8, -HEADER_H)
     f.action:SetPoint("TOPRIGHT", -8, -HEADER_H)
@@ -360,8 +333,6 @@ local function create()
     f.action:SetWordWrap(true)
     f.actionH = 0
 
-    -- Rows live in a scroll frame below the header, so a shorter tracker scrolls instead of
-    -- spilling over.
     local scroll = CreateFrame("ScrollFrame", nil, f)
     scroll:SetPoint("TOPLEFT", 0, -HEADER_H)
     scroll:SetPoint("BOTTOMRIGHT", 0, 4)
@@ -483,7 +454,6 @@ function Tracker.Refresh()
 
     local collapsedNow = QuestRunnerDB.ui.trackerCollapsed
 
-    -- The objectives switch.
     local showBar = s:Get("trackerModeBar") and not collapsedNow
     frame.modeBar:SetShown(showBar)
     frame.modeH = showBar and MODE_H or 0
@@ -509,7 +479,6 @@ function Tracker.Refresh()
     frame.action:SetPoint("TOPLEFT", 8, -(HEADER_H + frame.modeH))
     frame.action:SetPoint("TOPRIGHT", -8, -(HEADER_H + frame.modeH))
 
-    -- The action line.
     local actionText = (#legs > 0 and s:Get("trackerAction") and not collapsedNow) and C().ActionText(legs[1]) or nil
     frame.actionText = actionText
     if actionText and actionText ~= "" then
@@ -553,8 +522,6 @@ function Tracker.Refresh()
             for _, d in ipairs(recent) do
                 local _
                 if d.objective or #d.quests == 1 then
-                    -- Quest name first, the objective done (or the NPC it was handed in to) under
-                    -- it, or after the name when quest lines are hidden.
                     local title = d.quests[1]
                     local other = title and d.name ~= title
                     local label = title or d.name
@@ -587,9 +554,6 @@ function Tracker.Refresh()
             local r, g, b = 1, 0.82, 0
             if isObj then r, g, b = OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] end
             if i == 1 then r, g, b = 0.3, 1, 0.3 end
-            -- An objective stop, or a turn-in stop for one quest, is named after its quest: the
-            -- objective (or the NPC) goes on the line under it, or after the name when quest lines
-            -- are hidden. A stop that hands in several quests is named after its NPC.
             local single = C().SingleTurnIn(st)
             local pick = C().SinglePickup(st)
             local quest = isObj and st.quest or single
@@ -612,7 +576,6 @@ function Tracker.Refresh()
             local row
             row, y = addRow(y, "stop", ("%d. %s%s"):format(i, tag, label), r, g, b)
             row.leg, row.index = leg, i
-            -- The next stop measures to where you head now (its flight master on a flight leg).
             row.point = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
             if s:Get("trackerDistance") then row.dist:SetText(measureText(row)) end
             local landing = (i == 1) and ns.Flights.InFlightTo() or nil
@@ -663,8 +626,6 @@ function Tracker.Refresh()
         local notes = route and Tracker.Notes(route) or {}
         if #legs == 0 then
             local _
-            -- What the notes below say decides the line: quests too far for Along the way, ready
-            -- quests the route can't take, or nothing left at all.
             local far, leftOver = false, false
             for _, n in ipairs(notes) do
                 if n.far then far = true elseif n.keepsOpen then leftOver = true end
@@ -737,7 +698,6 @@ function Tracker.Refresh()
     frame:Show()
 end
 
----Makes a tracker row stand for a quest: hover for its tooltip, click to open it in the quest log.
 function Tracker.QuestRow(row, q, reason)
     if not (q and q.questID) then return end
     row.quest, row.questReason = q, reason
@@ -753,16 +713,13 @@ local SKIP_ADVICE = {
     ["no known location"] = "The data names the NPC but not where it stands; turn these in yourself.",
 }
 
----The notes at the bottom of the tracker: quests left out of the route, each with an explanation
----(tooltip), the quests concerned, and what clicking does.
 ---@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool,
 ---  keepsOpen = bool (keeps the tracker up on an empty route), action = fn? and click = hint? (a
 ---  left click runs action instead of opening the menu), color = {r, g, b}?, far = bool }
 function Tracker.Notes(route)
     local U = ns.Util
     local notes = {}
-    -- Along the way with nothing else to do leaves every open quest out as too far: offer All, so
-    -- the tracker doesn't just vanish (`trackerStayOpen`).
+    -- Offer All, so the tracker doesn't just vanish (`trackerStayOpen`).
     if route.mode == "along" and #route.legs == 0 and S():Get("trackerStayOpen") then
         local far = {}
         for _, l in ipairs(route.objLeft or {}) do
@@ -843,9 +800,6 @@ end
 
 local function stopPreparing() ns.Goal.Clear() end
 
----The goal line at the top of the tracker while preparing for dungeons, as a note (see
----Tracker.Notes): its tooltip has each dungeon's progress and the quests left out and why; a
----click stops preparing for all of them.
 function Tracker.GoalNote()
     if not ns.Goal.Get() then return nil end
     local st = ns.Goal.state
@@ -885,7 +839,6 @@ function Tracker.GoalNote()
     }
 end
 
----One line for a finished run: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
 function Tracker.Toggle()
     local on = not S():Get("tracker")
     S():Set("tracker", on)

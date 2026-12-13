@@ -1,10 +1,6 @@
--- End-to-end test of the addon outside the game: loads every file in .toc order into a mock client
--- (tests/wow_mock.lua) with a fake Questie/QuestieDB and a small flight fixture instead of
--- Data/*.lua and the real HereBeDragons, then plays a session: waiting for Questie, login, planning, the tracker and its modes, menus, map and minimap drawing,
--- tooltips, nameplates, the quest item button (and combat lockdown), alerts, the broker, turning
--- everything in and the run summary. Run with: python3 tools/run_tests.py
---
--- What it can't see: real API behaviour, textures, layout and fonts. Those need the game.
+-- End-to-end test: loads the addon in .toc order into a mock client (tests/wow_mock.lua) with a
+-- fake Questie and invented data, then plays a session. It can't check real API behaviour,
+-- textures or layout. Run with: python3 tools/run_tests.py
 
 local Mock, files = ...
 local G, H = Mock()
@@ -273,8 +269,7 @@ do
     S:Set("trackerQuests", true)
 end
 
--- A turn-in stop for one quest is listed under the quest's name, the NPC on the line below; a
--- stop that hands in several quests (Marshal Dughan) stays under the NPC.
+-- A turn-in stop for one quest is listed under the quest, one for several under the NPC.
 local function turnInStopRow(many)
     for _, w in ipairs(H.frames) do
         if w._kind == "Button" and w.leg and w.leg.stop.kind ~= "objective" and w:IsVisible() and descendantOf(w, tracker)
@@ -344,9 +339,7 @@ do
     noErrors("objectives switch")
 end
 
--- An empty route: nothing to turn in, and Along the way left every open quest out as too far. The
--- tracker stays up to say so and offers to route them all (trackerStayOpen), instead of hiding. The
--- dungeon quest can't be routed by All, so it isn't counted.
+-- An empty route with every open quest too far keeps the tracker up, offering All.
 do
     local real = Route.current
     local st = real.legs[1].stop
@@ -862,9 +855,8 @@ noErrors("tomtom arrow")
 -- Shortest Path Forever's walking paths ---------------------------------------------------------
 do
     check(not ns.Walks.Active(), "no walking paths without Shortest Path Forever")
-    -- A stand-in for its API: every walk is three times the straight line (a ridge in the way), and
-    -- each path bends through a point beside the middle. Answers come later, as SPF's do. The mock's
-    -- maps are all 1000 yd across from the same corner, so a place is world yards / 1000.
+    -- Every SPF walk is three times the straight line and bends beside the middle; answers come late.
+    -- The mock's maps are all 1000 yd across, so a place is world yards / 1000.
     local calls = { estimates = 0, paths = 0, live = 0 }
     local refuse
     local navVersion = "nav/test"

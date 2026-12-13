@@ -1,9 +1,5 @@
--- Minimap button and data broker entry: what's left and the time it takes at a glance, and what
--- this run has done in the tooltip. Left-click shows or
--- hides the tracker, right-click opens the route menu, Shift-click re-plans. The button can be
--- dragged around the minimap's edge. When a LibDataBroker display (Titan Panel, Bazooka,
--- ChocolateBar, ...) is installed, the same entry appears there; LibDataBroker is optional and only
--- used when another addon has loaded it.
+-- Minimap button and data broker entry. LibDataBroker is optional: only used when another addon
+-- has loaded it.
 local _, ns = ...
 
 local Broker = {}
@@ -16,7 +12,6 @@ local button, ldbObject
 
 local function S() return ns.Settings end
 
----Short status: "4 quests  2 obj  12 min", "done", or "no route".
 function Broker.Text()
     local route = ns.Route.current
     if not route or #route.legs == 0 then

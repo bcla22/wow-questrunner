@@ -118,8 +118,7 @@ step with `ci.yml`. Two hooks run it for you:
 - **Changed something players see?** Update its page in `docs/`. The pages are listed in
   [the index](README.md).
 - **Changed how something works inside?** Update [How it works](how-it-works.md) or the
-  relevant developer page, and the comment at the top of the file you changed: those comments
-  are each module's documentation.
+  relevant developer page. Keep code comments short and about why, not what.
 
 ## Code style
 

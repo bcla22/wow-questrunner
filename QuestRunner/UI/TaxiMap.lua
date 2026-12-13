@@ -1,9 +1,5 @@
--- Flight master map: highlights the flight the route plans from here (sky-blue path through each
--- hop, ringed destination), matching the world map's flight lines.
---
--- Works with both flight map styles: the classic TaxiFrame (TaxiButtonN buttons) and the newer
--- FlightMapFrame (flight point pins on a map canvas). Line ends are anchored to the game's own node
--- buttons/pins, so they line up at any size or scale.
+-- Highlights the planned flight on the flight master's map: both the classic TaxiFrame and the
+-- newer FlightMapFrame.
 local _, ns = ...
 
 local TaxiMap = {}
@@ -55,7 +51,6 @@ local function acquireLine()
     return line
 end
 
--- An outlined segment between two node frames: a dark wide line under a blue one.
 local function link(a, b)
     TaxiMap.stats.segments = TaxiMap.stats.segments + 1
     local under = acquireLine()
@@ -71,7 +66,6 @@ local function link(a, b)
     top:SetDrawLayer("OVERLAY")
 end
 
--- Node frames by taxi slot and by name, for whichever flight map is showing.
 local function collectNodes()
     local bySlot, byName = {}, {}
     if FlightMapFrame and FlightMapFrame:IsShown() and FlightMapFrame.EnumeratePinsByTemplate then
@@ -104,7 +98,6 @@ local function currentSlot()
     end
 end
 
--- Slots from here to the destination, hop by hop.
 local function hopSlots(dest)
     local slots = {}
     local hops = GetNumRoutes and GetNumRoutes(dest) or 1
@@ -130,7 +123,6 @@ local function hopSlots(dest)
     return slots
 end
 
--- The planned flight from this flight point: any flight step departing here, else the next leg's.
 local function plannedFlight(hereName)
     local route = ns.Route.current
     if not route then return nil end
@@ -195,7 +187,6 @@ local function taxiShown()
     return (TaxiFrame and TaxiFrame:IsShown()) or (FlightMapFrame and FlightMapFrame:IsShown())
 end
 
--- Opening a flight master can teach new flight points, which re-plans the route.
 ns.On("ROUTE_UPDATED", function()
     if taxiShown() then TaxiMap.Refresh() end
 end)

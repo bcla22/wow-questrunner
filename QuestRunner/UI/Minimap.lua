@@ -1,15 +1,6 @@
--- Minimap: numbered stop pins (the next stop sticks to the edge when out of range), a line from
--- the player to the next stop, and the next objective's spawn points as small dots. Pins share the
--- tracker's tooltip (UI/Common.lua).
---
--- With Shortest Path Forever's walking paths (Core/Walks.lua) the line follows the live path's
--- bends instead, cut off at the minimap's edge. Its points are placed the way HereBeDragons places
--- pins (HBDPins:GetMinimapView: the view radius, and whether the minimap turns with you), so the
--- line meets the next stop's pin. When the stop is off the minimap, its pin sits on the edge where
--- the path leaves, not in the stop's straight-line direction, so the line still ends on it.
---
--- The line is looked at 20 times a second but drawn again only when what it depends on changed
--- (where you stand, the view, the next pin's place, the live path), and not at all without a route.
+-- Minimap pins, the line to the next stop and the next objective's spawn dots. Pins and the line
+-- are placed the way HereBeDragons places pins (HBDPins:GetMinimapView), so they meet. The line is
+-- checked 20 times a second but drawn again only when something it depends on changed.
 local _, ns = ...
 
 local MinimapUI = {}
@@ -28,8 +19,6 @@ local lines, usedLines = {}, 0
 local nextPin, nextTarget, nextAlpha
 local edgePin -- the next stop's pin where the walking path leaves the minimap
 local lineDirty = true -- the line must be drawn again whatever changed
--- What the line is drawn from, read once per look (sameView): where you stand, the minimap's view,
--- the next pin's offsets and the live path.
 local seen = {}
 MinimapUI.stats = { lines = 0, path = false, edge = false, draws = 0 }
 
@@ -113,7 +102,6 @@ function MinimapUI.Refresh()
             if i == 1 then pin.tex:SetVertexColor(0.3, 1, 0.3)
             elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(1, 0.62, 0.25)
             else pin.tex:SetVertexColor(r, g, b) end
-            -- The next stop's pin sits where to head now: the flight master on a flight leg.
             local c = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
             Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, i == 1)
             if i == 1 then
@@ -142,11 +130,9 @@ local function putLine(x1, y1, x2, y2, r, g, b)
     l:Show()
 end
 
--- The minimap's view for this tick, as HereBeDragons-Pins' drawMinimapPin uses it: where you
--- stand, the view radius, the turn when the minimap rotates, and its shape.
+-- The view as HereBeDragons-Pins' drawMinimapPin uses it.
 local viewX, viewY, viewR, viewSin, viewCos, viewSquare
 
--- A world point as offsets from the minimap's centre, in view radii.
 local function project(p)
     local dx, dy = viewX - p.x, viewY - p.y
     if viewSin then dx, dy = dx * viewCos - dy * viewSin, dx * viewSin + dy * viewCos end
@@ -158,9 +144,8 @@ local function inside(x, y)
     return x * x + y * y <= EDGE * EDGE
 end
 
--- The live walking path from where you stand to the next stop, clipped to the minimap. false when
--- there is no path to draw (the caller draws the straight line instead); else true, and when the
--- stop is off the minimap, the minimap offsets where the path first leaves it.
+-- false when there is no path to draw; else true, plus the offsets where the path first leaves the
+-- minimap when the stop is off it.
 local function drawPath(r, g, b)
     local v = seen
     local pts = v.pts
@@ -179,7 +164,6 @@ local function drawPath(r, g, b)
     local ax, ay = 0, 0
     local exitX, exitY
     for k = ns.Util.PathAhead(pts, px, py) or #pts, #pts do
-        -- The path ends where SPF snapped the stop; the line ends at the stop's pin.
         local bx, by = project(k == #pts and nextTarget or pts[k])
         local x1, y1, x2, y2 = ns.Util.ClipSegment(ax, ay, bx, by, EDGE, viewSquare)
         if x1 then
@@ -192,8 +176,7 @@ local function drawPath(r, g, b)
     return true, exitX, exitY
 end
 
--- Puts the next stop's pin where the walking path leaves the minimap, or back where
--- HereBeDragons places it (ox nil). Widgets are only touched when something changed.
+-- ox nil puts the pin back where HereBeDragons places it. Widgets are only touched on a change.
 local edgeLeg, edgeX, edgeY
 local function placeEdgePin(ox, oy)
     if not ox then
@@ -226,7 +209,6 @@ local function placeEdgePin(ox, oy)
     return true
 end
 
--- Reads what the line depends on into `seen`; true when nothing changed since it was last drawn.
 local function sameView()
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
     local radius, rotating
