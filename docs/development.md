@@ -39,6 +39,7 @@ Run from the repository root. `make help` lists them all.
 | Target | Does |
 |---|---|
 | `make test` | Lua syntax check of every addon file, solver and Util tests, an end-to-end run of the whole addon in a mock client, the release notes tests, and the docs check |
+| `make coverage` | Line coverage of `QuestRunner/` by the Lua tests, written to `build/coverage/`. See [Coverage](#coverage). |
 | `make lint` | luacheck over the addon and tests (config in [`.luacheckrc`](../.luacheckrc)) |
 | `make check` | Exactly what CI runs: luacheck, then `make test` ([`tools/check.sh`](../tools/check.sh)) |
 | `make hooks` | Turn on the git pre-commit hook, which runs `make check` on what is staged |
@@ -80,14 +81,20 @@ happens. `/qr debug` dumps the current route. See
 | Syntax | every `QuestRunner/**/*.lua` | Compiles under Lua 5.1 |
 | Solver | [`tests/test_solver.lua`](../tests/test_solver.lua) | `Core/Solver.lua`: exact and heuristic results, candidates, hearth, precedence |
 | Util | [`tests/test_util.lua`](../tests/test_util.lua) | `Core/Util.lua`: text formatting, next-action sentences, route change detection, dashed-line geometry |
-| End to end | [`tests/test_addon.lua`](../tests/test_addon.lua) with [`tests/wow_mock.lua`](../tests/wow_mock.lua) | Loads every file in `.toc` order into a mock client, with a fake Questie and invented data, and plays a session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, turn-ins and the summary |
+| End to end | [`tests/test_addon.lua`](../tests/test_addon.lua) with [`tests/wow_mock.lua`](../tests/wow_mock.lua) | Loads every file in `.toc` order into a mock client, with a fake Questie and invented data, and plays a session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, the flight master's map and flights, the hearthstone, zoning, auto turn-in window by window (gossip, greeting, progress, reward), the classic quest log API, turn-ins and the summary |
 | Docs | [`tools/build_docs.py`](../tools/build_docs.py) `--check` | The settings reference matches `Core/Settings.lua`. Every relative link, anchor and image in `README.md` and `docs/` resolves. |
+
+The end-to-end test also checks that every game event the addon registers is fired at least once:
+the mock records each `RegisterEvent` and each fired event, and the last check names any event
+nothing fired. A handler can't go untried, as the auto turn-in's reward choice once did.
 
 When you change things:
 
 - **The solver:** add cases to `tests/test_solver.lua`.
 - **`Core/Util.lua`:** add cases to `tests/test_util.lua`.
 - **A feature:** extend the scenario in `tests/test_addon.lua`.
+- **A new event handler:** fire its event in `tests/test_addon.lua` with realistic state and check
+  what the handler does, or `make test` fails.
 - **A new widget method:** add it to `tests/wow_mock.lua` too. The mock is strict, and errors on
   widget methods it doesn't know, so typos don't pass silently.
 
@@ -111,6 +118,21 @@ step with `ci.yml`. Two hooks run it for you:
   registers a Stop hook ([`.claude/hooks/stop-check.sh`](../.claude/hooks/stop-check.sh)). If the
   checks fail, it hands the output back and Claude keeps working until they pass, giving up after
   six tries in a row. If luacheck or lupa is missing, it says so and doesn't block.
+
+### Coverage
+
+`make coverage` ([`tools/coverage.py`](../tools/coverage.py)) runs the solver, Util and end-to-end
+tests again with a line hook in every Lua runtime and coroutine, and writes:
+
+- `build/coverage/report.txt`: each file's executable lines, how many ran, the percentage, and the
+  line numbers that never ran.
+- `build/coverage/src/<file>.txt`: each source file with every line marked `>` (ran), `!` (never
+  ran) or blank (no code).
+
+It covers `QuestRunner/` except `Libs/` and `Data/`. Which lines hold code is read from the compiled
+bytecode, so comments, blank lines and the closing `end` of a function don't count. It takes about
+a minute and a half (the solver tests are slow under a line hook) and isn't part of `make test` or
+CI: use it to find what the tests never reach. `build/` is not tracked.
 
 ## Keeping the docs current
 
