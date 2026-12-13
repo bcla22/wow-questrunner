@@ -259,7 +259,7 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
 - Player-facing text is plain English and explains what to do, as the existing messages do. It goes
   through `ns.L` with the English sentence as the key (`L["no route."]`); text with values is one
   format string (`L["Fly %s to %s"]:format(a, b)`), never fragments joined with `..`. Settings
-  text stays plain in `Core/Settings.lua` and is translated where it is shown. Run `make locales`
+  text stays plain in `Core/Settings.lua`, which translates it as it is defined. Run `make locales`
   after changing text (`make test` fails until `Locales/enUS.lua` matches). `ns.Debug` output and
   the `/qr debug` dump stay English. See docs/development.md#translating.
 - No logic on display text. Never compare or pattern-match text the player reads, ours or the

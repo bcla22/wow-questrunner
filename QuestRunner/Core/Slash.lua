@@ -7,7 +7,7 @@ local HELP = {
     L["/qr list - show/hide the turn-in tracker"],
     L["/qr objectives [off|along|all] - open quest objectives in the route"],
     L["/qr dungeon [name|remove name|off] - prepare for dungeons: list them, add one, take one off, or stop"],
-    L["/qr config [page] - open the settings (pages: route, tracker, map, guidance, alerts, turnin)"],
+    L["/qr config [page] - open the settings (pages: %s)"],
     L["/qr set <key> <value> - change a setting (/qr get lists keys)"],
     L["/qr get [key|page] - show settings, all or one page"],
     L["/qr reset - restore default settings"],
@@ -17,7 +17,14 @@ local HELP = {
     L["/qr announce - post the route to party or raid chat"],
 }
 
-local function findOne(text, action)
+-- The settings pages /qr config opens, "main" aside.
+local function pageKeys()
+    local keys = {}
+    for _, p in ipairs(ns.Settings.pages) do if p.key ~= "main" then keys[#keys + 1] = p.key end end
+    return table.concat(keys, ", ")
+end
+
+local function findOne(text, message)
     local found = ns.Goal.Find(text)
     if #found == 1 then return found[1] end
     if #found == 0 then
@@ -28,7 +35,7 @@ local function findOne(text, action)
             if i > 8 then names[#names + 1] = "..."; break end
             names[#names + 1] = f.name
         end
-        ns.Print(action:format(text, table.concat(names, L[", "])))
+        ns.Print(message:format(text, table.concat(names, L[", "])))
     end
     return nil
 end
@@ -156,7 +163,7 @@ local function listSettings(filter)
         if not filter or d.key == filter or (onePage and d.page == filter) then
             if not (filter and not onePage) and d.page ~= lastPage then
                 lastPage = d.page
-                ns.Print(("|cffffd100%s|r (/qr config %s)"):format(L[S.Page(d.page).name], d.page))
+                ns.Print(("|cffffd100%s|r (/qr config %s)"):format(S.Page(d.page).name, d.page))
             end
             local extra = ""
             if d.type == "choice" then
@@ -168,7 +175,7 @@ local function listSettings(filter)
             elseif d.type == "bool" then
                 extra = " [on|off]"
             end
-            ns.Print(("%s = %s%s  |cff888888%s|r"):format(d.key, ns.Settings:Describe(d.key), extra, L[d.label]))
+            ns.Print(("%s = %s%s  |cff888888%s|r"):format(d.key, ns.Settings:Describe(d.key), extra, d.label))
         end
     end
 end
@@ -202,7 +209,7 @@ SlashCmdList.QUESTRUNNER = function(msg)
     elseif cmd == "config" or cmd == "options" then
         local key = rest:lower()
         if not ns.SettingsPanel.Open(key ~= "" and key or nil) and key ~= "" then
-            ns.Print(L["no settings page \"%s\"; the pages are route, tracker, map, guidance, alerts and turnin."]:format(key))
+            ns.Print(L["no settings page \"%s\"; the pages are %s."]:format(key, pageKeys()))
         end
     elseif cmd == "set" then
         local key, value = rest:match("^(%S+)%s+(.+)$")
@@ -231,7 +238,7 @@ SlashCmdList.QUESTRUNNER = function(msg)
         ns.MapLines.Diagnose()
         ns.Walks.Diagnose()
     else
-        for _, line in ipairs(HELP) do ns.Print(line) end
+        for _, line in ipairs(HELP) do ns.Print(line:format(pageKeys())) end
     end
 end
 

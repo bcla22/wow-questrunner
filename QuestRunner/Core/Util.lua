@@ -1,13 +1,10 @@
 -- Pure Lua like the solver: no game API calls, so tests/test_util.lua can run it outside the client.
 local _, ns = ...
-ns = ns or {}
 
 local Util = {}
 ns.Util = Util
 
--- Translations (Locales/Locale.lua); the English keys themselves when run outside the game.
--- (A key's " [context]" is dropped from its English text, as Locales/Locale.lua does.)
-local L = ns.L or setmetatable({}, { __index = function(_, key) return (key:gsub(" %[[^%]]*%]$", "")) end })
+local L = ns.L
 
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 
@@ -57,8 +54,8 @@ function Util.Money(copper)
     return table.concat(parts, " ")
 end
 
--- The two forms of each counted word: one, and any other number. A language with more plural forms
--- than English picks the wording that reads best for both.
+-- One form for 1 and one for any other number: a language with more plural forms than English
+-- picks the wording that reads best for both.
 local PLURALS = {
     quest = { L["%d quest"], L["%d quests"] },
     stop = { L["%d stop"], L["%d stops"] },
@@ -68,17 +65,15 @@ local PLURALS = {
     ["open quest"] = { L["%d open quest"], L["%d open quests"] },
 }
 
----"3 quests", "1 quest". word is one of the words in PLURALS above.
+---"3 quests", "1 quest".
 function Util.Plural(n, word)
-    local forms = PLURALS[word]
-    if not forms then return ("%d %s%s"):format(n, word, n == 1 and "" or "s") end
+    local forms = assert(PLURALS[word], word)
     return forms[n == 1 and 1 or 2]:format(n)
 end
 
 local VERB = { kill = L["Kill %s"], item = L["Collect %s"], object = L["Use %s"], event = L["Explore %s"] }
 
----The text with its first letter in lower case, for the middle of a sentence ("Flying to X, then
----turn in ..."). Only an ASCII letter is changed: other scripts are left as they are.
+-- For the middle of a sentence ("Flying to X, then turn in ..."). ASCII only: other scripts pass through.
 function Util.LowerFirst(text)
     return (text:gsub("^%u", string.lower))
 end

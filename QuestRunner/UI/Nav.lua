@@ -88,7 +88,7 @@ local function legTitle(leg, label)
     if leg.stop.kind == "entrance" then return L["QuestRunner: entrance of %s"]:format(leg.stop.name) end
     local n = #leg.stop.quests
     if leg.stop.kind == "pickup" then return L["QuestRunner: %s (pick up %d)"]:format(leg.stop.name, #leg.stop.pickups) end
-    return (n == 1 and L["QuestRunner: %s (%d quest)"] or L["QuestRunner: %s (%d quests)"]):format(leg.stop.name, n)
+    return L["QuestRunner: %s (%s)"]:format(leg.stop.name, ns.Util.Plural(n, "quest"))
 end
 
 local BEND_ARRIVAL = 10 -- yd: TomTom's arrival distance at a bend of the path (no hijack API)

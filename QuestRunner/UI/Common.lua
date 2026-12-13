@@ -148,8 +148,8 @@ function Common.LegTooltip(tt, leg, index, opts)
         if st.chosenBy == "goal" then
             add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
             if st.quest.group then
-                add(tt, L["%s: you may need help. It's routed anyway because it leads to %s."]:format(
-                    ns.QuestLog.GroupText(st.quest.group, true), st.goal or L["the dungeon"]), 1, 0.82, 0)
+                add(tt, L["You may need help with this %s. It's routed anyway because it leads to %s."]:format(
+                    ns.QuestLog.GroupText(st.quest.group), st.goal or L["the dungeon"]), 1, 0.82, 0)
             end
         elseif st.chosenBy == "all" then
             add(tt, L["In the route because objectives are set to all open quests."], 0.6, 0.8, 0.6)

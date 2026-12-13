@@ -166,8 +166,8 @@ different things, a context at the end of the key, in square brackets after a sp
 apart and is dropped from the English: `L["%ds [silver]"]` beside the seconds' `L["%ds"]`.
 
 Settings text (page and section names, labels, tips, choice labels) stays plain English in
-[`Core/Settings.lua`](../QuestRunner/Core/Settings.lua), so `make docs` can read it, and is
-translated where it is shown: `L[d.label]` in the settings panel and `/qr` commands. Command
+[`Core/Settings.lua`](../QuestRunner/Core/Settings.lua) and is translated as each setting is
+defined; `make docs` reads it with a stand-in `L` that keeps the English. Command
 names, setting keys and values (`/qr set objectives all`) are the same in every language.
 
 **Rules.**
@@ -176,7 +176,7 @@ names, setting keys and values (`/qr set objectives all`) are the same in every 
   joined with `..`: word order differs between languages. WoW's `string.format` accepts `%2$s`,
   so a translation can reorder the values.
 - Counted words go through `Util.Plural(n, word)`, which has a one and an other form of each
-  word (`L["%d quest"]`, `L["%d quests"]`).
+  word (`L["%d quest"]`, `L["%d quests"]`); a word it doesn't list is an error.
 - No logic on text: a reason the code needs to act on carries a code (`why.code` in
   `Core/Goal.lua`, Stops' reason code), and game objects are matched by id (see
   [Names and the client's language](quest-data.md#names-and-the-clients-language)).

@@ -18,8 +18,8 @@ local function refreshAll()
     for _, w in ipairs(widgets) do w:Refresh() end
 end
 
--- A tooltip with a title and text, both already translated.
-local function addTooltipText(frame, title, text)
+local function addTooltip(frame, title, text)
+    if not text then return end
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(title)
@@ -27,11 +27,6 @@ local function addTooltipText(frame, title, text)
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", GameTooltip_Hide)
-end
-
-local function addTooltip(frame, d)
-    if not d.tip then return end
-    addTooltipText(frame, L[d.label], L[d.tip])
 end
 
 local function applyEnabled(holder, d, label, controls)
@@ -49,9 +44,9 @@ local function checkbox(parent, d, x, y)
     cb:SetSize(24, 24)
     local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-    label:SetText(L[d.label])
+    label:SetText(d.label)
     cb:SetScript("OnClick", function(self) ns.Settings:Set(d.key, self:GetChecked() and true or false) end)
-    addTooltip(cb, d)
+    addTooltip(cb, d.label, d.tip)
     function cb:Refresh()
         self:SetChecked(ns.Settings:Get(d.key))
         applyEnabled(self, d, label, { self })
@@ -62,7 +57,7 @@ end
 local function choice(parent, d, x, y)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("TOPLEFT", x + 4, y - 5)
-    label:SetText(L[d.label])
+    label:SetText(d.label)
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     btn:SetSize(230, 22)
     btn:SetPoint("TOPLEFT", WIDGET_X, y)
@@ -75,10 +70,10 @@ local function choice(parent, d, x, y)
         if idx > #d.choices then idx = 1 elseif idx < 1 then idx = #d.choices end
         ns.Settings:Set(d.key, d.choices[idx].value)
     end)
-    addTooltipText(btn, L[d.label], (d.tip and (L[d.tip] .. "\n") or "") .. L["Left-click: next option. Right-click: previous."])
+    addTooltip(btn, d.label, (d.tip and (d.tip .. "\n") or "") .. L["Left-click: next option. Right-click: previous."])
     function btn:Refresh()
         local cur = ns.Settings:Get(d.key)
-        for _, c in ipairs(d.choices) do if c.value == cur then self:SetText(L[c.label]) end end
+        for _, c in ipairs(d.choices) do if c.value == cur then self:SetText(c.label) end end
         applyEnabled(self, d, label, { self })
     end
     return btn, 28
@@ -87,7 +82,7 @@ end
 local function number(parent, d, x, y)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("TOPLEFT", x + 4, y - 5)
-    label:SetText(L[d.label])
+    label:SetText(d.label)
     local minus = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     minus:SetSize(26, 22)
     minus:SetPoint("TOPLEFT", WIDGET_X, y)
@@ -101,8 +96,8 @@ local function number(parent, d, x, y)
     plus:SetText("+")
     minus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) - d.step) end)
     plus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) + d.step) end)
-    addTooltip(minus, d)
-    addTooltip(plus, d)
+    addTooltip(minus, d.label, d.tip)
+    addTooltip(plus, d.label, d.tip)
     local holder = {}
     function holder:Refresh()
         local v = ns.Settings:Get(d.key)
@@ -134,7 +129,7 @@ end
 
 local function buildPage(p, isMain)
     local frame = CreateFrame("Frame", isMain and "QuestRunnerSettingsPanel" or nil)
-    frame.name = isMain and p.name or L[p.name] -- the main page's name is the addon's, which the sub-pages point to
+    frame.name = p.name
 
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 4, -4)
@@ -146,13 +141,13 @@ local function buildPage(p, isMain)
 
     local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -12)
-    title:SetText(isMain and ("QuestRunner |cff888888" .. ns.version .. "|r") or ("QuestRunner: " .. L[p.name]))
+    title:SetText(isMain and ("QuestRunner |cff888888" .. ns.version .. "|r") or ("QuestRunner: " .. p.name))
     local sub = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetPoint("RIGHT", content, "RIGHT", -16, 0)
     sub:SetJustifyH("LEFT")
     sub:SetWordWrap(true)
-    sub:SetText(isMain and L[p.desc] or L["%s  Changes apply immediately."]:format(L[p.desc]))
+    sub:SetText(isMain and p.desc or L["%s  Changes apply immediately."]:format(p.desc))
 
     local y = -56
     local function header(text)
@@ -169,7 +164,7 @@ local function buildPage(p, isMain)
     end
 
     for si, sec in ipairs(p.sections) do
-        header(L[sec.name])
+        header(sec.name)
         for _, d in ipairs(sec.defs) do
             local w, h = BUILDERS[d.type](content, d, 16 + depth(d) * INDENT, y)
             widgets[#widgets + 1] = w
@@ -181,13 +176,13 @@ local function buildPage(p, isMain)
             header(L["Pages"])
             for _, other in ipairs(ns.Settings.pages) do
                 if other.key ~= "main" then
-                    local b = button(content, L[other.name], 170, function() Panel.Open(other.key) end)
+                    local b = button(content, other.name, 170, function() Panel.Open(other.key) end)
                     b:SetPoint("TOPLEFT", 16, y)
                     local desc = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                     desc:SetPoint("LEFT", b, "RIGHT", 10, 0)
                     desc:SetPoint("RIGHT", content, "RIGHT", -16, 0)
                     desc:SetJustifyH("LEFT")
-                    desc:SetText(L[other.desc])
+                    desc:SetText(other.desc)
                     y = y - 28
                 end
             end
@@ -223,7 +218,7 @@ local function build()
                 mainCategory = Settings.RegisterCanvasLayoutCategory(frame, p.name)
                 entry.category = mainCategory
             elseif Settings.RegisterCanvasLayoutSubcategory then
-                entry.category = Settings.RegisterCanvasLayoutSubcategory(mainCategory, frame, L[p.name])
+                entry.category = Settings.RegisterCanvasLayoutSubcategory(mainCategory, frame, p.name)
             end
         elseif InterfaceOptions_AddCategory then
             if not isMain then frame.parent = "QuestRunner" end

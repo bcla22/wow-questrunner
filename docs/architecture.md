@@ -80,7 +80,7 @@ changes apply without a reload. Stored values that no longer validate are droppe
 ## Text and languages
 
 Player-facing text goes through `ns.L`, keyed by the English text, with one file per language in
-`Locales/`; settings text is translated where it is shown. Nothing decides anything by reading
+`Locales/`; settings text is translated as it is defined. Nothing decides anything by reading
 display text, ours or the game's: reasons carry codes, and units, flight points and objectives
 are matched by id or by digits. See [Translating](development.md#translating).
 

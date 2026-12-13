@@ -92,17 +92,16 @@ end
 
 local GROUP_TAGS = { [1] = "elite", [41] = "pvp", [62] = "raid", [81] = "dungeon", [88] = "raid", [89] = "raid" }
 local GROUP_TEXT = {
-    elite = { L["elite or group quest"], L["Elite or group quest"] },
-    pvp = { L["PvP quest"], L["PvP quest"] },
-    raid = { L["raid quest"], L["Raid quest"] },
-    dungeon = { L["dungeon quest"], L["Dungeon quest"] },
-    size = { L["group quest (%d players)"], L["Group quest (%d players)"] },
+    elite = L["elite or group quest"],
+    pvp = L["PvP quest"],
+    raid = L["raid quest"],
+    dungeon = L["dungeon quest"],
+    size = L["group quest (%d players)"],
 }
 
-function QL.GroupText(group, capital)
-    local forms = group and GROUP_TEXT[group.kind]
-    if not forms then return "" end
-    return forms[capital and 2 or 1]:format(group.size or 0)
+function QL.GroupText(group)
+    local text = group and GROUP_TEXT[group.kind]
+    return text and text:format(group.size or 0) or ""
 end
 
 local function readGroupReason(i, questID)

@@ -256,17 +256,8 @@ end
 
 local function joinNames(names, order)
     if #names <= 1 then return names[1] or L["a dungeon"] end
-    local text = names[1]
-    for i = 2, #names do
-        if order == "picked" then
-            text = L["%s, then %s"]:format(text, names[i])
-        elseif i < #names then
-            text = L["%s, %s"]:format(text, names[i])
-        else
-            text = L["%s and %s"]:format(text, names[i])
-        end
-    end
-    return text
+    if order == "picked" then return table.concat(names, L[", then "]) end
+    return L["%s and %s"]:format(table.concat(names, L[", "], 1, #names - 1), names[#names])
 end
 Goal.JoinNames = joinNames
 
@@ -420,7 +411,7 @@ function Goal.ListDungeons()
             levelLow = st.levelLow, levelHigh = st.levelHigh, label = name }
         if st.levelLow then
             entry.label = L["%s (%s)"]:format(name, st.levelLow == st.levelHigh and tostring(st.levelLow)
-                or L["%d-%d"]:format(st.levelLow, st.levelHigh))
+                or ("%d-%d"):format(st.levelLow, st.levelHigh))
         end
         if st.total > 0 then
             out[#out + 1] = entry

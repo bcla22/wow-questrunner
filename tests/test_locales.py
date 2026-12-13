@@ -4,6 +4,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
 import build_locales  # noqa: E402
@@ -26,12 +27,9 @@ class Translations(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = pathlib.Path(d) / "deDE.lua"
             path.write_text('local L = ns.NewLocale("deDE")\nif not L then return end\n' + body, encoding="utf-8")
-            old, build_locales.LOCALES = build_locales.LOCALES, pathlib.Path(d)
-            old_repo, build_locales.REPO = build_locales.REPO, pathlib.Path(d)
-            try:
+            with mock.patch.object(build_locales, "LOCALES", pathlib.Path(d)), \
+                    mock.patch.object(build_locales, "REPO", pathlib.Path(d)):
                 return build_locales.check_translations(["Fly %s to %s", "no route."])
-            finally:
-                build_locales.LOCALES, build_locales.REPO = old, old_repo
 
     def test_good(self):
         self.assertEqual(self.check('L["Fly %s to %s"] = "Flieg von %s nach %s"\nL["no route."] = "keine Route."\n'), [])

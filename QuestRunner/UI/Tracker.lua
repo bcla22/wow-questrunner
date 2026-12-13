@@ -27,6 +27,8 @@ local OBJ_ICON = {
     event = "|TInterface\\Icons\\INV_Misc_Map_01:12:12:0:0|t ",
 }
 local OBJ_COLOR = { 1, 0.62, 0.25 }
+local HEARTH_TAG = "|cff66ccff" .. L["[H]"] .. "|r "
+local WHEN_DONE = "  |cff999999" .. L["(when done)"] .. "|r"
 local NOTE_COLOR = { 0.6, 0.6, 0.6 }
 local GO_COLOR = { 0.3, 1, 0.3 }
 local MODE_H = 16          -- height of the objectives switch under the title
@@ -205,11 +207,13 @@ local function noticeText(route)
     if not (ch and ch.significant and S():Get("replanNotice")) then return nil end
     local expires = (ch.at or 0) + NOTICE_SECONDS
     if GetTime() >= expires then return nil end
-    local was = ch.prevTime and ch.newTime and math.abs(ch.prevTime - ch.newTime) >= 30
-        and L[" (was %s)"]:format(ns.Util.Duration(ch.prevTime)) or ""
-    local what = ch.nextChanged and L["new next stop"] or (ch.added > 0 and ("+" .. ns.Util.Plural(ch.added, "stop")) or L["new order"])
-    return L["Route re-planned, %s: %s, ~%s%s"]:format(what, ns.Util.Plural(#route.legs, "stop"),
-        ns.Util.Duration(ch.newTime or 0), was), expires
+    local what = ch.nextChanged and L["new next stop"]
+        or (ch.added > 0 and L["+%s"]:format(ns.Util.Plural(ch.added, "stop")) or L["new order"])
+    local stops, time = ns.Util.Plural(#route.legs, "stop"), ns.Util.Duration(ch.newTime or 0)
+    if ch.prevTime and ch.newTime and math.abs(ch.prevTime - ch.newTime) >= 30 then
+        return L["Route re-planned, %s: %s, ~%s (was %s)"]:format(what, stops, time, ns.Util.Duration(ch.prevTime)), expires
+    end
+    return L["Route re-planned, %s: %s, ~%s"]:format(what, stops, time), expires
 end
 
 local function recentDone()
@@ -546,10 +550,10 @@ function Tracker.Refresh()
         for i, leg in ipairs(legs) do
             if i > maxStops then
                 local _
-                _, y = addRow(y, "note", (#legs - maxStops == 1 and L["+ %d more stop"] or L["+ %d more stops"]):format(#legs - maxStops), 0.7, 0.7, 0.7)
+                _, y = addRow(y, "note", L["+ %s more"]:format(ns.Util.Plural(#legs - maxStops, "stop")), 0.7, 0.7, 0.7)
                 break
             end
-            local tag = leg.viaHearth and ("|cff66ccff" .. L["[H]"] .. "|r ") or ""
+            local tag = leg.viaHearth and HEARTH_TAG or ""
             local st = leg.stop
             local isObj = st.kind == "objective"
             local r, g, b = 1, 0.82, 0
@@ -602,7 +606,7 @@ function Tracker.Refresh()
                     Tracker.QuestRow(qrow, st.quest)
                 end
                 for _, q in ipairs(st.quests) do
-                    local suffix = q.objectives and ("  |cff999999" .. L["(when done)"] .. "|r") or ""
+                    local suffix = q.objectives and WHEN_DONE or ""
                     if showRewards and not q.objectives then
                         local reward = C().RewardText(ns.QuestLog.Rewards(q.questID))
                         if reward ~= "" then suffix = "  " .. reward end

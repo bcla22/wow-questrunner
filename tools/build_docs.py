@@ -34,7 +34,7 @@ def load_settings():
         sys.exit("lupa is not installed: pip install lupa")
     rt = lua51.LuaRuntime(unpack_returned_tuples=True)
     load = rt.eval("""function(src)
-        local ns = {}
+        local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) } -- English
         assert(loadstring(src, "@Core/Settings.lua"))("QuestRunner", ns)
         return ns.Settings
     end""")

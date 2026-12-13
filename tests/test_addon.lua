@@ -2028,7 +2028,7 @@ do
         G.GameTooltip._lines = {}
         ns.UICommon.LegTooltip(G.GameTooltip, objLeg, 1)
         local gt = table.concat(G.GameTooltip._lines, "\n")
-        check(gt:find("Group quest (3 players): you may need help", 1, true), "its tooltip says it's a group quest: " .. gt)
+        check(gt:find("You may need help with this group quest (3 players)", 1, true), "its tooltip says it's a group quest: " .. gt)
     end
     check(legOf(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
     check(not picksUp(40), "a quest taken is no longer a pickup")
@@ -2266,8 +2266,6 @@ end
 noErrors("guarded timers")
 
 -- Translations ------------------------------------------------------------------------------------
--- ns.L gives the English key back when there is no translation (less a " [context]"), a locale
--- file only counts for the client's language, and nobody writes to ns.L directly.
 do
     local L = ns.L
     check(L["no route."] == "no route.", "an untranslated text is its key")

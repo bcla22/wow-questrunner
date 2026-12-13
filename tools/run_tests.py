@@ -55,13 +55,18 @@ def run_lua_tests(runtime=new_runtime):
 
 
 def run_unit(runtime, module, test):
-    """Loads one addon module on its own (it must need no game API) and runs its test file on it."""
+    """Loads one addon module on its own (it must need no game API, translations aside) and runs its
+    test file on it."""
     rt = runtime()
-    run = rt.eval("""function(src, name, testSrc, testName)
-        local mod = assert(loadstring(src, name))("QuestRunner", {})
+    run = rt.eval("""function(localeSrc, localeName, src, name, testSrc, testName)
+        local ns = {}
+        assert(loadstring(localeSrc, localeName))("QuestRunner", ns)
+        local mod = assert(loadstring(src, name))("QuestRunner", ns)
         return assert(loadstring(testSrc, testName))(mod)
     end""")
-    return run((ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
+    locale = "Locales/Locale.lua"
+    return run((ADDON / locale).read_text(encoding="utf-8"), CHUNK_PREFIX + locale,
+               (ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
                (REPO / test).read_text(encoding="utf-8"), "@" + test)
 
 
@@ -111,11 +116,7 @@ def check_docs():
 
 def check_locales():
     import build_locales
-    problems = build_locales.check()
-    for p in problems:
-        print("LOCALES:", p)
-    print(f"locales: {len(build_locales.all_keys())} texts, {len(problems)} problems")
-    return len(problems)
+    return build_locales.report()
 
 
 if __name__ == "__main__":
