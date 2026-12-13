@@ -18,13 +18,14 @@ except ImportError:
 
 from paths import ADDON, REPO
 
+CHUNK_PREFIX = "@QuestRunner/"  # tests/test_addon.lua names the addon's chunks the same way
+
 
 def lua_files():
     yield from sorted(ADDON.rglob("*.lua"))
 
 
 def new_runtime():
-    """A fresh Lua 5.1 runtime. tools/coverage.py swaps this for one that counts executed lines."""
     return lua51.LuaRuntime(unpack_returned_tuples=True)
 
 
@@ -45,20 +46,20 @@ def main():
     sys.exit(1 if bad or failures else 0)
 
 
-def run_lua_tests():
-    """The solver, Util and end-to-end addon tests; returns the number of failures."""
-    return run_unit("Core/Solver.lua", "tests/test_solver.lua") + run_unit("Core/Util.lua", "tests/test_util.lua") \
-        + run_addon()
+def run_lua_tests(runtime=new_runtime):
+    """runtime makes each test's Lua runtime; tools/coverage.py passes one that counts lines."""
+    return run_unit(runtime, "Core/Solver.lua", "tests/test_solver.lua") \
+        + run_unit(runtime, "Core/Util.lua", "tests/test_util.lua") + run_addon(runtime)
 
 
-def run_unit(module, test):
+def run_unit(runtime, module, test):
     """Loads one addon module on its own (it must need no game API) and runs its test file on it."""
-    rt = new_runtime()
+    rt = runtime()
     run = rt.eval("""function(src, name, testSrc, testName)
         local mod = assert(loadstring(src, name))("QuestRunner", {})
         return assert(loadstring(testSrc, testName))(mod)
     end""")
-    return run((ADDON / module).read_text(encoding="utf-8"), "@QuestRunner/" + module,
+    return run((ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
                (REPO / test).read_text(encoding="utf-8"), "@" + test)
 
 
@@ -72,9 +73,9 @@ def toc_files():
     return out
 
 
-def run_addon():
+def run_addon(runtime):
     # A fresh runtime, so nothing from the other tests leaks in.
-    rt = new_runtime()
+    rt = runtime()
     mock = rt.execute((REPO / "tests/wow_mock.lua").read_text(encoding="utf-8"))
     files = rt.table_from([rt.table_from([p, (ADDON / p).read_text(encoding="utf-8")]) for p in toc_files()])
     test = rt.eval("""function(src) return assert(loadstring(src, "@tests/test_addon.lua")) end""")(

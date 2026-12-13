@@ -1,9 +1,6 @@
 -- A stand-in for the WoW client. Deliberately strict about widgets (an unknown method raises), while
 -- missing globals stay nil, since the addon feature-detects them.
 -- Returns a constructor: local G, H = Mock() -- G is the addon's global table, H drives the game.
--- H.registered and H.fired record which events any frame registered and which H.Fire sent. Besides
--- the quest log it plays an NPC conversation (H.dialog), the flight master's map (H.taxi), the
--- classic quest log API (H.ClassicQuestLog), bindings, bags and the hearthstone's cooldown.
 
 return function()
     local H = {
@@ -351,7 +348,7 @@ return function()
     -- above, plus failed, level, tag, suggestedGroup). H.ClassicQuestLog(false) switches back.
     local CLASSIC = { "GetNumQuestLogEntries", "GetQuestLogTitle", "GetNumQuestLeaderBoards", "GetQuestLogLeaderBoard",
         "IsQuestWatched", "AddQuestWatch", "GetQuestTagInfo", "SelectQuestLogEntry", "GetQuestLogSelection",
-        "GetQuestLogQuestText" }
+        "GetQuestLogQuestText", "GetQuestLogRewardXP", "GetQuestLogRewardMoney" }
     local before
     function H.ClassicQuestLog(on)
         if not on then
@@ -383,6 +380,9 @@ return function()
         G.SelectQuestLogEntry = function(i) selected = i end
         G.GetQuestLogSelection = function() return selected end
         G.GetQuestLogQuestText = function() local q = byIndex(selected); return q and q.desc, q and q.summary end
+        -- These read the selected quest and ignore any argument.
+        G.GetQuestLogRewardXP = function() local q = byIndex(selected); return q and q.xp or 0 end
+        G.GetQuestLogRewardMoney = function() local q = byIndex(selected); return q and q.money or 0 end
     end
     G.GetQuestLogSpecialItemCooldown = function() return 0, 0, 1 end
     G.IsQuestLogSpecialItemInRange = function() return 1 end
@@ -390,7 +390,7 @@ return function()
     -- Talking to an NPC ------------------------------------------------------------------------------
     -- H.dialog is the open conversation: gossip = { { questID, title, isComplete } } (a gossip window's
     -- quests), greeting = the same for a quest greeting window, quest = the quest window's quest
-    -- { questID, completable, money, choices = { { link, sell, equip, ilvl, usable } } }. What the
+    -- { questID, completable, money, choices = { { link, sell, equip, ilvl } } }. What the
     -- addon does is logged in H.dialogLog: { "select", questID } (gossip), { "selectIndex", i }
     -- (greeting), { "complete", questID }, { "reward", index }.
     H.dialog, H.dialogLog = nil, {}
@@ -422,15 +422,13 @@ return function()
     G.GetNumQuestChoices = function() return #(dq() and dq().choices or {}) end
     G.GetQuestItemLink = function(_, i) local c = dq() and dq().choices[i]; return c and c.link end
     G.GetQuestItemInfo = function(_, i)
-        local c = dq() and dq().choices[i]
-        if not c then return nil end
-        return "Reward", nil, c.count or 1, 0, c.usable ~= false
+        if not (dq() and dq().choices[i]) then return nil end
+        return "Reward", nil, 1, 0, true
     end
     G.GetQuestReward = function(i) dlog("reward", i) end
     -- Item info for the rewards (WoW Forever has only C_Item, no GetItemInfo global).
     local function choiceByLink(link)
         for _, c in ipairs(dq() and dq().choices or {}) do if c.link == link then return c end end
-        return H.items and H.items[link]
     end
     G.C_Item = {
         GetItemInfo = function(link)
@@ -457,7 +455,7 @@ return function()
         if hop > 1 then return hops[hop - 1] end
         for i, n in ipairs(H.taxi.nodes) do if n.type == "CURRENT" then return i end end
     end
-    G.TakeTaxiNode = function(i) H.tookTaxi = i end
+    G.TakeTaxiNode = function() end
     G.TaxiFrame = new("Frame", "TaxiFrame", G.UIParent)
     G.TaxiFrame:Hide()
     for i = 1, 4 do
@@ -494,8 +492,10 @@ return function()
     H.ldb = ldb
     G.LibStub = function(name) if name == "LibDataBroker-1.1" then return ldb end end
 
-    function H.Printed(pattern)
-        for _, p in ipairs(H.prints) do if p:find(pattern) then return p end end
+    function H.Printed(pattern, from)
+        for i = from or 1, #H.prints do
+            if H.prints[i]:find(pattern) then return H.prints[i] end
+        end
         return nil
     end
 

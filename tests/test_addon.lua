@@ -1,7 +1,6 @@
 -- End-to-end test: loads the addon in .toc order into a mock client (tests/wow_mock.lua) with a
 -- fake Questie and invented data, then plays a session. It can't check real API behaviour,
 -- textures or layout. Run with: python3 tools/run_tests.py
--- Every event the addon registers must be fired somewhere here; the last check fails otherwise.
 
 local Mock, files = ...
 local G, H = Mock()
@@ -131,7 +130,6 @@ H.quests = {
 -- Goldshire is known; OpenMap has recorded Far Point for this character, which is read at login.
 G.QuestRunnerCharDB = { flightsKnown = { [1] = true } }
 G.OpenMapCharDB = { worldmap = { flightsKnown = { ["Far Point, Elwynn"] = true, ["Nowhere Known"] = true } } }
--- Messages the addon sends itself, counted, for the checks on what an event leads to.
 local heard = {}
 local function hear(msg) return heard[msg] or 0 end
 
@@ -192,6 +190,16 @@ end
 local function legIndex(pred)
     for i, leg in ipairs(Route.current.legs) do if pred(leg) then return i, leg end end
 end
+local function isFlight(l) return l.transit and l.transit.kind == "flight" end
+local function flightLeg() return select(2, legIndex(isFlight)) end
+-- Makes a flight leg the next one and stands at its flight master; returns that leg's transit.
+local function atFlightMaster(leg)
+    Route.SetNext(leg.stop.key)
+    H.Advance(0.5)
+    local t = Route.current.legs[1].transit
+    if t and t.kind == "flight" then H.player.x, H.player.y = t.from.x + 3, t.from.y end
+    return t
+end
 local function names()
     local out = {}
     for i, leg in ipairs(Route.current.legs) do out[i] = leg.stop.name end
@@ -201,9 +209,9 @@ end
 check(legIndex(function(l) return l.stop.kind == "objective" end), "the open quest's objective is in the route: " .. names())
 local _, dughan = legIndex(function(l) return l.stop.name == "Marshal Dughan" end)
 check(dughan and #dughan.stop.quests == 2, "two quests at Marshal Dughan share one stop")
-local _, flightLeg = legIndex(function(l) return l.transit and l.transit.kind == "flight" end)
-check(flightLeg ~= nil, "a leg goes by flight: " .. names())
-check(flightLeg and flightLeg.travelSaves and flightLeg.travelSaves > 0, "the flight leg knows how much it saves")
+local firstFlight = flightLeg()
+check(firstFlight ~= nil, "a leg goes by flight: " .. names())
+check(firstFlight and firstFlight.travelSaves and firstFlight.travelSaves > 0, "the flight leg knows how much it saves")
 local _, boatLeg = legIndex(function(l) return l.transit and l.transit.kind == "boat" end)
 check(boatLeg ~= nil, "the other continent is reached by boat")
 
@@ -602,8 +610,6 @@ do
     H.Advance(1)
     check(QL.ObjectiveNow(4, 1).have == 2, "and back")
     check(QL.ObjectiveNow(999, 1) == nil, "a quest not in the log has no progress")
-    -- The other quest log events: a quest taken or dropped, and your log changing (not a party
-    -- member's).
     murloc.have = 4
     H.Fire("UNIT_QUEST_LOG_CHANGED", "party1")
     check(QL.ObjectiveNow(4, 1).have == 2, "a party member's quest log changing doesn't read yours again")
@@ -618,8 +624,6 @@ do
     H.Advance(1)
 end
 
--- Unticking a quest in the quest log (the watch list changing, with no other quest log event)
--- takes it out of the route, and ticking it brings it back.
 do
     local function hasMurlocs()
         return legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 4 end) ~= nil
@@ -727,12 +731,10 @@ if ib then
     ib._scripts.OnEnter(ib)
     check(table.concat(tt._lines, "\n"):find("Murloc Trouble"), "item tooltip names the quest")
     ib._scripts.OnUpdate(ib, 1)
-    -- A key bound to the button shows on it once the bindings change.
     H.bindings["CLICK QuestRunnerItemButton:LeftButton"] = "SHIFT-E"
     H.Fire("UPDATE_BINDINGS")
     H.Advance(0.6)
     check(ib.hotkey._text == "SHIFT-E", "the item button shows its key binding: " .. tostring(ib.hotkey._text))
-    -- The quest item leaves the bags: the button goes once the bags settle.
     local q4item = H.QuestByID(4)
     q4item.item = nil
     H.Advance(0.6)
@@ -795,14 +797,10 @@ noErrors("units")
 
 -- Flight master alert: standing at the flight master of a flight leg.
 do
-    local fl
-    for _, leg in ipairs(Route.current.legs) do if leg.transit and leg.transit.kind == "flight" then fl = leg end end
+    local fl = flightLeg()
     if check(fl, "a flight leg to test the flight master alert") then
-        Route.SetNext(fl.stop.key)
-        H.Advance(0.5)
-        local t = Route.current.legs[1].transit
+        local t = atFlightMaster(fl)
         if check(t and t.kind == "flight", "the chosen stop is still reached by flight") then
-            H.player.x, H.player.y = t.from.x + 3, t.from.y
             H.banners = {}
             H.Advance(1)
             check(table.concat(H.banners, "\n"):find("Fly to Far Point"), "flight master alert: " .. table.concat(H.banners, " | "))
@@ -815,18 +813,11 @@ end
 do
     local Flights, TaxiMap = ns.Flights, ns.TaxiMap
     local known = G.QuestRunnerCharDB.flightsKnown
-    local function flightTo()
-        for _, leg in ipairs(Route.current.legs) do
-            if leg.transit and leg.transit.kind == "flight" then return leg end
-        end
-    end
-    -- A continent is unknown until a flight master there is opened once.
     known[1], known[2] = nil, nil
     check(Flights.UnknownContinent(0) == "Eastern Kingdoms" and Flights.UnknownContinent(1) == nil,
         "a continent with flight points, none of them known, is unknown")
     known[1] = true
     check(Flights.UnknownContinent(0) == nil, "one known flight point makes it known")
-    -- A class's own flight point (a druid's) is left out for other classes, even when known.
     local nodes = ns.Data.flights.nodes
     nodes[9] = { "Druid Grove, Elwynn", 0, 300, 300, 3, "DRUID" }
     known[9] = true
@@ -836,11 +827,9 @@ do
     check(not grove, "another class's flight point isn't in a warrior's network")
     nodes[9], known[9] = nil, nil
     Flights.Invalidate()
-    -- Forget Far Point: the route can't fly there.
-    Flights.Invalidate()
     Route.Plan("test")
     H.Advance(0.5)
-    check(not flightTo(), "with one flight point known no leg flies: " .. names())
+    check(not flightLeg(), "with one flight point known no leg flies: " .. names())
     local changed = hear("FLIGHTS_CHANGED")
     H.taxi.nodes = { { name = "Goldshire, Elwynn", type = "CURRENT" }, { name = "Far Point, Elwynn", type = "REACHABLE" },
         { name = "Nowhere Known", type = "NONE" } }
@@ -848,22 +837,18 @@ do
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
     check(known[2] and hear("FLIGHTS_CHANGED") == changed + 1, "opening the flight map learns the flight points it can reach")
-    check(Route.current.reason == "learned flight points" and flightTo(), "and plans again with them: " .. names())
+    check(Route.current.reason == "learned flight points" and flightLeg(), "and plans again with them: " .. names())
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
     check(hear("FLIGHTS_CHANGED") == changed + 1, "opening it again learns nothing new")
 
     -- Standing at Goldshire's flight master with the flight leg next: its flight is highlighted.
-    local fl = flightTo()
-    Route.SetNext(fl.stop.key)
-    H.Advance(0.5)
-    local t = Route.current.legs[1].transit
-    H.player.x, H.player.y = t.from.x + 3, t.from.y
-    local function taxiShown(kind)
+    atFlightMaster(flightLeg())
+    local function taxiShown()
         local n, label = 0, nil
         for _, w in ipairs(H.frames) do
             if w:IsVisible() and (descendantOf(w, G.TaxiFrame) or (G.FlightMapFrame and descendantOf(w, H.canvas))) then
-                if w._kind == "Line" and kind == "Line" then n = n + 1 end
+                if w._kind == "Line" then n = n + 1 end
                 if w._kind == "FontString" and (w._text or ""):find("^Fly here for") then label = w._text end
             end
         end
@@ -871,17 +856,15 @@ do
     end
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
-    local lines, label = taxiShown("Line")
+    local lines, label = taxiShown()
     check(TaxiMap.stats.dest == "Far Point, Elwynn" and TaxiMap.stats.segments == 1 and lines == 2,
         ("the planned flight is drawn on the flight map (%s, %d segments, %d lines)"):format(tostring(TaxiMap.stats.dest),
             TaxiMap.stats.segments, lines))
     check(label == "Fly here for " .. Route.current.legs[1].stop.name, "and its destination is labelled: " .. tostring(label))
-    -- A flight with a stop on the way is drawn hop by hop.
     H.taxi.hops[2] = { 3, 2 }
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
     check(TaxiMap.stats.segments == 2, "a flight through another flight point is drawn hop by hop (" .. TaxiMap.stats.segments .. ")")
-    -- At another flight master than the one the route flies from: the route's flight is shown from here.
     H.taxi.nodes[1].type, H.taxi.nodes[3].type = "REACHABLE", "CURRENT"
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
@@ -901,13 +884,13 @@ do
     G.TaxiGetNodeSlot, G.TaxiNodePosition, G.TaxiGetDestX, G.TaxiGetDestY = realSlot, nil, nil, nil
     H.taxi.hops[2] = nil
     S:Set("taxiHighlight", false)
-    check(select(1, taxiShown("Line")) == 0, "the highlight switches off live")
+    check(taxiShown() == 0, "the highlight switches off live")
     S:Set("taxiHighlight", true)
-    check(select(1, taxiShown("Line")) == 2, "and back on")
+    check(taxiShown() == 2, "and back on")
     G.TaxiFrame:Hide()
     H.Fire("TAXIMAP_CLOSED")
     G.TaxiFrame:Show()
-    lines, label = taxiShown("Line")
+    lines, label = taxiShown()
     check(lines == 0 and not label, "closing the flight map clears the highlight")
     G.TaxiFrame:Hide()
 
@@ -935,7 +918,6 @@ do
     G.FlightMapFrame = nil
     noErrors("flight map")
 
-    -- Taking the flight: the destination clicked, then losing control on the taxi starts it.
     local started, landed = hear("FLIGHT_STARTED"), hear("FLIGHT_LANDED")
     G.TakeTaxiNode(2)
     H.onTaxi = true
@@ -970,7 +952,7 @@ do
     H.Advance(0.5)
     -- A flight not clicked through the flight map (already in the air after a reload): it lands
     -- where the route planned to.
-    local fly = flightTo()
+    local fly = flightLeg()
     if check(fly, "a flight leg in the route: " .. names()) then
         Route.SetNext(fly.stop.key)
         H.Advance(0.5)
@@ -1000,7 +982,6 @@ do
     G.GetBindLocation = function() return "Razor Hill" end
     _, why = Hearth.GetUsable()
     check(not Hearth.GetUsable() and why:find("bound somewhere new"), "bound elsewhere, the old place isn't trusted: " .. tostring(why))
-    -- Using it: the place you arrive at is learned, and the route plans from there.
     local used = hear("HEARTH_USED")
     H.Fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-1", 8690)
     H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 133)
@@ -1020,7 +1001,6 @@ do
     H.Fire("PLAYER_ENTERING_WORLD")
     H.Advance(4)
     check(hear("HEARTH_USED") == used + 2 and DB.hearth.inst == 1, "hearthing across a loading screen learns it once")
-    -- Why it can't be used now.
     check(Hearth.GetUsable() == DB.hearth, "usable where it was learned")
     H.itemCooldown = { H.now - 60, 3600 }
     _, why = Hearth.GetUsable()
@@ -1084,7 +1064,7 @@ noErrors("arrival")
 -- Auto turn-in: talking to a finisher, window by window. The mock's conversation (H.dialog) answers
 -- the gossip, greeting and quest windows; what the addon picked is in H.dialogLog.
 do
-    local chatBefore = H.prints -- the tips checks further down read the login's chat
+    local mark
     local function said()
         local out = {}
         for i, e in ipairs(H.dialogLog) do out[i] = e[1] .. ":" .. tostring(e[2]) end
@@ -1124,7 +1104,6 @@ do
     check(got == "complete:1", "quest progress: the picked quest is completed: " .. got)
     got = talk("QUEST_COMPLETE", { quest = { questID = 1, choices = {} } })
     check(got == "reward:0", "quest complete: a quest with no reward to choose is handed in: " .. got)
-    -- Back to the gossip window for the next quest: the one already tried isn't picked again.
     G.QuestFrame:Hide()
     G.GossipFrame:Show()
     H.Fire("QUEST_FINISHED")
@@ -1141,10 +1120,9 @@ do
     check(got == "", "an NPC with nothing of yours ready gets no pick: " .. got)
     goodbye()
 
-    -- Quests that are never completed for you.
-    H.prints = {}
+    mark = #H.prints + 1
     got = talk("QUEST_PROGRESS", { quest = { questID = 2, completable = true, money = 500 } }, G.QuestFrame)
-    check(got == "" and H.Printed("costs money"), "a quest that costs money is left to you: " .. got)
+    check(got == "" and H.Printed("costs money", mark), "a quest that costs money is left to you: " .. got)
     got = talk("QUEST_PROGRESS", { quest = { questID = 777, completable = true } }, G.QuestFrame)
     check(got == "", "a quest on Questie's blocklist is left to you: " .. got)
     got = talk("QUEST_PROGRESS", { quest = { questID = 55, completable = true } }, G.QuestFrame)
@@ -1157,7 +1135,6 @@ do
     check(talk("GOSSIP_SHOW", gossip) == "", "an NPC whose id is secret is left to you")
     H.guid = "Creature-0-0-0-0-100-0"
     goodbye()
-    -- Holding the skip key stops it for the rest of that talk.
     H.shift = true
     check(talk("GOSSIP_SHOW", gossip, G.GossipFrame) == "", "holding Shift skips the automation")
     H.shift = false
@@ -1217,17 +1194,16 @@ do
         { link = "item:3", sell = 100, equip = "INVTYPE_HEAD", ilvl = 40 },
     }
     H.equipped = { [1] = "item:equipped-head" }
-    H.prints = {}
+    mark = #H.prints + 1
     got = talk("QUEST_COMPLETE", { quest = { questID = 4242, choices = choices } }, G.QuestFrame)
-    check(got == "reward:2" and H.Printed("reward: item:2 %(sells for 900c%)"), "reward: the one that sells for most: " .. got)
+    check(got == "reward:2" and H.Printed("reward: item:2 %(sells for 900c%)", mark), "reward: the one that sells for most: " .. got)
     S:Set("rewardRule", "upgrade")
     got = talk("QUEST_COMPLETE", { quest = { questID = 4242, choices = choices } })
-    check(got == "reward:3" and H.Printed("upgrade, %+40 item level"), "reward: the item-level upgrade: " .. got)
+    check(got == "reward:3" and H.Printed("upgrade, %+40 item level", mark), "reward: the item-level upgrade: " .. got)
     S:Set("rewardRule", "manual")
     got = talk("QUEST_COMPLETE", { quest = { questID = 4242, choices = choices } })
     check(got == "", "reward: left to you when set to choose yourself: " .. got)
     S:Set("rewardRule", "vendor")
-    -- Item info still loading: wait for it, a few times, then leave it to the player.
     choices[2].loading = true
     got = talk("QUEST_COMPLETE", { quest = { questID = 4242, choices = choices } })
     check(got == "", "reward: waits while item info loads")
@@ -1236,24 +1212,21 @@ do
     got = said()
     check(got == "reward:2", "and picks once it has loaded: " .. got)
     choices[2].loading = true
-    H.prints = {}
+    mark = #H.prints + 1
     talk("QUEST_COMPLETE", { quest = { questID = 4242, choices = choices } })
     H.Advance(2.5)
-    check(said() == "" and H.Printed("could not read reward info"), "item info that never loads is left to you")
+    check(said() == "" and H.Printed("could not read reward info", mark), "item info that never loads is left to you")
     choices[2].loading = nil
     goodbye("QUEST_FINISHED")
     S:Set("autoTurnInScope", "route")
     H.equipped = nil
 
-    -- Questie's own auto-complete on as well: one warning.
     G.Questie.db = { profile = { autocomplete = true } }
-    H.prints = {}
+    mark = #H.prints + 1
     S:Set("questieWarn", false)
     S:Set("questieWarn", true)
-    check(H.Printed("Questie's auto%-complete is also on"), "Questie's auto-complete being on too is pointed out")
+    check(H.Printed("Questie's auto%-complete is also on", mark), "Questie's auto-complete being on too is pointed out")
     G.Questie.db = nil
-    for _, line in ipairs(H.prints) do chatBefore[#chatBefore + 1] = line end
-    H.prints = chatBefore
     noErrors("auto turn-in")
 end
 
@@ -1753,23 +1726,19 @@ do
     ns.QuestLog.ClearRewardCache()
     H.quests = { { questID = 7, title = "A", complete = true, objectives = {}, xp = 111 },
         { questID = 8, title = "B", complete = true, objectives = {}, xp = 222, money = 5 } }
-    local realXP, realMoney = G.GetQuestLogRewardXP, G.GetQuestLogRewardMoney
-    local selected = 1
-    G.SelectQuestLogEntry = function(i) selected = i end
-    G.GetQuestLogSelection = function() return selected end
-    G.GetQuestLogRewardXP = function() return H.quests[selected].xp end -- ignores any argument
-    G.GetQuestLogRewardMoney = function() return H.quests[selected].money or 0 end
+    H.ClassicQuestLog(true)
+    G.SelectQuestLogEntry(1)
     local x7 = ns.QuestLog.Rewards(7)
     local x8, m8 = ns.QuestLog.Rewards(8)
     check(x7 == 111 and x8 == 222 and m8 == 5, ("classic rewards read per quest (%s, %s)"):format(tostring(x7), tostring(x8)))
-    check(selected == 1, "the quest log selection is restored")
+    check(G.GetQuestLogSelection() == 1, "the quest log selection is restored")
     G.QuestLogFrame = H.NewWidget("Frame", nil, G.UIParent)
     ns.QuestLog.ClearRewardCache()
     check(ns.QuestLog.Rewards(7) == 0, "no selection change while the quest log is open")
     G.QuestLogFrame:Hide()
     check(ns.QuestLog.Rewards(7) == 111, "and it is read once the quest log closes")
-    G.SelectQuestLogEntry, G.GetQuestLogSelection, G.QuestLogFrame = nil, nil, nil
-    G.GetQuestLogRewardXP, G.GetQuestLogRewardMoney = realXP, realMoney
+    G.QuestLogFrame = nil
+    H.ClassicQuestLog(false)
     ns.QuestLog.ClearRewardCache()
 end
 noErrors("classic rewards")
@@ -2198,8 +2167,7 @@ do
 end
 noErrors("Questie missing or incompatible")
 
--- Every game event the addon registers for is fired somewhere above, so no handler goes untried
--- (auto turn-in's reward choice once reached players broken because nothing fired its event).
+-- Auto turn-in's reward choice once reached players broken because nothing fired its event.
 do
     local never = {}
     for event in pairs(H.registered) do

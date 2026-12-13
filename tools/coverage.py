@@ -1,24 +1,18 @@
 #!/usr/bin/env python3
-"""Line coverage of the addon's own Lua (QuestRunner/, not Libs/ or Data/) by the Lua tests that
-`make test` runs: the solver and Util tests and the end-to-end addon run in the mock client.
+"""Line coverage of QuestRunner/ (not Libs/ or Data/) by the solver, Util and addon tests.
 
-Each test runtime counts executed lines with a debug.sethook line hook (in every coroutine too,
-since the planner solves in one). Which lines can run at all is read from the compiled chunks: every
-line that has a bytecode instruction, found by parsing string.dump's Lua 5.1 bytecode (all nested
-functions included), leaving out each function's implicit closing `return` at its `end` and the
-instructions the interpreter never runs on their own (see Reader.function).
-
-Writes build/coverage/report.txt (per-file percentages and the never-run lines) and
-build/coverage/src/<file>.txt (each source line marked: `>` ran, `!` never ran, blank: no code).
+Lines that can run at all are those with a bytecode instruction, read from string.dump's output.
+Writes build/coverage/report.txt (per-file percentages, never-run lines) and
+build/coverage/src/<file>.txt (`>` ran, `!` never ran, blank: no code).
 Needs lupa. Usage: python3 tools/coverage.py   (or make coverage)
 """
-import struct
 import sys
 
 from lupa import lua51
 
 import run_tests
 from paths import ADDON, REPO
+from run_tests import CHUNK_PREFIX
 
 OUT = REPO / "build" / "coverage"
 
@@ -105,7 +99,7 @@ def counting_runtime():
 
 
 def addon_files():
-    for path in sorted(ADDON.rglob("*.lua")):
+    for path in run_tests.lua_files():
         rel = path.relative_to(ADDON).as_posix()
         if not (rel.startswith("Libs/") or rel.startswith("Data/")):
             yield rel, path
@@ -115,25 +109,24 @@ class Reader:
     """Lua 5.1 bytecode (string.dump) reader, for the line of every instruction."""
 
     def __init__(self, data):
-        self.d, self.i = data, 0
+        self.d, self.i = data, 12
         assert data[:4] == b"\x1bLua" and data[4] == 0x51, "not Lua 5.1 bytecode"
-        endian, self.int_size, self.size_t, self.instr, self.num = data[6], data[7], data[8], data[9], data[10]
-        self.e = "<" if endian == 1 else ">"
-        self.i = 12
+        self.order = "little" if data[6] == 1 else "big"
+        self.int_size, self.size_t, self.instr, self.num = data[7], data[8], data[9], data[10]
 
     def take(self, n):
         b = self.d[self.i:self.i + n]
         self.i += n
         return b
 
-    def int(self):
-        return int.from_bytes(self.take(self.int_size), "little" if self.e == "<" else "big")
+    def uint(self, size):
+        return int.from_bytes(self.take(size), self.order)
 
-    def sizet(self):
-        return int.from_bytes(self.take(self.size_t), "little" if self.e == "<" else "big")
+    def int(self):
+        return self.uint(self.int_size)
 
     def string(self):
-        n = self.sizet()
+        n = self.uint(self.size_t)
         return self.take(n) if n else None
 
     def function(self, lines):
@@ -142,8 +135,7 @@ class Reader:
         self.int()                         # linedefined
         last_defined = self.int()
         nups = self.take(4)[0]             # nups, numparams, is_vararg, maxstacksize
-        order = "little" if self.e == "<" else "big"
-        code = [int.from_bytes(self.take(self.instr), order) for _ in range(self.int())]
+        code = [self.uint(self.instr) for _ in range(self.int())]
         for _ in range(self.int()):        # constants
             t = self.take(1)[0]
             if t == 1:
@@ -185,11 +177,9 @@ INLINE_JUMP = {23, 24, 25, 26, 27, 33}
 OP_SETLIST, OP_CLOSURE = 34, 36
 
 
-def executable_lines(rt, src, name):
-    dump = rt.eval("function(src, name) return string.dump(assert(loadstring(src, name))) end")
-    data = dump(src, name)
+def executable_lines(dump, src, name):
     lines = set()
-    Reader(data).function(lines)
+    Reader(dump(src, name)).function(lines)
     lines.discard(0)
     return lines
 
@@ -210,25 +200,23 @@ def ranges(nums):
 
 
 def main():
-    run_tests.new_runtime = counting_runtime
-    failures = run_tests.run_lua_tests()
+    failures = run_tests.run_lua_tests(counting_runtime)
     if failures:
         print(f"coverage: the tests failed ({failures}); the numbers below are from a failing run")
 
     hits = {}
     for rt in runtimes:
         for src, lines in (rt.globals().__cov_hits or {}).items():
-            if not isinstance(src, str) or not src.startswith("@QuestRunner/"):
+            if not isinstance(src, str) or not src.startswith(CHUNK_PREFIX):
                 continue
-            mine = hits.setdefault(src[len("@QuestRunner/"):], set())
-            mine.update(line for line, _ in lines.items())
+            hits.setdefault(src[len(CHUNK_PREFIX):], set()).update(lines.keys())
 
-    dumper = lua51.LuaRuntime(encoding=None)
+    dump = lua51.LuaRuntime(encoding=None).eval(
+        "function(src, name) return string.dump(assert(loadstring(src, name))) end")
     rows, total_run, total_exec = [], 0, 0
-    (OUT / "src").mkdir(parents=True, exist_ok=True)
     for rel, path in addon_files():
         src = path.read_text(encoding="utf-8")
-        exe = executable_lines(dumper, src.encode("utf-8"), ("@QuestRunner/" + rel).encode())
+        exe = executable_lines(dump, src.encode("utf-8"), (CHUNK_PREFIX + rel).encode())
         ran = hits.get(rel, set()) & exe
         missed = exe - ran
         total_run += len(ran)

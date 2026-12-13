@@ -32,7 +32,7 @@ deploy: ## Copy the addon folder into the game's AddOns folder (then /reload in 
 test: ## Syntax check, solver and Util tests, end-to-end addon run in a mock client (needs lupa)
 	$(PYTHON) tools/run_tests.py
 
-coverage: ## Line coverage of the addon by the Lua tests, into build/coverage/ (needs lupa; about a minute)
+coverage: ## Line coverage of the addon by the Lua tests, into build/coverage/ (needs lupa; slow)
 	$(PYTHON) tools/coverage.py
 
 lint: ## Run luacheck over the addon and tests (config in .luacheckrc; needs luacheck)

@@ -98,15 +98,14 @@ local function currentSlot()
     end
 end
 
--- Slots from here to the destination, hop by hop. TaxiGetNodeSlot(dest, hop, true) gives each hop's
--- source, so the list can start with here itself.
-local function hopSlots(dest)
+local function hopSlots(here, dest)
     local slots = {}
     local hops = GetNumRoutes and GetNumRoutes(dest) or 1
     if TaxiGetNodeSlot then
         for hop = 1, hops do
+            -- Each hop's source, so the first is here itself.
             local s = TaxiGetNodeSlot(dest, hop, true)
-            if s and s > 0 then slots[#slots + 1] = s end
+            if s and s > 0 and s ~= here then slots[#slots + 1] = s end
         end
     elseif TaxiGetDestX and TaxiNodePosition then
         -- Older API: match each hop's end position to the nearest node.
@@ -152,9 +151,9 @@ function TaxiMap.Refresh()
 
     ensureOverlay(parent, level)
     local prev = bySlot[here]
-    for _, slot in ipairs(hopSlots(dest)) do
+    for _, slot in ipairs(hopSlots(here, dest)) do
         local node = bySlot[slot]
-        if prev and node and node ~= prev then link(prev, node) end
+        if prev and node then link(prev, node) end
         prev = node or prev
     end
 
