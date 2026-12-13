@@ -245,6 +245,7 @@ return function()
     G.UnitName = function(u) return H.units[u] end
     G.UnitIsPlayer = function() return false end
     G.UnitIsDead = function() return false end
+    G.UnitIsDeadOrGhost = function() return H.dead end
     G.GetBindLocation = function() return "Goldshire" end
     G.GetBuildInfo = function() return "1.60.1", "12345", "Dec 1 2026", 16001 end
     G.ChatFontNormal = {}
