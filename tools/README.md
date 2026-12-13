@@ -50,8 +50,9 @@ On GitHub the Release and Publish workflows run this script for you; the main RE
 |---|---|
 | `paths.py` | Repository and game paths shared by the scripts (`WOW_DIR`). |
 | `build_data.py` | OpenMap → `QuestRunner/Data/Flights.lua` and `Transports.lua` (above). |
-| `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`), the Python tests (`tests/test_*.py`, such as `changelog.py`'s), and the docs check (`build_docs.py --check`). Needs `pip install lupa`. |
+| `run_tests.py` | Lua syntax check of every addon file, route solver and `Core/Util.lua` tests, an end-to-end run of the whole addon against a mock client (`tests/wow_mock.lua`, `tests/test_addon.lua`), the Python tests (`tests/test_*.py`, such as `changelog.py`'s), the docs check (`build_docs.py --check`) and the locales check (`build_locales.py --check`). Needs `pip install lupa`. |
 | `coverage.py` | Line coverage of `QuestRunner/` (not `Libs/` or `Data/`) by the solver, Util and addon tests: `build/coverage/report.txt` (per-file percentages and the lines never run) and annotated sources in `build/coverage/src/`. `make coverage`. Needs `lupa`. |
+| `build_locales.py` | Writes `QuestRunner/Locales/enUS.lua`, the list of every text to translate: each `L["..."]` key in the addon and the settings text from `Core/Settings.lua`. Checks the other locale files: each translation keeps its key's placeholders, and keys the code no longer uses are reported. `--check` changes nothing; `run_tests.py` runs it. `make locales`. Needs `lupa`. |
 | `build_docs.py` | Writes the settings tables in `docs/settings-reference.md` from `QuestRunner/Core/Settings.lua`, and checks every relative link, anchor and image in `README.md` and `docs/`. `--check` changes nothing and fails if anything is stale or broken; `run_tests.py` runs it. `make docs`. Needs `lupa`. |
 | `make_textures.py` | Redraws `QuestRunner/Media/pin.png`, `arrow.png`, `ring.png` and `area.png`. |
 | `package.py` | Bump version, check, zip and verify a release (above). |

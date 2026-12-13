@@ -1,6 +1,7 @@
 -- Minimap button and data broker entry. LibDataBroker is optional: only used when another addon
 -- has loaded it.
 local _, ns = ...
+local L = ns.L
 
 local Broker = {}
 ns.Broker = Broker
@@ -16,7 +17,7 @@ function Broker.Text()
     local route = ns.Route.current
     if not route or #route.legs == 0 then
         local doneQ, _, doneO = ns.Route.Counts()
-        return (doneQ + doneO > 0) and "done" or "no route"
+        return (doneQ + doneO > 0) and L["done"] or L["no route"]
     end
     return ns.UICommon.LeftText(false) .. "  " .. ns.Util.Duration(ns.Route.RemainingTime())
 end
@@ -25,17 +26,17 @@ function Broker.Tooltip(tt)
     tt:AddLine("QuestRunner")
     local route = ns.Route.current
     if route and #route.legs > 0 then
-        tt:AddLine(("%s left, about %s"):format(ns.Util.Plural(#route.legs, "stop"),
+        tt:AddLine(L["%s left, about %s"]:format(ns.Util.Plural(#route.legs, "stop"),
             ns.Util.Duration(ns.Route.RemainingTime())), 1, 1, 1)
-        tt:AddLine("Next: " .. ns.UICommon.ActionText(route.legs[1]), 0.6, 1, 0.6, true)
+        tt:AddLine(L["Next: %s"]:format(ns.UICommon.ActionText(route.legs[1])), 0.6, 1, 0.6, true)
     else
-        tt:AddLine("Nothing to turn in right now.", 1, 1, 1)
+        tt:AddLine(L["Nothing to turn in right now."], 1, 1, 1)
     end
     local run = ns.UICommon.RunText()
     if run then tt:AddLine(run, 0.8, 0.8, 0.8, true) end
-    tt:AddLine("Left-click: show / hide the tracker", 0.5, 1, 0.5)
-    tt:AddLine("Right-click: menu", 0.5, 1, 0.5)
-    tt:AddLine("Shift-click: re-plan", 0.5, 1, 0.5)
+    tt:AddLine(L["Left-click: show / hide the tracker"], 0.5, 1, 0.5)
+    tt:AddLine(L["Right-click: menu"], 0.5, 1, 0.5)
+    tt:AddLine(L["Shift-click: re-plan"], 0.5, 1, 0.5)
 end
 
 function Broker.Click(owner, mouse)
@@ -105,7 +106,7 @@ end
 function Broker.Refresh()
     local s = S()
     if ldbObject then
-        ldbObject.text = s:Get("enabled") and Broker.Text() or "off"
+        ldbObject.text = s:Get("enabled") and Broker.Text() or L["off"]
     end
     if not s:On("minimapButton") then
         if button then button:Hide() end

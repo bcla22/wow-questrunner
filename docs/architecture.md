@@ -11,9 +11,10 @@ QuestRunner is Lua 5.1 as the game runs it. The game loads the files listed in
 
 1. `Libs/`: LibStub, CallbackHandler-1.0, and the private HereBeDragons
 2. `Core/Init.lua`: namespace, printing, messages, events, error containment
-3. `Data/*` and `Core/QuestData.lua`
-4. the rest of `Core/`, then `UI/` (`UI/Common.lua` first), then `Auto/`
-5. `Core/Slash.lua` last
+3. `Locales/Locale.lua` (`ns.L`), then the locale files (`Locales/enUS.lua`, ...)
+4. `Data/*` and `Core/QuestData.lua`
+5. the rest of `Core/`, then `UI/` (`UI/Common.lua` first), then `Auto/`
+6. `Core/Slash.lua` last
 
 A new file must be added to the `.toc` or it isn't loaded. `make package` checks that every
 listed file exists.
@@ -75,6 +76,13 @@ From those entries:
 So a new setting needs only its `def` and a `make docs`. Read values with `S:Get(key)`, or
 `S:On(key)` (which is true only when the addon is also enabled). React to `SETTING_CHANGED`, so
 changes apply without a reload. Stored values that no longer validate are dropped at load.
+
+## Text and languages
+
+Player-facing text goes through `ns.L`, keyed by the English text, with one file per language in
+`Locales/`; settings text is translated as it is defined. Nothing decides anything by reading
+display text, ours or the game's: reasons carry codes, and units, flight points and objectives
+are matched by id or by digits. See [Translating](development.md#translating).
 
 ## Optional integrations
 
@@ -139,7 +147,8 @@ Every bundled third-party file and its license is listed in
 [`Core/Solver.lua`](../QuestRunner/Core/Solver.lua) and
 [`Core/Util.lua`](../QuestRunner/Core/Util.lua) call no game API, so their tests run under plain
 Lua 5.1. Callers gather game state and pass it in. Keep it that way: no `C_Timer`, `wipe`,
-`strjoin` or other WoW globals in them.
+`strjoin` or other WoW globals in them. Util's text goes through `ns.L`, and falls back to the
+English keys when it runs outside the game without one.
 
 ## See also
 

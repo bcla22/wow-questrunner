@@ -1,6 +1,7 @@
 -- Game Menu > Options > AddOns > QuestRunner, built entirely from the definitions in
 -- Core/Settings.lua.
 local _, ns = ...
+local L = ns.L
 
 local Panel = {}
 ns.SettingsPanel = Panel
@@ -17,12 +18,12 @@ local function refreshAll()
     for _, w in ipairs(widgets) do w:Refresh() end
 end
 
-local function addTooltip(frame, d)
-    if not d.tip then return end
+local function addTooltip(frame, title, text)
+    if not text then return end
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(d.label)
-        GameTooltip:AddLine(d.tip, 1, 1, 1, true)
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", GameTooltip_Hide)
@@ -45,7 +46,7 @@ local function checkbox(parent, d, x, y)
     label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     label:SetText(d.label)
     cb:SetScript("OnClick", function(self) ns.Settings:Set(d.key, self:GetChecked() and true or false) end)
-    addTooltip(cb, d)
+    addTooltip(cb, d.label, d.tip)
     function cb:Refresh()
         self:SetChecked(ns.Settings:Get(d.key))
         applyEnabled(self, d, label, { self })
@@ -69,7 +70,7 @@ local function choice(parent, d, x, y)
         if idx > #d.choices then idx = 1 elseif idx < 1 then idx = #d.choices end
         ns.Settings:Set(d.key, d.choices[idx].value)
     end)
-    addTooltip(btn, { label = d.label, tip = (d.tip and (d.tip .. "\n") or "") .. "Left-click: next option. Right-click: previous." })
+    addTooltip(btn, d.label, (d.tip and (d.tip .. "\n") or "") .. L["Left-click: next option. Right-click: previous."])
     function btn:Refresh()
         local cur = ns.Settings:Get(d.key)
         for _, c in ipairs(d.choices) do if c.value == cur then self:SetText(c.label) end end
@@ -95,8 +96,8 @@ local function number(parent, d, x, y)
     plus:SetText("+")
     minus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) - d.step) end)
     plus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) + d.step) end)
-    addTooltip(minus, d)
-    addTooltip(plus, d)
+    addTooltip(minus, d.label, d.tip)
+    addTooltip(plus, d.label, d.tip)
     local holder = {}
     function holder:Refresh()
         local v = ns.Settings:Get(d.key)
@@ -146,7 +147,7 @@ local function buildPage(p, isMain)
     sub:SetPoint("RIGHT", content, "RIGHT", -16, 0)
     sub:SetJustifyH("LEFT")
     sub:SetWordWrap(true)
-    sub:SetText(p.desc .. (isMain and "" or "  Changes apply immediately."))
+    sub:SetText(isMain and p.desc or L["%s  Changes apply immediately."]:format(p.desc))
 
     local y = -56
     local function header(text)
@@ -172,7 +173,7 @@ local function buildPage(p, isMain)
         end
         -- The main page lists the other pages after its first section.
         if isMain and si == 1 then
-            header("Pages")
+            header(L["Pages"])
             for _, other in ipairs(ns.Settings.pages) do
                 if other.key ~= "main" then
                     local b = button(content, other.name, 170, function() Panel.Open(other.key) end)
@@ -190,14 +191,14 @@ local function buildPage(p, isMain)
 
     y = y - 14
     if isMain then
-        local plan = button(content, "Re-plan route now", 160, function() ns.Route.Plan("settings panel") end)
+        local plan = button(content, L["Re-plan route now"], 160, function() ns.Route.Plan("settings panel") end)
         plan:SetPoint("TOPLEFT", 16, y)
-        local tips = button(content, "Show tips in chat", 160, function() SlashCmdList.QUESTRUNNER("tips") end)
+        local tips = button(content, L["Show tips in chat"], 160, function() SlashCmdList.QUESTRUNNER("tips") end)
         tips:SetPoint("LEFT", plan, "RIGHT", 10, 0)
-        local reset = button(content, "Reset everything", 160, function() ns.Settings:Reset() end)
+        local reset = button(content, L["Reset everything"], 160, function() ns.Settings:Reset() end)
         reset:SetPoint("LEFT", tips, "RIGHT", 10, 0)
     else
-        local reset = button(content, "Reset this page", 160, function() ns.Settings:ResetPage(p.key) end)
+        local reset = button(content, L["Reset this page"], 160, function() ns.Settings:ResetPage(p.key) end)
         reset:SetPoint("TOPLEFT", 16, y)
     end
     content:SetHeight(-y + 40)

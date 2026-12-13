@@ -1,6 +1,9 @@
 -- Changes apply live: modules listen for "SETTING_CHANGED" (key, value), where key "*" means
 -- everything may have changed. A setting with `parent` is greyed out while that switch is off.
+-- The text here is English and is translated as it is defined (tools/build_docs.py reads it with
+-- a stand-in L that keeps the English).
 local _, ns = ...
+local L = ns.L
 
 local S = { defs = {}, byKey = {}, pages = {}, ready = false }
 ns.Settings = S
@@ -16,17 +19,19 @@ S.COLORS = COLORS
 local currentPage, currentSection
 
 local function page(key, name, desc)
-    currentPage = { key = key, name = name, desc = desc, sections = {} }
+    -- The main page's name is the addon's, which the sub-pages point to: never translated.
+    currentPage = { key = key, name = key == "main" and name or L[name], desc = L[desc], sections = {} }
     table.insert(S.pages, currentPage)
     currentSection = nil
 end
 
 local function section(name)
-    currentSection = { name = name, defs = {} }
+    currentSection = { name = L[name], defs = {} }
     table.insert(currentPage.sections, currentSection)
 end
 
 local function def(t)
+    t.label, t.tip = L[t.label], t.tip and L[t.tip]
     t.page, t.section = currentPage.key, currentSection.name
     table.insert(S.defs, t)
     table.insert(currentSection.defs, t)
@@ -36,7 +41,7 @@ end
 local function choices(...)
     local list = {}
     for i = 1, select("#", ...), 2 do
-        list[#list + 1] = { value = select(i, ...), label = select(i + 1, ...) }
+        list[#list + 1] = { value = select(i, ...), label = L[select(i + 1, ...)] }
     end
     return list
 end
@@ -256,9 +261,9 @@ end
 
 function S:Set(key, value)
     local d = S.byKey[key]
-    if not d then return false, "unknown setting" end
+    if not d then return false, ns.L["unknown setting"] end
     local v = S:Validate(d, value)
-    if v == nil then return false, "invalid value" end
+    if v == nil then return false, ns.L["invalid value"] end
     if key == "perCharacter" then
         if v and not next(QuestRunnerCharDB.settings) then
             for k, val in pairs(QuestRunnerDB.settings) do QuestRunnerCharDB.settings[k] = val end
@@ -320,7 +325,7 @@ function S:Describe(key)
     local v = self:Get(key)
     if d.type == "bool" then return v and "on" or "off" end
     if d.type == "choice" then
-        for _, c in ipairs(d.choices) do if c.value == v then return c.value .. " (" .. c.label .. ")" end end
+        for _, c in ipairs(d.choices) do if c.value == v then return ("%s (%s)"):format(c.value, c.label) end end
     end
     return tostring(v)
 end

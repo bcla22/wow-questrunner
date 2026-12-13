@@ -15,6 +15,7 @@
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
 -- Every lookup returns nil until the data is ready (DATA_READY).
 local ADDON, ns = ...
+local L = ns.L
 
 local QuestData = {}
 ns.QuestData = QuestData
@@ -485,8 +486,7 @@ local function onQuestieReady()
     local loader = QuestieLoader
     local okZ, zones = pcall(function() return loader and loader:ImportModule("ZoneDB") end)
     if not (okZ and zones and zones.GetUiMapIdByAreaId and zones.GetDungeonLocation) then
-        fail("incompatible", "this version of Questie works differently from what QuestRunner knows, so no route " ..
-            "can be planned. Update QuestRunner, or tell us which Questie version you have.")
+        fail("incompatible", L["this version of Questie works differently from what QuestRunner knows, so no route can be planned. Update QuestRunner, or tell us which Questie version you have."])
         return
     end
     ZoneDB = zones
@@ -510,8 +510,8 @@ local function onQuestieReady()
 end
 
 local function incompatible(why)
-    fail("incompatible", "QuestRunner can't read this Questie database version" ..
-        (why and (": " .. tostring(why)) or ".") .. " Update Questie and QuestRunner.")
+    fail("incompatible", why and L["QuestRunner can't read this Questie database version: %s Update Questie and QuestRunner."]:format(tostring(why))
+        or L["QuestRunner can't read this Questie database version. Update Questie and QuestRunner."])
 end
 
 function QuestData.Start()
@@ -525,8 +525,7 @@ function QuestData.Start()
         DB = LibQuestieDB -- a QuestieDB from before 1.1.12
     end
     if not (DB and DB.Quest and DB.Npc and Questie and Questie.API and Questie.API.RegisterOnReady) then
-        fail("missing", "Questie is not loaded, and QuestRunner reads its quest data from Questie. " ..
-            "Install or enable Questie (it comes with its QuestieDB database), then /reload.")
+        fail("missing", L["Questie is not loaded, and QuestRunner reads its quest data from Questie. Install or enable Questie (it comes with its QuestieDB database), then /reload."])
         return
     end
     if not modern then

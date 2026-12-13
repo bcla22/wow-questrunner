@@ -1917,8 +1917,8 @@ do
         local o = gnolls and gnolls.objectives or {}
         check(#o == 2 and o[1].have == 3 and o[1].need == 8 and not o[1].done and o[2].done and o[1].text == "Gnoll Paw: 3/8",
             api .. ": objectives with their progress")
-        check(gnolls and gnolls.group == "elite or group quest", api .. ": an elite quest is marked by its tag: " .. tostring(gnolls and gnolls.group))
-        check(openHidden[1] and openHidden[1].group == "group quest (3 players)", api .. ": a group quest by its suggested size")
+        check(gnolls and ns.QuestLog.GroupText(gnolls.group) == "elite or group quest", api .. ": an elite quest is marked by its tag: " .. tostring(gnolls and gnolls.group))
+        check(openHidden[1] and ns.QuestLog.GroupText(openHidden[1].group) == "group quest (3 players)", api .. ": a group quest by its suggested size")
         check(QL.ObjectiveNow(b + 3, 1).have == 3, api .. ": live progress")
         check(QL.Level(b + 3) == 12, api .. ": quest level")
         check(select(2, QL.Text(b + 1)) == "Speak with him.", api .. ": quest text")
@@ -2028,7 +2028,7 @@ do
         G.GameTooltip._lines = {}
         ns.UICommon.LegTooltip(G.GameTooltip, objLeg, 1)
         local gt = table.concat(G.GameTooltip._lines, "\n")
-        check(gt:find("Group quest (3 players): you may need help", 1, true), "its tooltip says it's a group quest: " .. gt)
+        check(gt:find("You may need help with this group quest (3 players)", 1, true), "its tooltip says it's a group quest: " .. gt)
     end
     check(legOf(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
     check(not picksUp(40), "a quest taken is no longer a pickup")
@@ -2264,6 +2264,28 @@ do
     H.errors = {}
 end
 noErrors("guarded timers")
+
+-- Translations ------------------------------------------------------------------------------------
+do
+    local L = ns.L
+    check(L["no route."] == "no route.", "an untranslated text is its key")
+    check(L["%ds [silver]"]:format(5) == "5s", "a key's context is dropped from the English text")
+    check(L["a text no file has"] == "a text no file has", "an unknown key is its own text")
+    check(ns.NewLocale("frFR") == nil, "a locale file for another language changes nothing")
+    local english = ns.NewLocale("enUS")
+    english["no route."] = true
+    check(L["no route."] == "no route.", "the English list keeps the keys as they are")
+    local client = ns.locale
+    ns.locale = "deDE"
+    local de = ns.NewLocale("deDE")
+    de["test text [test]"] = "Testtext"
+    de["test %s and %d [test]"] = "Test %s und %d"
+    ns.locale = client
+    check(L["test text [test]"] == "Testtext", "a translation for the client's language is used")
+    check(L["test %s and %d [test]"]:format("a", 2) == "Test a und 2", "a translated format string takes the values")
+    check(not pcall(function() L["no route."] = "x" end), "ns.L can't be written to")
+end
+noErrors("translations")
 
 -- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
 do

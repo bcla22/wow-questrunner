@@ -1,6 +1,7 @@
 -- Highlights the planned flight on the flight master's map: both the classic TaxiFrame and the
 -- newer FlightMapFrame.
 local _, ns = ...
+local L = ns.L
 
 local TaxiMap = {}
 ns.TaxiMap = TaxiMap
@@ -171,7 +172,7 @@ function TaxiMap.Refresh()
         ring:Show()
         label:ClearAllPoints()
         label:SetPoint("BOTTOM", destFrame, "TOP", 0, 6)
-        label:SetText(("Fly here for %s"):format(leg.stop.name))
+        label:SetText(L["Fly here for %s"]:format(leg.stop.name))
         label:Show()
     end
     ns.Debug("flight map: highlighting", TaxiNodeName(here), "->", flight.to.name)

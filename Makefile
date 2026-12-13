@@ -12,7 +12,7 @@ DEPLOY     = QuestRunner
 PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
 
 .DEFAULT_GOAL := help
-.PHONY: help deploy test coverage lint check hooks docs changelog flights textures package package-minor package-major package-dry clean
+.PHONY: help deploy test coverage lint check hooks docs locales changelog flights textures package package-minor package-major package-dry clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -47,6 +47,9 @@ hooks: ## Turn on the git pre-commit hook, which runs make check on what is stag
 
 docs: ## Regenerate the settings reference in docs/ and check every docs link (needs lupa)
 	$(PYTHON) tools/build_docs.py
+
+locales: ## Regenerate Locales/enUS.lua (every text to translate) and check the translations (needs lupa)
+	$(PYTHON) tools/build_locales.py
 
 changelog: ## Preview the release notes for the commits since the last release
 	$(PYTHON) tools/changelog.py

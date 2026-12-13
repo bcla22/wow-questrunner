@@ -1,6 +1,7 @@
 -- Owns the current route: decides when to plan, runs the solver in a coroutine spread over frames,
 -- and fires "ROUTE_UPDATED" (route or nil).
 local _, ns = ...
+local L = ns.L
 
 local Route = { current = nil }
 ns.Route = Route
@@ -49,7 +50,7 @@ local function publish(route)
     for _, c in ipairs(route and route.flightsUnknownOn or {}) do
         if not warnedContinent[c] then
             warnedContinent[c] = true
-            ns.Print(("no %s flight points known for this character yet. The game only shows an addon which ones you have while a flight master's map is open, so open any flight master on %s once and the route will use them."):format(c, c))
+            ns.Print(L["no %s flight points known for this character yet. The game only shows an addon which ones you have while a flight master's map is open, so open any flight master on %s once and the route will use them."]:format(c, c))
         end
     end
     local P = Route.progress
@@ -480,11 +481,11 @@ end
 ---@return table point, string label
 function Route.NavTarget(leg)
     local p, landing = navPoint(leg)
-    if landing then return p, "Landing at " .. p.name end
+    if landing then return p, L["Landing at %s"]:format(p.name) end
     local t = leg.transit
     if t then
-        if t.kind == "flight" then return p, "Flight master, " .. t.from.name end
-        return p, ("%s to %s, at %s"):format(t.kind == "zeppelin" and "Zeppelin" or "Boat", t.to.name, t.from.name)
+        if t.kind == "flight" then return p, L["Flight master, %s"]:format(t.from.name) end
+        return p, (t.kind == "zeppelin" and L["Zeppelin to %s, at %s"] or L["Boat to %s, at %s"]):format(t.to.name, t.from.name)
     end
     if leg.stop.kind == "objective" then
         local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)

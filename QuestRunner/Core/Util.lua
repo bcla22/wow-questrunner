@@ -1,34 +1,35 @@
 -- Pure Lua like the solver: no game API calls, so tests/test_util.lua can run it outside the client.
 local _, ns = ...
-ns = ns or {}
 
 local Util = {}
 ns.Util = Util
+
+local L = ns.L
 
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 
 ---Travel time for lists: "<1 min", "4 min", "1 h 05".
 function Util.Duration(sec)
     sec = tonumber(sec) or 0
-    if sec < 45 then return "<1 min" end
+    if sec < 45 then return L["<1 min"] end
     local m = floor(sec / 60 + 0.5)
-    if m < 60 then return m .. " min" end
-    return ("%d h %02d"):format(floor(m / 60), m % 60)
+    if m < 60 then return L["%d min"]:format(m) end
+    return L["%d h %02d"]:format(floor(m / 60), m % 60)
 end
 
 ---Elapsed time for summaries: "45s", "7m 05s", "1h 02m".
 function Util.Clock(sec)
     sec = floor((tonumber(sec) or 0) + 0.5)
-    if sec < 60 then return sec .. "s" end
-    if sec < 3600 then return ("%dm %02ds"):format(floor(sec / 60), sec % 60) end
-    return ("%dh %02dm"):format(floor(sec / 3600), floor(sec / 60) % 60)
+    if sec < 60 then return L["%ds"]:format(sec) end
+    if sec < 3600 then return L["%dm %02ds"]:format(floor(sec / 60), sec % 60) end
+    return L["%dh %02dm"]:format(floor(sec / 3600), floor(sec / 60) % 60)
 end
 
 ---Yards for lists: "85 yd", "1.2k yd".
 function Util.Yards(d)
     d = tonumber(d) or 0
-    if d >= 1000 then return ("%.1fk yd"):format(d / 1000) end
-    return ("%d yd"):format(d)
+    if d >= 1000 then return L["%.1fk yd"]:format(d / 1000) end
+    return L["%d yd"]:format(d)
 end
 
 ---12345 -> "12,345".
@@ -43,22 +44,39 @@ end
 ---Copper as plain text: "1g 20s", "35s 4c", "0c".
 function Util.Money(copper)
     copper = floor(tonumber(copper) or 0)
-    if copper <= 0 then return "0c" end
+    if copper <= 0 then return L["%dc"]:format(0) end
     local g, s, c = floor(copper / 10000), floor(copper / 100) % 100, copper % 100
     local parts = {}
-    if g > 0 then parts[#parts + 1] = g .. "g" end
-    if s > 0 then parts[#parts + 1] = s .. "s" end
-    if c > 0 and g == 0 then parts[#parts + 1] = c .. "c" end
-    if #parts == 0 then parts[1] = s .. "s" end
+    if g > 0 then parts[#parts + 1] = L["%dg"]:format(g) end
+    if s > 0 then parts[#parts + 1] = L["%ds [silver]"]:format(s) end
+    if c > 0 and g == 0 then parts[#parts + 1] = L["%dc"]:format(c) end
+    if #parts == 0 then parts[1] = L["%ds [silver]"]:format(s) end
     return table.concat(parts, " ")
 end
 
+-- One form for 1 and one for any other number: a language with more plural forms than English
+-- picks the wording that reads best for both.
+local PLURALS = {
+    quest = { L["%d quest"], L["%d quests"] },
+    stop = { L["%d stop"], L["%d stops"] },
+    objective = { L["%d objective"], L["%d objectives"] },
+    spawn = { L["%d spawn"], L["%d spawns"] },
+    ["ready quest"] = { L["%d ready quest"], L["%d ready quests"] },
+    ["open quest"] = { L["%d open quest"], L["%d open quests"] },
+}
+
 ---"3 quests", "1 quest".
 function Util.Plural(n, word)
-    return ("%d %s%s"):format(n, word, n == 1 and "" or "s")
+    local forms = assert(PLURALS[word], word)
+    return forms[n == 1 and 1 or 2]:format(n)
 end
 
-local VERB = { kill = "Kill", item = "Collect", object = "Use", event = "Explore" }
+local VERB = { kill = L["Kill %s"], item = L["Collect %s"], object = L["Use %s"], event = L["Explore %s"] }
+
+-- For the middle of a sentence ("Flying to X, then turn in ..."). ASCII only: other scripts pass through.
+function Util.LowerFirst(text)
+    return (text:gsub("^%u", string.lower))
+end
 
 ---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype?,
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
@@ -69,43 +87,45 @@ function Util.ActionText(a)
     local goal
     local p = a.pickups or 0
     if a.kind == "objective" then
-        local verb = VERB[a.otype or "kill"] or "Do"
+        local verb = VERB[a.otype or "kill"] or L["Do %s"]
         local prog = (a.need and a.need > 1) and (" %d/%d"):format(a.have or 0, a.need) or ""
-        goal = ("%s %s%s"):format(verb, a.name or "?", prog)
-        if a.where and not a.arrived then goal = goal .. " in " .. a.where end
+        goal = verb:format((a.name or "?") .. prog)
+        if a.where and not a.arrived then goal = L["%s in %s"]:format(goal, a.where) end
     elseif a.kind == "entrance" then
-        if a.arrived then return ("Enter %s"):format(a.name or "the dungeon") end
-        goal = ("Go to the entrance of %s"):format(a.name or "the dungeon")
+        if a.arrived then return L["Enter %s"]:format(a.name or L["the dungeon"]) end
+        goal = L["Go to the entrance of %s"]:format(a.name or L["the dungeon"])
     elseif a.kind == "pickup" then
         if a.arrived then
-            if a.isObject then return ("Click %s to pick up %s"):format(a.name or "it", Util.Plural(p, "quest")) end
-            return ("Talk to %s to pick up %s"):format(a.name or "the NPC", Util.Plural(p, "quest"))
+            if a.isObject then return L["Click %s to pick up %s"]:format(a.name or L["it"], Util.Plural(p, "quest")) end
+            return L["Talk to %s to pick up %s"]:format(a.name or L["the NPC"], Util.Plural(p, "quest"))
         end
-        goal = ("Pick up %s from %s"):format(Util.Plural(p, "quest"), a.name or "?")
+        goal = L["Pick up %s from %s"]:format(Util.Plural(p, "quest"), a.name or "?")
     else
         local n = a.quests or 1
-        local also = p > 0 and (" and pick up %d"):format(p) or ""
+        local quests = Util.Plural(n, "quest")
+        if p > 0 then quests = L["%s and pick up %d"]:format(quests, p) end
         if a.arrived then
-            if a.isObject then return ("Click %s to turn in %s%s"):format(a.name or "it", Util.Plural(n, "quest"), also) end
-            return ("Talk to %s to turn in %s%s"):format(a.name or "the NPC", Util.Plural(n, "quest"), also)
+            if a.isObject then return L["Click %s to turn in %s"]:format(a.name or L["it"], quests) end
+            return L["Talk to %s to turn in %s"]:format(a.name or L["the NPC"], quests)
         end
-        goal = ("Turn in %s%s at %s"):format(Util.Plural(n, "quest"), also, a.name or "?")
+        goal = L["Turn in %s at %s"]:format(quests, a.name or "?")
     end
     if a.arrived then return goal end
-    if a.flyingTo then return ("Flying to %s, then %s"):format(a.flyingTo, goal:sub(1, 1):lower() .. goal:sub(2)) end
+    if a.flyingTo then return L["Flying to %s, then %s"]:format(a.flyingTo, Util.LowerFirst(goal)) end
     local t = a.transit
     if t then
         local how
         if t.kind == "flight" then
-            how = ("Fly %s to %s"):format(t.from or "?", t.to or "?")
+            how = L["Fly %s to %s"]:format(t.from or "?", t.to or "?")
         else
-            how = ("Take the %s at %s to %s"):format(t.kind == "zeppelin" and "zeppelin" or "boat", t.from or "?", t.to or "?")
+            how = (t.kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"])
+                :format(t.from or "?", t.to or "?")
         end
-        if a.viaHearth then how = ("Hearth to %s, %s"):format(a.hearthName or "your inn", how:sub(1, 1):lower() .. how:sub(2)) end
+        if a.viaHearth then how = L["Hearth to %s, %s"]:format(a.hearthName or L["your inn"], Util.LowerFirst(how)) end
         return how
     end
     if a.viaHearth then
-        return ("Hearth to %s, then %s"):format(a.hearthName or "your inn", goal:sub(1, 1):lower() .. goal:sub(2))
+        return L["Hearth to %s, then %s"]:format(a.hearthName or L["your inn"], Util.LowerFirst(goal))
     end
     return goal
 end

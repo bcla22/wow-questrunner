@@ -2,6 +2,7 @@
 -- (Modules/Map/Waypoints/WaypointMap.lua). When OpenMap's stitched map is showing, positions come
 -- from OpenMapAPI and the layers are lifted above its art.
 local _, ns = ...
+local L = ns.L
 
 local MapLines = {}
 ns.MapLines = MapLines
@@ -78,16 +79,16 @@ local function pinOnEnter(self)
     if self.step then
         local st = self.step
         if st.kind == "flight" then
-            GameTooltip:AddLine("Flight: " .. st.from.name)
-            GameTooltip:AddLine("Fly to " .. st.to.name .. ", on the way to " .. leg.stop.name, 1, 1, 1)
-            if st.from.fm then GameTooltip:AddLine("Flight master: " .. st.from.fm, 0.7, 0.7, 0.7) end
+            GameTooltip:AddLine(L["Flight: %s"]:format(st.from.name))
+            GameTooltip:AddLine(L["Fly to %s, on the way to %s"]:format(st.to.name, leg.stop.name), 1, 1, 1)
+            if st.from.fm then GameTooltip:AddLine(L["Flight master: %s"]:format(st.from.fm), 0.7, 0.7, 0.7) end
         else
-            GameTooltip:AddLine((st.kind == "zeppelin" and "Zeppelin: " or "Boat: ") .. st.from.name)
-            GameTooltip:AddLine("Sail to " .. st.to.name .. ", on the way to " .. leg.stop.name, 1, 1, 1)
+            GameTooltip:AddLine((st.kind == "zeppelin" and L["Zeppelin: %s"] or L["Boat: %s"]):format(st.from.name))
+            GameTooltip:AddLine(L["Sail to %s, on the way to %s"]:format(st.to.name, leg.stop.name), 1, 1, 1)
             if st.name then GameTooltip:AddLine(st.name, 0.7, 0.7, 0.7) end
         end
     elseif self.isHearth then
-        GameTooltip:AddLine("Hearthstone")
+        GameTooltip:AddLine(L["Hearthstone"])
         GameTooltip:AddLine(GetBindLocation() or "", 1, 1, 1)
     else
         ns.UICommon.LegTooltip(GameTooltip, leg, self.index, { clickable = true })

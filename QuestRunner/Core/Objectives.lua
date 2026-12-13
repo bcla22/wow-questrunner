@@ -1,6 +1,7 @@
 -- Open quest objectives as route stops. An objective's areas are worked out once per session and
 -- shared between routes, so nothing may change them.
 local _, ns = ...
+local L = ns.L
 
 local Objectives = {}
 ns.Objectives = Objectives
@@ -105,8 +106,8 @@ local areaCache = setmetatable({}, { __mode = "k" })
 local function findAreas(od, playerInst, crossContinent)
     local Data = ns.Data
     local code = od[1]
-    if code == "r" then return nil, "reputation objective" end
-    if code == "s" then return nil, "spell objective" end
+    if code == "r" then return nil, L["reputation objective"] end
+    if code == "s" then return nil, L["spell objective"] end
     local points, inDungeon, anySource = {}, false, false
     local function fromNpcs(list)
         for _, id in ipairs(list or {}) do
@@ -136,9 +137,9 @@ local function findAreas(od, playerInst, crossContinent)
         addPoints(points, od[5], nil, true, playerInst, crossContinent)
     end
     if #points == 0 then
-        if inDungeon then return nil, "inside a dungeon" end
-        if anySource and not crossContinent then return nil, "on another continent" end
-        return nil, "no known location"
+        if inDungeon then return nil, L["inside a dungeon"] end
+        if anySource and not crossContinent then return nil, L["on another continent"] end
+        return nil, L["no known location"]
     end
     return Objectives.Cluster(points, code == "e" and 60 or CLUSTER_RADIUS)
 end
@@ -168,7 +169,7 @@ function Objectives.Build(open, playerInst, force)
     local groups, left = {}, {}
     if not Objectives.HasData() then
         for _, q in ipairs(open) do
-            left[#left + 1] = { quest = q, text = q.title, reason = "quest data not loaded yet" }
+            left[#left + 1] = { quest = q, text = q.title, reason = L["quest data not loaded yet"] }
         end
         return groups, left
     end
@@ -179,9 +180,9 @@ function Objectives.Build(open, playerInst, force)
         maybeYield()
         local data = ns.Data.objectives[q.questID]
         if skipGroup and q.group and not (force and force[q.questID]) then
-            left[#left + 1] = { quest = q, text = q.title, reason = q.group }
+            left[#left + 1] = { quest = q, text = q.title, reason = ns.QuestLog.GroupText(q.group) }
         elseif not data then
-            left[#left + 1] = { quest = q, text = q.title, reason = "not in the data" }
+            left[#left + 1] = { quest = q, text = q.title, reason = L["not in the data"] }
         else
             local g = { quest = q, stops = {} }
             local missing
@@ -190,7 +191,7 @@ function Objectives.Build(open, playerInst, force)
                     local od = data[ob.index]
                     local name = ns.Util.ObjectiveName(ob.text)
                     local areas, why
-                    if od then areas, why = objectiveAreas(od, playerInst, crossContinent) else why = "not in the data" end
+                    if od then areas, why = objectiveAreas(od, playerInst, crossContinent) else why = L["not in the data"] end
                     if areas and #areas > 0 then
                         local code = od[1]
                         local remaining = math.max(1, (ob.need or 1) - (ob.have or 0))
@@ -203,8 +204,8 @@ function Objectives.Build(open, playerInst, force)
                             work = (code == "e") and EVENT_WORK or remaining * secs,
                         }
                     else
-                        missing = missing or (name .. ": " .. (why or "no known location"))
-                        left[#left + 1] = { quest = q, text = name, reason = why or "no known location" }
+                        missing = missing or L["%s: %s"]:format(name, why or L["no known location"])
+                        left[#left + 1] = { quest = q, text = name, reason = why or L["no known location"] }
                     end
                 end
             end
@@ -216,7 +217,7 @@ function Objectives.Build(open, playerInst, force)
                     g.turnin = { kind = "pending", key = "p" .. q.questID, fkey = f.key, name = f.name,
                         isObject = f.isObject, quests = { q }, cands = f.cands }
                 else
-                    g.noTurnin = "turn-in: " .. (ns.Stops.REASON_TEXT[why] or "finisher not in the data")
+                    g.noTurnin = L["turn-in: %s"]:format(ns.Stops.REASON_TEXT[why] or L["finisher not in the data"])
                 end
             end
             if #g.stops > 0 then groups[#groups + 1] = g end
@@ -332,7 +333,7 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
         else
             -- tooFar: reachable, only over the detour limit (All would route it).
             left[#left + 1] = { quest = o.g.quest, text = o.g.quest.title, tooFar = d ~= huge or nil,
-                reason = d == huge and "no way there" or ("too far (+%d min)"):format(math.max(1, floor(d / 60 + 0.5))) }
+                reason = d == huge and L["no way there"] or L["too far (+%d min)"]:format(math.max(1, floor(d / 60 + 0.5))) }
         end
     end
     return chosen, left

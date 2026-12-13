@@ -24,6 +24,7 @@ QuestRunner/     the addon; this folder is what ships
   Core/          planning, settings, quest log, data, travel
   UI/            everything drawn on screen
   Auto/          auto turn-in
+  Locales/       translations: Locale.lua (ns.L), enUS.lua (GENERATED list of every text, make locales)
   Data/          GENERATED flight and boat data (make flights)
   Libs/          LibStub, CallbackHandler, private HereBeDragons
   Media/         textures (make textures)
@@ -44,6 +45,7 @@ Run from the repository root. `make help` lists them all.
 | `make check` | Exactly what CI runs: luacheck, then `make test` ([`tools/check.sh`](../tools/check.sh)) |
 | `make hooks` | Turn on the git pre-commit hook, which runs `make check` on what is staged |
 | `make docs` | Regenerate [`docs/settings-reference.md`](settings-reference.md) from `Core/Settings.lua`, and check every docs link |
+| `make locales` | Regenerate `Locales/enUS.lua` (every text to translate) from the code and `Core/Settings.lua`, and check the translations. See [Translating](#translating). |
 | `make deploy` | Copy `QuestRunner/` into the game's AddOns folder, then `/reload` in game |
 | `make flights` | Regenerate `Data/Flights.lua` and `Data/Transports.lua` from OpenMap |
 | `make textures` | Redraw `Media/*.png` |
@@ -74,7 +76,7 @@ happens. `/qr debug` dumps the current route. See
 
 ## Tests
 
-`make test` ([`tools/run_tests.py`](../tools/run_tests.py)) runs five layers:
+`make test` ([`tools/run_tests.py`](../tools/run_tests.py)) runs these layers:
 
 | Layer | File | Covers |
 |---|---|---|
@@ -83,6 +85,7 @@ happens. `/qr debug` dumps the current route. See
 | Util | [`tests/test_util.lua`](../tests/test_util.lua) | `Core/Util.lua`: text formatting, next-action sentences, route change detection, dashed-line geometry |
 | End to end | [`tests/test_addon.lua`](../tests/test_addon.lua) with [`tests/wow_mock.lua`](../tests/wow_mock.lua) | Loads every file in `.toc` order into a mock client, with a fake Questie and invented data, and plays a session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, the flight master's map and flights, the hearthstone, zoning, auto turn-in window by window (gossip, greeting, progress, reward), the classic quest log API, turn-ins and the summary |
 | Docs | [`tools/build_docs.py`](../tools/build_docs.py) `--check` | The settings reference matches `Core/Settings.lua`. Every relative link, anchor and image in `README.md` and `docs/` resolves. |
+| Locales | [`tools/build_locales.py`](../tools/build_locales.py) `--check` | `Locales/enUS.lua` lists every `L["..."]` key and every settings text. Each translation keeps its key's placeholders. |
 
 The end-to-end test also checks that every game event the addon registers is fired at least once:
 the mock records each `RegisterEvent` and each fired event, and the last check names any event
@@ -136,11 +139,74 @@ CI: use it to find what the tests never reach. `build/` is not tracked.
 
 ## Keeping the docs current
 
-- **Added or changed a setting?** Run `make docs`. `make test` fails until you do.
+- **Added or changed a setting?** Run `make docs` and `make locales`. `make test` fails until you do.
+- **Added or changed text players see?** Run `make locales`. See [Translating](#translating).
 - **Changed something players see?** Update its page in `docs/`. The pages are listed in
   [the index](README.md).
 - **Changed how something works inside?** Update [How it works](how-it-works.md) or the
   relevant developer page. Keep code comments short and about why, not what.
+
+## Translating
+
+QuestRunner's own text goes through a translation table, `ns.L`
+([`Locales/Locale.lua`](../QuestRunner/Locales/Locale.lua)). Only English ships for now; the
+mechanism is there so other languages can be added.
+
+**How `L` works.** The key is the English text, written out in full where it is used:
+
+```lua
+local L = ns.L
+ns.Print(L["no route to announce."])
+ns.Print(L["next: take the boat at %s to %s."]:format(from, to))
+```
+
+`L[key]` gives the translation for the client's language (`GetLocale()`), or the key itself when
+there is none, so text is never `nil` and English needs no table. When the same English means
+different things, a context at the end of the key, in square brackets after a space, tells them
+apart and is dropped from the English: `L["%ds [silver]"]` beside the seconds' `L["%ds"]`.
+
+Settings text (page and section names, labels, tips, choice labels) stays plain English in
+[`Core/Settings.lua`](../QuestRunner/Core/Settings.lua) and is translated as each setting is
+defined; `make docs` reads it with a stand-in `L` that keeps the English. Command
+names, setting keys and values (`/qr set objectives all`) are the same in every language.
+
+**Rules.**
+
+- Text with values in it is one format string with a placeholder for each value, never pieces
+  joined with `..`: word order differs between languages. WoW's `string.format` accepts `%2$s`,
+  so a translation can reorder the values.
+- Counted words go through `Util.Plural(n, word)`, which has a one and an other form of each
+  word (`L["%d quest"]`, `L["%d quests"]`); a word it doesn't list is an error.
+- No logic on text: a reason the code needs to act on carries a code (`why.code` in
+  `Core/Goal.lua`, Stops' reason code), and game objects are matched by id (see
+  [Names and the client's language](quest-data.md#names-and-the-clients-language)).
+- `ns.Debug` output and the `/qr debug` dump stay in English: they are for bug reports.
+- Use the game's font objects (`GameFontNormal` and friends), never a font file, so Korean,
+  Chinese and Cyrillic text renders with the client's own fonts.
+- After adding or changing text, run `make locales`. It rewrites
+  [`Locales/enUS.lua`](../QuestRunner/Locales/enUS.lua), the list of every text to translate.
+  `make test` fails until it matches the code.
+
+**Adding a language.** Copy `Locales/enUS.lua` to `Locales/<locale>.lua` (for example
+`deDE.lua`), change its first lines to
+
+```lua
+local _, ns = ...
+local L = ns.NewLocale("deDE")
+if not L then return end
+```
+
+and replace each `true` with the translation (`L["no route."] = "keine Route."`); delete a line
+to keep the English. Add the file to [`QuestRunner.toc`](../QuestRunner/QuestRunner.toc) after
+`Locales\enUS.lua`. Only the file for the client's language changes anything. `make locales`
+checks that every translation keeps its key's placeholders and reports keys the code no longer
+uses. Don't add machine translations.
+
+**Later: CurseForge's translation tool.** CurseForge can collect translations from players and
+export them as Lua. Using it would need an upload of `enUS.lua`'s keys to the project's
+localization page, and [`tools/package.py`](../tools/package.py) (or the Publish workflow) to
+fetch each language's export and write it into `Locales/<locale>.lua` (and the `.toc`) before
+zipping. Neither exists yet.
 
 ## Code style
 
@@ -148,7 +214,10 @@ CI: use it to find what the tests never reach. `build/` is not tracked.
 - Cache hot globals as upvalues in hot paths.
 - Print with `ns.Print`. Use `ns.Debug` for output that only shows with the `debug` setting on.
   Never use bare `print`.
-- Player-facing text is plain English and says what to do, like the existing messages.
+- Player-facing text is plain English and says what to do, like the existing messages, and goes
+  through `L` ([Translating](#translating)).
+- No logic on display text: don't compare or pattern-match text the player reads, ours or the
+  game's. Carry a code next to it, and match game objects by id.
 - Don't hand-edit `Data/*.lua`.
 
 See [Architecture](architecture.md) for the reasons behind these.

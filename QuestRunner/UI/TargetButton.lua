@@ -1,14 +1,15 @@
 -- "Target next turn-in" key (a hidden secure /targetexact button, so updates wait for combat to
 -- end) and the optional Interact-key soft-targeting CVar.
 local _, ns = ...
+local L = ns.L
 
 local TargetButton = {}
 ns.TargetButton = TargetButton
 
 BINDING_HEADER_QUESTRUNNER = "QuestRunner"
-_G["BINDING_NAME_CLICK QuestRunnerTargetButton:LeftButton"] = "Target next turn-in NPC (or objective mob)"
-BINDING_NAME_QUESTRUNNER_REPLAN = "Re-plan route"
-BINDING_NAME_QUESTRUNNER_LIST = "Show / hide turn-in tracker"
+_G["BINDING_NAME_CLICK QuestRunnerTargetButton:LeftButton"] = L["Target next turn-in NPC (or objective mob)"]
+BINDING_NAME_QUESTRUNNER_REPLAN = L["Re-plan route"]
+BINDING_NAME_QUESTRUNNER_LIST = L["Show / hide turn-in tracker"]
 
 local button = CreateFrame("Button", "QuestRunnerTargetButton", UIParent, "SecureActionButtonTemplate")
 button:SetAttribute("type", "macro")
@@ -68,38 +69,40 @@ button:SetScript("PostClick", function(_, _, down)
     if not ns.Settings:On("targetButton") then return end
     local leg = ns.Route.Next()
     if not leg then
-        ns.Print("no route.")
+        ns.Print(L["no route."])
         return
     end
     local t = leg.transit
     if t and t.kind ~= "flight" then
-        ns.Print(("next: take the %s at %s to %s."):format(t.kind, t.from.name, t.to.name))
+        ns.Print((t.kind == "zeppelin" and L["next: take the zeppelin at %s to %s."] or L["next: take the boat at %s to %s."])
+            :format(t.from.name, t.to.name))
         return
     end
     if t and not currentName then
-        ns.Print(("next: the flight master at %s. (Their names are still being read from Questie; try again in a moment.)"):format(t.from.name))
+        ns.Print(L["next: the flight master at %s. (Their names are still being read from Questie; try again in a moment.)"]:format(t.from.name))
         return
     end
     if not t and leg.stop.kind == "entrance" then
-        ns.Print(("next: the entrance of %s, nobody to target there."):format(leg.stop.name))
+        ns.Print(L["next: the entrance of %s, nobody to target there."]:format(leg.stop.name))
         return
     end
     if not t and leg.stop.kind == "objective" and not currentName then
-        ns.Print(("next: %s - nothing to target there, look for %s."):format(leg.stop.name, leg.cand.name or "it"))
+        ns.Print(L["next: %s - nothing to target there, look for %s."]:format(leg.stop.name, leg.cand.name or L["it"]))
         return
     end
     if not t and leg.stop.isObject and leg.stop.kind ~= "objective" then
-        ns.Print(("next stop is an object (%s); it cannot be targeted, walk up and click it."):format(leg.stop.name))
+        ns.Print(L["next stop is an object (%s); it cannot be targeted, walk up and click it."]:format(leg.stop.name))
         return
     end
     if pending then
-        ns.Print("target key updates after combat.")
+        ns.Print(L["target key updates after combat."])
         return
     end
+    if not currentName then return end
     if targetIsCurrent() then
-        if ns.Settings:Get("targetNotify") then ns.Print("targeted", currentName) end
+        if ns.Settings:Get("targetNotify") then ns.Print(L["targeted %s"]:format(currentName)) end
     elseif ns.Settings:Get("targetNotify") then
-        ns.Print(currentName, "is not in range yet.")
+        ns.Print(L["%s is not in range yet."]:format(currentName))
     end
 end)
 

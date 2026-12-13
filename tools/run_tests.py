@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Offline checks for QuestRunner: Lua 5.1 syntax of every addon file, the solver and Util tests,
 an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua), the Python tests
-(tests/test_*.py, such as the release notes writer's) and the docs check (docs/settings-reference.md matches
-Core/Settings.lua, every link in the docs resolves).
+(tests/test_*.py, such as the release notes writer's), the docs check (docs/settings-reference.md matches
+Core/Settings.lua, every link in the docs resolves) and the locales check (Locales/enUS.lua lists every
+text in the code, translations keep their placeholders).
 
 Needs the `lupa` package (a Lua runtime for Python): pip install lupa
 Usage: python3 tools/run_tests.py
@@ -43,6 +44,7 @@ def main():
     failures = run_lua_tests()
     failures += run_python_tests()
     failures += check_docs()
+    failures += check_locales()
     sys.exit(1 if bad or failures else 0)
 
 
@@ -53,13 +55,18 @@ def run_lua_tests(runtime=new_runtime):
 
 
 def run_unit(runtime, module, test):
-    """Loads one addon module on its own (it must need no game API) and runs its test file on it."""
+    """Loads one addon module on its own (it must need no game API, translations aside) and runs its
+    test file on it."""
     rt = runtime()
-    run = rt.eval("""function(src, name, testSrc, testName)
-        local mod = assert(loadstring(src, name))("QuestRunner", {})
+    run = rt.eval("""function(localeSrc, localeName, src, name, testSrc, testName)
+        local ns = {}
+        assert(loadstring(localeSrc, localeName))("QuestRunner", ns)
+        local mod = assert(loadstring(src, name))("QuestRunner", ns)
         return assert(loadstring(testSrc, testName))(mod)
     end""")
-    return run((ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
+    locale = "Locales/Locale.lua"
+    return run((ADDON / locale).read_text(encoding="utf-8"), CHUNK_PREFIX + locale,
+               (ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
                (REPO / test).read_text(encoding="utf-8"), "@" + test)
 
 
@@ -105,6 +112,11 @@ def check_docs():
         print("DOCS:", p)
     print(f"docs: {len(build_docs.doc_files())} files, {len(problems)} problems")
     return len(problems)
+
+
+def check_locales():
+    import build_locales
+    return build_locales.report()
 
 
 if __name__ == "__main__":

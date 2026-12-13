@@ -4,6 +4,7 @@
 -- arrow, the waypoint goes on the next bend with the yards left in its title. A waypoint of the
 -- player's own keeps the arrow until the route moves to another stop.
 local _, ns = ...
+local L = ns.L
 
 local Nav = {}
 ns.Nav = Nav
@@ -72,21 +73,22 @@ end
 local function legTitle(leg, label)
     local landing = ns.Flights.InFlightTo()
     if landing then
-        return ("QuestRunner: landing at %s (for %s)"):format(landing.name, leg.stop.name)
+        return L["QuestRunner: landing at %s (for %s)"]:format(landing.name, leg.stop.name)
     end
     local t = leg.transit
     if t and t.kind == "flight" then
-        return ("QuestRunner: fly %s to %s (for %s)"):format(t.from.name, t.to.name, leg.stop.name)
+        return L["QuestRunner: fly %s to %s (for %s)"]:format(t.from.name, t.to.name, leg.stop.name)
     elseif t then
-        return ("QuestRunner: %s at %s to %s (for %s)"):format(t.kind, t.from.name, t.to.name, leg.stop.name)
+        return (t.kind == "zeppelin" and L["QuestRunner: zeppelin at %s to %s (for %s)"] or L["QuestRunner: boat at %s to %s (for %s)"])
+            :format(t.from.name, t.to.name, leg.stop.name)
     end
     if leg.stop.kind == "objective" then
         return ("QuestRunner: %s (%s)"):format(label, leg.stop.quest.title)
     end
-    if leg.stop.kind == "entrance" then return ("QuestRunner: entrance of %s"):format(leg.stop.name) end
+    if leg.stop.kind == "entrance" then return L["QuestRunner: entrance of %s"]:format(leg.stop.name) end
     local n = #leg.stop.quests
-    if leg.stop.kind == "pickup" then return ("QuestRunner: %s (pick up %d)"):format(leg.stop.name, #leg.stop.pickups) end
-    return ("QuestRunner: %s (%d quest%s)"):format(leg.stop.name, n, n == 1 and "" or "s")
+    if leg.stop.kind == "pickup" then return L["QuestRunner: %s (pick up %d)"]:format(leg.stop.name, #leg.stop.pickups) end
+    return L["QuestRunner: %s (%s)"]:format(leg.stop.name, ns.Util.Plural(n, "quest"))
 end
 
 local BEND_ARRIVAL = 10 -- yd: TomTom's arrival distance at a bend of the path (no hijack API)
@@ -168,7 +170,7 @@ local function setTomTom(leg)
             target, arrival = bend, BEND_ARRIVAL
             if along then
                 alongShown = max(1, floor(along / ALONG_STEP + 0.5)) * ALONG_STEP
-                title = ("%s - %s to go"):format(title, ns.Util.Yards(alongShown))
+                title = L["%s - %s to go"]:format(title, ns.Util.Yards(alongShown))
             end
         end
     end
@@ -247,12 +249,12 @@ local function createArrow()
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
         if not px then
             self.arrow:Hide()
-            self.dist:SetText("position unavailable here")
+            self.dist:SetText(L["position unavailable here"])
             return
         end
         if pinst ~= c.inst then
             self.arrow:Hide()
-            self.dist:SetText(leg.viaHearth and "use your hearthstone" or "travel to the other continent")
+            self.dist:SetText(leg.viaHearth and L["use your hearthstone"] or L["travel to the other continent"])
             return
         end
         local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
@@ -261,18 +263,18 @@ local function createArrow()
         local facing = ns.Plain(GetPlayerFacing())
         if not angle or not facing then
             self.arrow:Hide()
-            self.dist:SetText(distance and ("%d yd"):format(distance) or "")
+            self.dist:SetText(distance and L["%d yd"]:format(distance) or "")
             return
         end
         self.arrow:Show()
         self.arrow:SetRotation(angle - facing)
         if distance <= ((c.area and c.radius) or ns.Settings:Get("arrivalDistance")) then
             self.arrow:SetVertexColor(0.3, 1, 0.3)
-            self.dist:SetText(c.area and "in the area" or "arrived")
+            self.dist:SetText(c.area and L["in the area"] or L["arrived"])
         else
             local t = math.min(distance / 400, 1)
             self.arrow:SetVertexColor(1, 1 - 0.5 * t, 0.2 + 0.1 * (1 - t))
-            self.dist:SetText(("%d yd%s"):format(along or distance, leg.viaHearth and "  (hearth first)" or ""))
+            self.dist:SetText((leg.viaHearth and L["%d yd  (hearth first)"] or L["%d yd"]):format(along or distance))
         end
     end))
     return f
@@ -295,19 +297,20 @@ function Nav.Refresh()
     arrowFrame = arrowFrame or createArrow()
     local landing = ns.Flights.InFlightTo()
     if landing then
-        arrowFrame.title:SetText(("Flying to %s|n|cff73ccfffor %s|r"):format(landing.name, leg.stop.name))
+        arrowFrame.title:SetText(("%s|n|cff73ccff%s|r"):format(L["Flying to %s"]:format(landing.name), L["for %s"]:format(leg.stop.name)))
     elseif leg.transit and leg.transit.kind == "flight" then
-        arrowFrame.title:SetText(("Flight master: %s|n|cff73ccfffly to %s|r"):format(leg.transit.from.name, leg.transit.to.name))
+        arrowFrame.title:SetText(("%s|n|cff73ccff%s|r"):format(L["Flight master: %s"]:format(leg.transit.from.name),
+            L["fly to %s"]:format(leg.transit.to.name)))
     elseif leg.transit then
-        arrowFrame.title:SetText(("%s|n|cffebebeb%s to %s|r"):format(leg.transit.from.name,
-            leg.transit.kind == "zeppelin" and "zeppelin" or "boat", leg.transit.to.name))
+        arrowFrame.title:SetText(("%s|n|cffebebeb%s|r"):format(leg.transit.from.name,
+            (leg.transit.kind == "zeppelin" and L["zeppelin to %s"] or L["boat to %s"]):format(leg.transit.to.name)))
     elseif leg.stop.kind == "objective" then
         local _, label = ns.Route.NavTarget(leg)
         arrowFrame.title:SetText(("%s|n|cffff9e40%s|r"):format(label, leg.stop.quest.title))
     elseif leg.stop.kind == "entrance" then
-        arrowFrame.title:SetText(("%s|n%sentrance|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX))
+        arrowFrame.title:SetText(("%s|n%s%s|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, L["entrance"]))
     elseif leg.stop.kind == "pickup" then
-        arrowFrame.title:SetText(("%s|n%spick up %d|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, #leg.stop.pickups))
+        arrowFrame.title:SetText(("%s|n%s%s|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, L["pick up %d"]:format(#leg.stop.pickups)))
     else
         arrowFrame.title:SetText(("%s (%d)"):format(leg.stop.name, #leg.stop.quests))
     end
