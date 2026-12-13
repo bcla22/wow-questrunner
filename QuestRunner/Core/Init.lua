@@ -40,6 +40,13 @@ function ns.Plain(v)
     return v
 end
 
+function ns.UnitNpcId(unit)
+    if not (unit and UnitGUID) then return nil end
+    local ok, guid = pcall(UnitGUID, unit)
+    if not ok or (issecretvalue and issecretvalue(guid)) then return nil end
+    return ns.Util.NpcIdFromGUID(guid)
+end
+
 function ns.Safe(fn)
     return function(...)
         local ok, err = pcall(fn, ...)

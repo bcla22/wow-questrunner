@@ -492,6 +492,19 @@ return function()
     H.ldb = ldb
     G.LibStub = function(name) if name == "LibDataBroker-1.1" then return ldb end end
 
+    -- Client language and unit GUIDs ----------------------------------------------------------
+    -- H.locale is what GetLocale says. H.guids[unit] is a unit's GUID (H.SECRET for a secret one);
+    -- units without one have none, except the NPC you talk to (auto turn-in), which is NPC 100.
+    H.locale = "enUS"
+    G.GetLocale = function() return H.locale end
+    H.guids = {}
+    G.UnitGUID = function(u)
+        local g = H.guids[u]
+        if g ~= nil then return g end
+        if u == "npc" or u == "questnpc" then return "Creature-0-0-0-0-100-0" end
+        return nil
+    end
+
     function H.Printed(pattern, from)
         for i = from or 1, #H.prints do
             if H.prints[i]:find(pattern) then return H.prints[i] end

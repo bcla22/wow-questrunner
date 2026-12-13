@@ -105,6 +105,12 @@ Forever is not a standard Classic or Retail client, and most bugs come from assu
 - **Secret values.** Some unit data, such as `UnitGUID` in some contexts, can be a Retail-style
   secret value. Guard with `if issecretvalue and issecretvalue(v) then ... end` before comparing
   or parsing it (see [`Auto/TurnIn.lua`](../QuestRunner/Auto/TurnIn.lua)).
+- **Client language.** Game text (unit names, objective text, flight point and instance names)
+  is in the client's language, and so are Questie's names where it has a translation. Match by
+  id (`ns.UnitNpcId` for the NPC id in a unit's GUID, `Flights.TaxiNodeIds` for flight points),
+  read game text only for its digits and separators (`Util.ObjectiveCounts`,
+  `Util.ObjectiveName`), and carry a code next to any reason text, for the logic to read (Goal's
+  `why.code`, Stops' reason code). See [Names and the client's language](quest-data.md#names-and-the-clients-language).
 - **Unknown events error.** Hence `ns.RegisterEvent`.
 - **Protected actions.** Targeting and using items need a hardware event and can't change in
   combat. The target and item keys are `SecureActionButtonTemplate` buttons whose attributes are

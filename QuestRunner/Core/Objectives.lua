@@ -22,7 +22,7 @@ function Objectives.HasData()
     return ns.QuestData.ready
 end
 
-local function addPoints(out, sp, name, isObject, playerInst, crossContinent)
+local function addPoints(out, sp, name, isObject, playerInst, crossContinent, id)
     local HBD = ns.HBD
     for map, coords in pairs(sp or {}) do
         for i = 1, #coords - 1, 2 do
@@ -30,7 +30,8 @@ local function addPoints(out, sp, name, isObject, playerInst, crossContinent)
             local mx, my = coords[i] / 100, coords[i + 1] / 100
             local x, y, inst = HBD:GetWorldCoordinatesFromZone(mx, my, map)
             if x and (crossContinent or not playerInst or inst == playerInst) then
-                out[#out + 1] = { x = x, y = y, inst = inst, map = map, mx = mx, my = my, name = name, isObject = isObject }
+                out[#out + 1] = { x = x, y = y, inst = inst, map = map, mx = mx, my = my, name = name, isObject = isObject,
+                    id = id }
             end
         end
     end
@@ -62,7 +63,7 @@ function Objectives.Cluster(points, radius)
         local n = #c.members
         local cx, cy = c.sx / n, c.sy / n
         local best, bestD, far = nil, huge, 0
-        local names = {}
+        local names, idOf = {}, {}
         for _, p in ipairs(c.members) do
             local dx, dy = p.x - cx, p.y - cy
             local d = dx * dx + dy * dy
@@ -70,6 +71,7 @@ function Objectives.Cluster(points, radius)
             if d > far then far = d end
             local nm = p.name or ""
             names[nm] = (names[nm] or 0) + 1
+            if p.id and not p.isObject then idOf[nm] = idOf[nm] or p.id end
         end
         local name, nameN = "", 0
         for k, v in pairs(names) do if v > nameN or (v == nameN and k < name) then name, nameN = k, v end end
@@ -79,7 +81,7 @@ function Objectives.Cluster(points, radius)
         out[#out + 1] = {
             x = best.x, y = best.y, inst = best.inst, map = best.map, mx = best.mx, my = best.my,
             area = true, count = n, radius = math.max(40, math.min(250, sqrt(far) + 25)),
-            name = name, isObject = isObject, spawns = c.members,
+            name = name, id = name and idOf[name] or nil, isObject = isObject, spawns = c.members,
         }
     end
     table.sort(out, function(a, b)
@@ -112,7 +114,7 @@ local function findAreas(od, playerInst, crossContinent)
             if e then
                 anySource = true
                 if e[3] then inDungeon = true end
-                addPoints(points, e[2], e[1], false, playerInst, crossContinent)
+                addPoints(points, e[2], e[1], false, playerInst, crossContinent, id)
             end
         end
     end

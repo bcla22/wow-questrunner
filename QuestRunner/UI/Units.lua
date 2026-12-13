@@ -12,57 +12,133 @@ local NEXT_COLOR = { 0.3, 1, 0.3 }
 local TURNIN_COLOR = { 1, 0.82, 0 }
 local MOB_CODES = { m = true, k = true, i = true }
 
-local index = {}   -- unit name -> { { leg, i }, ... }
+local byName = {}  -- unit name -> { { leg, i }, ... }
+local byId = {}    -- NPC id -> { { leg, i }, ... }
 local plates = {}  -- unit token -> nameplate frame
 local markers = {} -- nameplate frame -> our icon frame
 
 local function S() return ns.Settings end
 
-local function addName(name, leg, i)
-    if not name or name == "" then return end
-    local list = index[name]
-    if not list then list = {}; index[name] = list end
+local function add(index, key, leg, i)
+    if key == nil or key == "" then return end
+    local list = index[key]
+    if not list then list = {}; index[key] = list end
+    for _, e in ipairs(list) do if e.leg == leg then return end end -- one line per stop
     list[#list + 1] = { leg = leg, i = i }
 end
 
-function Units.MobNames(stop)
-    local names = {}
+function Units.Mobs(stop)
+    local names, ids = {}, {}
     local data = ns.Data.objectives and ns.Data.objectives[stop.quest.questID]
     local od = data and data[stop.objIndex]
     if od and MOB_CODES[od[1]] then
         for _, id in ipairs(od[2] or {}) do
             local e = ns.Data.mobs and ns.Data.mobs[id]
-            if e and e[1] then names[#names + 1] = e[1] end
+            if e and e[1] then
+                names[#names + 1] = e[1]
+                ids[#ids + 1] = id
+            end
         end
     end
     if #names == 0 then
         for _, c in ipairs(stop.cands or {}) do
-            if c.name and not c.isObject then names[#names + 1] = c.name end
+            if c.name and not c.isObject then
+                names[#names + 1] = c.name
+                if c.id then ids[#ids + 1] = c.id end
+            end
         end
     end
-    return names
+    return names, ids
+end
+
+---Names of the mobs one objective stop needs (see Units.Mobs).
+function Units.MobNames(stop)
+    return (Units.Mobs(stop))
 end
 
 function Units.Rebuild()
-    wipe(index)
+    wipe(byName)
+    wipe(byId)
     local route = ns.Route.current
     if route then
         for i, leg in ipairs(route.legs) do
             local st = leg.stop
             if st.kind == "objective" then
                 if st.otype == "kill" or st.otype == "item" then
-                    for _, name in ipairs(Units.MobNames(st)) do addName(name, leg, i) end
+                    local names, ids = Units.Mobs(st)
+                    for _, name in ipairs(names) do add(byName, name, leg, i) end
+                    for _, id in ipairs(ids) do add(byId, id, leg, i) end
                 end
             elseif not st.isObject and st.kind ~= "entrance" then
-                addName(st.name, leg, i)
+                add(byName, st.name, leg, i)
+                for _, c in ipairs(st.cands or {}) do
+                    if c.kind == "npc" and c.id then add(byId, c.id, leg, i) end
+                end
             end
         end
     end
     Units.RefreshPlates()
 end
 
-function Units.Lines(name)
-    local list = name and index[name]
+local function learnedNames()
+    local db = QuestRunnerDB
+    if not db then return nil end
+    local locale = GetLocale and GetLocale() or "?"
+    if type(db.npcNames) ~= "table" or db.npcNames.locale ~= locale then
+        db.npcNames = { locale = locale, names = {} }
+    end
+    return db.npcNames.names
+end
+
+function Units.LearnedName(npcId)
+    local names = npcId and learnedNames()
+    return names and names[npcId] or nil
+end
+
+function Units.TargetName(npcId, dataName)
+    return Units.LearnedName(npcId) or dataName
+end
+
+local function learn(id, name, dataName)
+    if not (id and name) then return end
+    local names = learnedNames()
+    if not names then return end
+    local want = name ~= dataName and name or nil
+    if names[id] == want then return end
+    names[id] = want
+    ns.Debug("learned the client's name for NPC", id, ":", name)
+    if ns.TargetButton then ns.TargetButton.Update() end
+end
+
+Units.targetIds = {}
+
+local function dataNameOf(id)
+    if Units.targetIds[id] then return Units.targetIds[id] end
+    local e = (ns.Data.npcs and ns.Data.npcs[id]) or (ns.Data.mobs and ns.Data.mobs[id])
+    return e and e[1] or nil
+end
+
+local function safeName(unit)
+    local name = UnitName(unit)
+    if issecretvalue and issecretvalue(name) then return nil end
+    return name
+end
+
+local function entriesFor(unit)
+    if not unit or (issecretvalue and issecretvalue(unit)) or not UnitExists(unit) then return nil end
+    if UnitIsPlayer and UnitIsPlayer(unit) then return nil end
+    local id = ns.UnitNpcId(unit)
+    local list = id and byId[id]
+    if list or (id and Units.targetIds[id]) then
+        local name, dataName = safeName(unit), dataNameOf(id)
+        if name and dataName then learn(id, name, dataName) end
+    end
+    if list then return list end
+    local name = safeName(unit)
+    return name and byName[name] or nil
+end
+
+local function linesOf(list)
     if not list then return nil end
     local out = {}
     for _, e in ipairs(list) do
@@ -92,12 +168,10 @@ function Units.Lines(name)
     return #out > 0 and out or nil
 end
 
-local function safeName(unit)
-    if not unit or not UnitExists(unit) then return nil end
-    if UnitIsPlayer and UnitIsPlayer(unit) then return nil end
-    local name = UnitName(unit)
-    if issecretvalue and issecretvalue(name) then return nil end
-    return name
+---Lines for a unit: { text, r, g, b } each, or nil when the route doesn't need it. Looked up by NPC
+---id when one is given and the route knows it, else by name.
+function Units.Lines(name, npcId)
+    return linesOf((npcId and byId[npcId]) or (name and byName[name]) or nil)
 end
 
 -- Tooltips --------------------------------------------------------------------------------
@@ -106,7 +180,7 @@ local function onTooltipUnit(tt)
     if tt ~= GameTooltip or not S():On("unitTooltip") then return end
     local _, unit = tt:GetUnit()
     if issecretvalue and issecretvalue(unit) then return end
-    local lines = Units.Lines(safeName(unit or "mouseover"))
+    local lines = linesOf(entriesFor(unit or "mouseover"))
     if not lines then return end
     for _, l in ipairs(lines) do tt:AddLine(l[1], l[2], l[3], l[4], true) end
     tt:Show()
@@ -145,8 +219,7 @@ local function marker(plate)
     return m
 end
 
-local function iconFor(name)
-    local list = name and index[name]
+local function iconFor(list)
     if not list then return nil end
     for _, e in ipairs(list) do
         local st = e.leg.stop
@@ -165,7 +238,7 @@ local function updatePlate(unit)
     if not plate then return end
     local glyph, color
     if S():On("nameplateIcons") and not (UnitIsDead and UnitIsDead(unit)) then
-        glyph, color = iconFor(safeName(unit))
+        glyph, color = iconFor(entriesFor(unit))
     end
     if not glyph then
         if markers[plate] then markers[plate]:Hide() end
@@ -208,6 +281,8 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("NAME_PLATE_UNIT_ADDED", onPlateAdded)
     ns.RegisterEvent("NAME_PLATE_UNIT_REMOVED", onPlateRemoved)
     ns.RegisterEvent("UNIT_HEALTH", onHealth)
+    -- Targeting a route NPC learns its name too (for the target key).
+    ns.RegisterEvent("PLAYER_TARGET_CHANGED", function() entriesFor("target") end)
     Units.Rebuild()
 end)
 ns.On("ROUTE_UPDATED", Units.Rebuild)
