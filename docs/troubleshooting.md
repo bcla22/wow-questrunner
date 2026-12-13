@@ -103,7 +103,7 @@ unticked in quest log (left out): Another Quest [789]
 skipped: A Third Quest [321] - on another continent
 objectives: along (Along the way)
 objective not in route: The Fargodeep Mine [62] (Kobold Vermin slain) - too far (+7 min)
-data: Questie 11.x.x, QuestieDB x.x.x
+data: QuestRunner 1.x.x, Questie 11.x.x, QuestieDB x.x.x
 OpenMap: ...
 map layer: ...
 walking paths: Shortest Path Forever API 2.16, on; 14 searches (0 failed), 812 walks known, 0 queued, 4 paths, 1 re-plans
@@ -117,7 +117,7 @@ live path: 6 points, 412 yd
 | `hearth:` | Where the hearth goes, or why it isn't used |
 | numbered lines | Each stop: `[hearth]` if you hearth first, the map ID and coordinates, any flight or boat on the way, the leg's time in seconds, and the quests there with their IDs. Objective stops show the area and spawn count. |
 | `not in data`, `unticked`, `skipped`, `objective not in route` | What was left out, and why |
-| `data:` | The Questie and QuestieDB versions being read |
+| `data:` | Your QuestRunner version, and the Questie and QuestieDB versions being read |
 | `OpenMap:`, `map layer:` | How the route was last drawn on the world map, for drawing problems |
 | `walking paths:`, `live path:` | Whether [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) is installed and used, how many walks it has measured, any refusal (`combat`, `nodata` where it has no walking map), and the path the arrow follows |
 
@@ -149,23 +149,8 @@ These come from what the game lets an addon see.
 
 ## FAQ
 
-**Does QuestRunner pick up quests too?**
-No. It routes the quests in your log and turns them in. Questie shows where to pick up new
-quests.
-
-**Can it route quests I haven't accepted yet?**
-No. Only quests in your quest log are routed.
-
-**Why does a quest go to an NPC far away when one is nearby?**
-Some NPCs have several spawn points, and the planner picks whichever fits the whole route best,
-not the nearest. Hover the stop to see the reasoning. Use **Go here next** to override it.
-
-**Does it work in a group?**
-Yes, for your own quest log. `/qr announce` posts your route to party or raid chat.
-
-**Will it conflict with Questie's own auto-accept or auto-complete?**
-QuestRunner only turns in. If Questie's auto-complete is on too, QuestRunner warns you. See
-[Auto turn-in](auto-turn-in.md#questies-own-auto-complete).
+Common questions, such as whether QuestRunner picks up quests or works in a group, are answered
+in the [FAQ](faq.md).
 
 ## Reporting a problem
 
@@ -177,7 +162,7 @@ Open an issue on [GitHub](https://github.com/bcla22/wow-questrunner/issues/new/c
 
 - what you expected and what happened,
 - the quest or place it's about, and your faction,
-- your QuestRunner and Questie versions (the last line of `/qr debug`),
+- your QuestRunner and Questie versions (the `data:` line of `/qr debug`),
 - the output of `/qr debug` for routing problems.
 
 A wrong NPC position, spawn or quest finisher usually comes from Questie's data. Those belong in
@@ -186,5 +171,6 @@ as it is.
 
 ## See also
 
+- [FAQ](faq.md)
 - [Route planning](route-planning.md)
 - [Travel](travel.md)
