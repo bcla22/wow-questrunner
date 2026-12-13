@@ -1,5 +1,6 @@
 -- Highlights the planned flight on the flight master's map: both the classic TaxiFrame and the
--- newer FlightMapFrame.
+-- newer FlightMapFrame. Flight points are matched by taxi node id, by name only when the client
+-- gives no ids.
 local _, ns = ...
 
 local TaxiMap = {}

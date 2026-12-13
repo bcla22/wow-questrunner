@@ -1,6 +1,8 @@
 -- The travel network and the planner's cost function. All costs are seconds: the cheapest of
 -- running straight there, or any mix of flights, boats/zeppelins and running through the network.
 -- Changing continent always takes a boat or zeppelin of your faction.
+-- Known flight points are learned by taxi node id, the same in every client language; by name only
+-- where the client gives no ids, and for what OpenMap recorded.
 local _, ns = ...
 
 local Flights = {}

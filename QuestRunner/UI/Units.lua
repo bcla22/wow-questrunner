@@ -1,5 +1,6 @@
--- Route info in unit tooltips and on nameplates. Units are matched by name, since quest data has
--- no GUIDs.
+-- Route info in unit tooltips and on nameplates. NPCs and mobs are matched by the NPC id in the
+-- unit's GUID, the same in every client language; by name when the GUID is secret or unknown, and
+-- for objects. Seeing a route NPC learns the name the client shows, for the target key.
 local _, ns = ...
 
 local Units = {}

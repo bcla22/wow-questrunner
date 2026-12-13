@@ -88,6 +88,8 @@ local function earlierDone(info)
 end
 
 -- Reasons -------------------------------------------------------------------------------------
+-- A reason is { code, a, b }: the logic reads the code, never the text made from it, which is in
+-- the player's language.
 
 local function reason(code, a, b) return { code = code, a = a, b = b } end
 

@@ -257,6 +257,8 @@ local function plainSeparators(text)
     return (text:gsub(FULLWIDTH_COLON, ":"):gsub(FULLWIDTH_SLASH, "/"))
 end
 
+-- The game's text differs by client language, so these read only digits, separators and the GUID
+-- layout, never words.
 function Util.NpcIdFromGUID(guid)
     if type(guid) ~= "string" then return nil end
     local kind, id = guid:match("^(%a+)%-[^-]*%-[^-]*%-[^-]*%-[^-]*%-(%d+)")

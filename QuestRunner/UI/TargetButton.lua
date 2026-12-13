@@ -1,5 +1,6 @@
 -- "Target next turn-in" key (a hidden secure /targetexact button, so updates wait for combat to
--- end) and the optional Interact-key soft-targeting CVar.
+-- end) and the optional Interact-key soft-targeting CVar. /targetexact needs the name the client
+-- shows: the one learned when the NPC was seen (UI/Units.lua), else Questie's.
 local _, ns = ...
 
 local TargetButton = {}
@@ -30,7 +31,7 @@ function TargetButton.Update()
     currentName, currentId = nil, nil
     if ns.Settings:On("targetButton") and leg then
         if leg.transit and leg.transit.kind == "flight" then
-            -- nil until the flight masters have been read from Questie
+            -- fm and fmId are nil until the flight masters have been read from Questie
             currentName, currentId = leg.transit.from.fm, leg.transit.from.fmId
         elseif leg.transit then
             currentName = nil -- boats and zeppelins: nobody to target

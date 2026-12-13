@@ -1,5 +1,7 @@
 -- One stop per quest finisher (quests can share it), with a candidate position per spawn. Places
--- are cached for the session and shared between routes, so nothing may change them.
+-- are cached for the session and shared between routes, so nothing may change them. A place that
+-- can't be used comes with a reason for the player and a code for the logic ("continent",
+-- "dungeon", "nolocation").
 local _, ns = ...
 
 local Stops = {}
