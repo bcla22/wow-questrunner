@@ -12,7 +12,7 @@ DEPLOY     = QuestRunner
 PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
 
 .DEFAULT_GOAL := help
-.PHONY: help deploy test lint check hooks docs changelog flights textures package package-minor package-major package-dry clean
+.PHONY: help deploy test coverage lint check hooks docs changelog flights textures package package-minor package-major package-dry clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ deploy: ## Copy the addon folder into the game's AddOns folder (then /reload in 
 
 test: ## Syntax check, solver and Util tests, end-to-end addon run in a mock client (needs lupa)
 	$(PYTHON) tools/run_tests.py
+
+coverage: ## Line coverage of the addon by the Lua tests, into build/coverage/ (needs lupa; slow)
+	$(PYTHON) tools/coverage.py
 
 lint: ## Run luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
 	@command -v "$(LUACHECK)" >/dev/null || { echo "luacheck not found (luarocks install luacheck, or set LUACHECK=path)"; exit 1; }

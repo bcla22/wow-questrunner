@@ -18,13 +18,19 @@ except ImportError:
 
 from paths import ADDON, REPO
 
+CHUNK_PREFIX = "@QuestRunner/"  # tests/test_addon.lua names the addon's chunks the same way
+
 
 def lua_files():
     yield from sorted(ADDON.rglob("*.lua"))
 
 
+def new_runtime():
+    return lua51.LuaRuntime(unpack_returned_tuples=True)
+
+
 def main():
-    rt = lua51.LuaRuntime(unpack_returned_tuples=True)
+    rt = new_runtime()
     compile_chunk = rt.eval("function(src, name) local f, err = loadstring(src, name); return err end")
     bad = 0
     for path in lua_files():
@@ -34,24 +40,27 @@ def main():
             print("SYNTAX:", err)
     print(f"syntax: {sum(1 for _ in lua_files())} files, {bad} errors")
 
-    run = rt.eval("""function(solverSrc, testSrc)
-        local solver = assert(loadstring(solverSrc, "@Core/Solver.lua"))("QuestRunner", {})
-        return assert(loadstring(testSrc, "@tests/test_solver.lua"))(solver)
-    end""")
-    failures = run((ADDON / "Core/Solver.lua").read_text(encoding="utf-8"),
-                   (REPO / "tests/test_solver.lua").read_text(encoding="utf-8"))
-
-    run_util = rt.eval("""function(utilSrc, testSrc)
-        local util = assert(loadstring(utilSrc, "@Core/Util.lua"))("QuestRunner", {})
-        return assert(loadstring(testSrc, "@tests/test_util.lua"))(util)
-    end""")
-    failures += run_util((ADDON / "Core/Util.lua").read_text(encoding="utf-8"),
-                         (REPO / "tests/test_util.lua").read_text(encoding="utf-8"))
-
-    failures += run_addon()
+    failures = run_lua_tests()
     failures += run_python_tests()
     failures += check_docs()
     sys.exit(1 if bad or failures else 0)
+
+
+def run_lua_tests(runtime=new_runtime):
+    """runtime makes each test's Lua runtime; tools/coverage.py passes one that counts lines."""
+    return run_unit(runtime, "Core/Solver.lua", "tests/test_solver.lua") \
+        + run_unit(runtime, "Core/Util.lua", "tests/test_util.lua") + run_addon(runtime)
+
+
+def run_unit(runtime, module, test):
+    """Loads one addon module on its own (it must need no game API) and runs its test file on it."""
+    rt = runtime()
+    run = rt.eval("""function(src, name, testSrc, testName)
+        local mod = assert(loadstring(src, name))("QuestRunner", {})
+        return assert(loadstring(testSrc, testName))(mod)
+    end""")
+    return run((ADDON / module).read_text(encoding="utf-8"), CHUNK_PREFIX + module,
+               (REPO / test).read_text(encoding="utf-8"), "@" + test)
 
 
 def toc_files():
@@ -64,9 +73,9 @@ def toc_files():
     return out
 
 
-def run_addon():
+def run_addon(runtime):
     # A fresh runtime, so nothing from the other tests leaks in.
-    rt = lua51.LuaRuntime(unpack_returned_tuples=True)
+    rt = runtime()
     mock = rt.execute((REPO / "tests/wow_mock.lua").read_text(encoding="utf-8"))
     files = rt.table_from([rt.table_from([p, (ADDON / p).read_text(encoding="utf-8")]) for p in toc_files()])
     test = rt.eval("""function(src) return assert(loadstring(src, "@tests/test_addon.lua")) end""")(

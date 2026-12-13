@@ -188,6 +188,7 @@ Run everything from the repository root.
 ```sh
 make test       # syntax check, solver + Util tests, end-to-end addon run in a mock client,
                 # release notes tests, docs check (needs lupa)
+make coverage   # line coverage of QuestRunner/ by the Lua tests into build/coverage/ (needs lupa; slow)
 make docs       # regenerate docs/settings-reference.md from Core/Settings.lua and check every docs link
 make lint       # luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
 make check      # exactly what CI runs: luacheck, then make test (tools/check.sh)
@@ -236,8 +237,10 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   `tests/test_solver.lua` when you change `Core/Solver.lua`, and Util tests in
   `tests/test_util.lua` for `Core/Util.lua`.
 - `tests/test_addon.lua` runs the real addon files against `tests/wow_mock.lua`. Extend the
-  scenario when you add a feature. The mock errors on widget methods it doesn't know, so a new
-  widget method the addon uses must be added there too. Passing it shows the code paths run
+  scenario when you add a feature. Every event the addon registers must be fired somewhere in it
+  (a check at its end fails otherwise), so a new event handler needs a scenario that fires it and
+  checks what it does. `make coverage` shows which lines no test runs. The mock errors on widget
+  methods it doesn't know, so a new widget method the addon uses must be added there too. Passing it shows the code paths run
   without Lua errors and the logic is right; it can't show real API behaviour, textures or layout.
 - After a Lua change the user verifies in game with `make deploy` and `/reload`. Point out what
   to check in game, because the syntax check and solver tests can't see API behaviour.
