@@ -125,13 +125,20 @@ local function safeName(unit)
     return name
 end
 
+-- A unit the client hasn't loaded yet is named UNKNOWNOBJECT ("Unknown"): never learn that.
+local function learnableName(unit)
+    local name = safeName(unit)
+    if not name or name == "" or name == UNKNOWNOBJECT or name == UNKNOWN then return nil end
+    return name
+end
+
 local function entriesFor(unit)
     if not unit or (issecretvalue and issecretvalue(unit)) or not UnitExists(unit) then return nil end
     if UnitIsPlayer and UnitIsPlayer(unit) then return nil end
     local id = ns.UnitNpcId(unit)
     local list = id and byId[id]
     if list or (id and Units.targetIds[id]) then
-        local name, dataName = safeName(unit), dataNameOf(id)
+        local name, dataName = learnableName(unit), dataNameOf(id)
         if name and dataName then learn(id, name, dataName) end
     end
     if list then return list end

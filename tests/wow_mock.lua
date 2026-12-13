@@ -496,6 +496,7 @@ return function()
     -- H.locale is what GetLocale says. H.guids[unit] is a unit's GUID (H.SECRET for a secret one);
     -- units without one have none, except the NPC you talk to (auto turn-in): H.guid when set, else NPC 100.
     H.locale = "enUS"
+    G.UNKNOWNOBJECT = "Unknown"
     G.GetLocale = function() return H.locale end
     H.guids = {}
     G.UnitGUID = function(u)

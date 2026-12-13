@@ -59,8 +59,10 @@ end
 -- Whether the target is the unit the key aims at: by NPC id when the GUID can be read, else by name.
 local function targetIsCurrent()
     if not UnitExists("target") then return false end
+    -- An id match settles it; otherwise compare names, since /targetexact picks any NPC of that name
+    -- (an area's mobs often share a name across several NPC ids).
     local id = ns.UnitNpcId("target")
-    if id and currentId then return id == currentId end
+    if id and currentId and id == currentId then return true end
     local name = UnitName("target")
     if issecretvalue and issecretvalue(name) then return false end
     return name == currentName

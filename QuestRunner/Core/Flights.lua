@@ -438,11 +438,23 @@ local function pointByName(name)
     end
 end
 
+-- Cached, like pointByName: callers memoize on the point table, so it must stay the same table.
+local idPoints = {}
+local function pointById(id)
+    if not id then return nil end
+    local p = idPoints[id]
+    if p then return p end
+    local n = nodesData()[id]
+    if not n then return nil end
+    p = { id = id, name = n[1], inst = n[2], x = n[3], y = n[4] }
+    idPoints[id] = p
+    return p
+end
+
 ---nil on the ground.
 function Flights.InFlightTo()
     if not Flights.OnTaxi() then return nil end
-    local n = flyingToId and nodesData()[flyingToId]
-    local p = n and { id = flyingToId, name = n[1], inst = n[2], x = n[3], y = n[4] } or pointByName(flyingTo)
+    local p = pointById(flyingToId) or pointByName(flyingTo)
     if p then return p end
     local leg = ns.Route.Next()
     return leg and leg.flight and leg.flight.to or nil

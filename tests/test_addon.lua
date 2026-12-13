@@ -850,6 +850,15 @@ do
         H.prints = {}
         G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
         check(H.Printed("targeted"), "the target key's hit is checked by NPC id")
+        H.guids.target = "Creature-0-1-0-12-102-00AB"
+        H.prints = {}
+        G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
+        check(H.Printed("targeted"), "another NPC id of the same name is a hit too")
+        H.units.target, H.guids.target = nil, nil
+        -- A unit the client hasn't loaded yet is "Unknown": that name isn't learned.
+        H.units.target, H.guids.target = G.UNKNOWNOBJECT, "Creature-0-1-0-12-100-00AB"
+        H.Fire("PLAYER_TARGET_CHANGED")
+        check(learned.names[100] == "Marschall Dughan", "an unloaded unit's \"Unknown\" isn't learned")
         H.units.target, H.guids.target = nil, nil
         -- Targeting a route NPC by hand learns its client name too.
         H.units.target, H.guids.target = "Wache Thomas", "Creature-0-1-0-12-101-00AD"
@@ -1056,13 +1065,18 @@ do
     noErrors("flight map")
 
     local started, landed = hear("FLIGHT_STARTED"), hear("FLIGHT_LANDED")
+    local mapID, taxiMap = G.GetTaxiMapID, G.C_TaxiMap
+    G.GetTaxiMapID = function() return 1429 end
+    G.C_TaxiMap = { GetAllTaxiNodes = function() return { { slotIndex = 2, nodeID = 2 } } end }
     G.TakeTaxiNode(2)
+    G.GetTaxiMapID, G.C_TaxiMap = mapID, taxiMap
     H.onTaxi = true
     H.Fire("PLAYER_CONTROL_LOST")
     H.Advance(0.5)
     check(hear("FLIGHT_STARTED") == started + 1 and Flights.OnTaxi(), "losing control on a flight starts it")
     local to = Flights.InFlightTo()
     check(to and to.name == "Far Point, Elwynn", "the flight goes where it was clicked: " .. tostring(to and to.name))
+    check(Flights.InFlightTo() == to, "the landing is the same point each time, so travel costs stay cached")
     H.Advance(1)
     check(hear("FLIGHT_STARTED") == started + 1, "a flight starts once")
     Route.Plan("test")
