@@ -66,6 +66,10 @@ and only for that continent. So QuestRunner learns them:
   this character;
 - **from OpenMap at login**, if it's installed and has recorded flight points for this character.
 
+Flight points from the flight master's map are matched by their id, so this works in every client
+language. OpenMap records flight points by name, so on a client that isn't in English its record
+may not match QuestRunner's names: open a flight master's map once on each continent instead.
+
 Until a continent has any known flight point, the route walks there. The tracker shows a note,
 and chat tells you to open a flight master on that continent once.
 

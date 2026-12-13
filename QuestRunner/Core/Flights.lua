@@ -60,18 +60,39 @@ local function idsForName(name)
     return nameToIds[name] or {}
 end
 
+local function learnId(id)
+    local n = nodesData()[id]
+    local k = known()
+    if n and factionOk(n) and classOk(n) and not k[id] then
+        k[id] = true
+        return true
+    end
+    return false
+end
+
 local function learnNames(names)
-    local k, added = known(), 0
+    local added = 0
     for name in pairs(names) do
         for _, id in ipairs(idsForName(name)) do
-            local n = nodesData()[id]
-            if factionOk(n) and classOk(n) and not k[id] then
-                k[id] = true
-                added = added + 1
-            end
+            if learnId(id) then added = added + 1 end
         end
     end
     return added
+end
+
+---The open flight map's flight points as { [slot] = taxi node id }, or nil when the client can't
+---say (no C_TaxiMap). The ids are the ones Data/Flights.lua uses, the same in every language.
+function Flights.TaxiNodeIds()
+    if not (C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and GetTaxiMapID) then return nil end
+    local okMap, mapID = pcall(GetTaxiMapID)
+    if not okMap or not mapID then return nil end
+    local ok, list = pcall(C_TaxiMap.GetAllTaxiNodes, mapID)
+    if not ok or type(list) ~= "table" then return nil end
+    local out = {}
+    for _, n in ipairs(list) do
+        if type(n) == "table" and n.slotIndex and n.nodeID then out[n.slotIndex] = n.nodeID end
+    end
+    return next(out) and out or nil
 end
 
 function Flights.Invalidate()
@@ -118,7 +139,7 @@ local function linkFlightMasters(nodes)
     local fms = ns.Data.flightMasters
     if not fms or not next(fms) then return end
     local mine = ns.PlayerFactionCode()
-    for _, fm in pairs(fms) do
+    for fmId, fm in pairs(fms) do
         if (not fm[2]) or fm[2] == "AH" or fm[2] == mine then
             for map, coords in pairs(fm[3] or {}) do
                 for i = 1, #coords - 1, 2 do
@@ -129,7 +150,7 @@ local function linkFlightMasters(nodes)
                                 local dx, dy = node.x - x, node.y - y
                                 local d = sqrt(dx * dx + dy * dy)
                                 if d < 120 and (not node.fmDist or d < node.fmDist) then
-                                    node.fm, node.fmDist = fm[1], d
+                                    node.fm, node.fmId, node.fmDist = fm[1], fmId, d
                                 end
                             end
                         end
@@ -394,6 +415,7 @@ end
 
 local onTaxi = false
 local flyingTo        -- flight point name picked at the flight master (TakeTaxiNode)
+local flyingToId      -- and its taxi node id, when the client gives one
 local nodePoints = {} -- name -> point, for where a flight lands
 
 function Flights.OnTaxi()
@@ -417,7 +439,8 @@ end
 ---nil on the ground.
 function Flights.InFlightTo()
     if not Flights.OnTaxi() then return nil end
-    local p = pointByName(flyingTo)
+    local n = flyingToId and nodesData()[flyingToId]
+    local p = n and { id = flyingToId, name = n[1], inst = n[2], x = n[3], y = n[4] } or pointByName(flyingTo)
     if p then return p end
     local leg = ns.Route.Next()
     return leg and leg.flight and leg.flight.to or nil
@@ -440,11 +463,19 @@ ns.On("LOGIN", function()
     end
 
     ns.RegisterEvent("TAXIMAP_OPENED", function()
-        local names = {}
+        local names, added = {}, 0
+        local ids = Flights.TaxiNodeIds()
         for i = 1, (NumTaxiNodes and NumTaxiNodes() or 0) do
-            if LEARNED[TaxiNodeGetType(i)] then names[TaxiNodeName(i)] = true end
+            if LEARNED[TaxiNodeGetType(i)] then
+                local id = ids and ids[i]
+                if id and nodesData()[id] then
+                    if learnId(id) then added = added + 1 end
+                else
+                    names[TaxiNodeName(i)] = true -- no id from the client: by name
+                end
+            end
         end
-        local added = learnNames(names)
+        added = added + learnNames(names)
         if added > 0 then
             ns.Debug("learned", added, "flight points")
             Flights.Invalidate()
@@ -455,10 +486,12 @@ ns.On("LOGIN", function()
     if TakeTaxiNode then
         hooksecurefunc("TakeTaxiNode", ns.Safe(function(index)
             flyingTo = TaxiNodeName and TaxiNodeName(index) or nil
+            local ids = Flights.TaxiNodeIds()
+            flyingToId = ids and ids[index] or nil
             ns.After(0.3, startFlight)
             ns.After(1, startFlight)
             ns.After(3, function()
-                if not onTaxi then flyingTo = nil end -- never took off (no money, cancelled)
+                if not onTaxi then flyingTo, flyingToId = nil, nil end -- never took off (no money, cancelled)
             end)
         end))
     end
@@ -469,7 +502,7 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("PLAYER_CONTROL_GAINED", function()
         if onTaxi then
             onTaxi = false
-            flyingTo = nil
+            flyingTo, flyingToId = nil, nil
             ns.After(1, function() ns.Fire("FLIGHT_LANDED") end)
         end
     end)

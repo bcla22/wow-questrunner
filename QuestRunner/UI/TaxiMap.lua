@@ -67,28 +67,31 @@ local function link(a, b)
 end
 
 local function collectNodes()
-    local bySlot, byName = {}, {}
+    local bySlot, byId, byName = {}, {}, {}
     if FlightMapFrame and FlightMapFrame:IsShown() and FlightMapFrame.EnumeratePinsByTemplate then
         for pin in FlightMapFrame:EnumeratePinsByTemplate("FlightMap_FlightPointPinTemplate") do
             local d = pin.taxiNodeData
             if d and d.slotIndex then
                 bySlot[d.slotIndex] = pin
+                if d.nodeID then byId[d.nodeID] = d.slotIndex end
                 if d.name then byName[d.name] = d.slotIndex end
             end
         end
         local canvas = FlightMapFrame:GetCanvas()
-        return bySlot, byName, canvas, canvas:GetFrameLevel() + 1
+        return bySlot, byId, byName, canvas, canvas:GetFrameLevel() + 1
     end
     if TaxiFrame and TaxiFrame:IsShown() then
+        local ids = ns.Flights.TaxiNodeIds() or {}
         for i = 1, NumTaxiNodes() do
             local button = _G["TaxiButton" .. i]
             if button and button:IsShown() then
                 bySlot[i] = button
+                if ids[i] then byId[ids[i]] = i end
                 byName[TaxiNodeName(i)] = i
             end
         end
         local parent = TaxiRouteMap or TaxiFrame
-        return bySlot, byName, parent, parent:GetFrameLevel() + 1
+        return bySlot, byId, byName, parent, parent:GetFrameLevel() + 1
     end
 end
 
@@ -124,12 +127,14 @@ local function hopSlots(here, dest)
     return slots
 end
 
-local function plannedFlight(hereName)
+local function plannedFlight(hereId, hereName)
     local route = ns.Route.current
     if not route then return nil end
     for _, leg in ipairs(route.legs) do
         for _, st in ipairs(leg.steps or {}) do
-            if st.kind == "flight" and st.from.name == hereName then return leg, st end
+            if st.kind == "flight" then
+                if hereId and st.from.id == hereId or not hereId and st.from.name == hereName then return leg, st end
+            end
         end
     end
     local first = route.legs[1]
@@ -140,13 +145,15 @@ function TaxiMap.Refresh()
     hideAll()
     TaxiMap.stats.segments, TaxiMap.stats.dest = 0, nil
     if not ns.Settings:On("taxiHighlight") then return end
-    local bySlot, byName, parent, level = collectNodes()
+    local bySlot, byId, byName, parent, level = collectNodes()
     if not parent then return end
     local here = currentSlot()
     if not here then return end
-    local leg, flight = plannedFlight(TaxiNodeName(here))
+    local hereId
+    for id, slot in pairs(byId) do if slot == here then hereId = id end end
+    local leg, flight = plannedFlight(hereId, TaxiNodeName(here))
     if not (leg and flight) then return end
-    local dest = byName[flight.to.name]
+    local dest = (flight.to.id and byId[flight.to.id]) or byName[flight.to.name]
     if not dest or dest == here then return end
 
     ensureOverlay(parent, level)
