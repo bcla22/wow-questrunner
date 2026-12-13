@@ -42,10 +42,12 @@ Run from the repository root. `make help` lists them all.
 | `make test` | Lua syntax check of every addon file, solver and Util tests, an end-to-end run of the whole addon in a mock client, the release notes tests, and the docs check |
 | `make coverage` | Line coverage of `QuestRunner/` by the Lua tests, written to `build/coverage/`. See [Coverage](#coverage). |
 | `make lint` | luacheck over the addon and tests (config in [`.luacheckrc`](../.luacheckrc)) |
-| `make check` | Exactly what CI runs: luacheck, then `make test` ([`tools/check.sh`](../tools/check.sh)) |
+| `make check` | Exactly what CI runs: luacheck, the [client API check](#the-clients-api), then `make test` ([`tools/check.sh`](../tools/check.sh)) |
+| `make api` | Write `tests/forever_api.txt` from an in-game `/qr apidump`. See [The client's API](#the-clients-api). |
 | `make hooks` | Turn on the git pre-commit hook, which runs `make check` on what is staged |
 | `make docs` | Regenerate [`docs/settings-reference.md`](settings-reference.md) from `Core/Settings.lua`, and check every docs link |
 | `make locales` | Regenerate `Locales/enUS.lua` (every text to translate) from the code and `Core/Settings.lua`, and check the translations. See [Translating](#translating). |
+| `make translations`, `make translations-upload` | Download the translations made on CurseForge into `Locales/`, or send the English texts there. See [Translating](#translating). |
 | `make deploy` | Copy `QuestRunner/` into the game's AddOns folder, then `/reload` in game |
 | `make flights` | Regenerate `Data/Flights.lua` and `Data/Transports.lua` from OpenMap |
 | `make textures` | Redraw `Media/*.png` |
@@ -81,7 +83,7 @@ happens. `/qr debug` dumps the current route. See
 | Layer | File | Covers |
 |---|---|---|
 | Syntax | every `QuestRunner/**/*.lua` | Compiles under Lua 5.1 |
-| Solver | [`tests/test_solver.lua`](../tests/test_solver.lua) | `Core/Solver.lua`: exact and heuristic results, candidates, hearth, precedence |
+| Solver | [`tests/test_solver.lua`](../tests/test_solver.lua) | `Core/Solver.lua`: exact and heuristic results, candidates, hearth, precedence, and speed: a 40-stop route from a fixed seed must solve in under 5 s (the time is printed on the `solver:` line, so a slowdown shows long before it fails) |
 | Util | [`tests/test_util.lua`](../tests/test_util.lua) | `Core/Util.lua`: text formatting, next-action sentences, route change detection, dashed-line geometry |
 | End to end | [`tests/test_addon.lua`](../tests/test_addon.lua) with [`tests/wow_mock.lua`](../tests/wow_mock.lua) | Loads every file in `.toc` order into a mock client, with a fake Questie and invented data, and plays a session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, the flight master's map and flights, the hearthstone, zoning, auto turn-in window by window (gossip, greeting, progress, reward), the classic quest log API, turn-ins and the summary |
 | Docs | [`tools/build_docs.py`](../tools/build_docs.py) `--check` | The settings reference matches `Core/Settings.lua`. Every relative link, anchor and image in `README.md` and `docs/` resolves. |
@@ -202,11 +204,44 @@ to keep the English. Add the file to [`QuestRunner.toc`](../QuestRunner/QuestRun
 checks that every translation keeps its key's placeholders and reports keys the code no longer
 uses. Don't add machine translations.
 
-**Later: CurseForge's translation tool.** CurseForge can collect translations from players and
-export them as Lua. Using it would need an upload of `enUS.lua`'s keys to the project's
-localization page, and [`tools/package.py`](../tools/package.py) (or the Publish workflow) to
-fetch each language's export and write it into `Locales/<locale>.lua` (and the `.toc`) before
-zipping. Neither exists yet.
+**CurseForge's translation tool.** Players can translate on the project's Localization page on
+CurseForge instead of sending files. [`tools/translations.py`](../tools/translations.py) moves the
+texts both ways, with the same `CURSEFORGE_API_TOKEN` and `CURSEFORGE_PROJECT_ID` as the upload
+([Releasing](releasing.md#curseforge)):
+
+- `make translations-upload` sends every text in `enUS.lua` as a phrase to translate (with its
+  English, less any `[context]`). Run it after `make locales` adds texts. Phrases the code no
+  longer uses are left on CurseForge, never deleted.
+- `make translations` downloads each language and writes `Locales/<locale>.lua` (generated; a
+  language with nothing translated gets no file) and lists the files in the `.toc` after
+  `enUS.lua`. Run `make test`, which checks every translation's placeholders, review the diff and
+  commit it: translations ship with the next release, and every released zip matches the
+  repository.
+
+The upload has not been tried against CurseForge yet: if the first `make translations-upload`
+fails, its message says why.
+
+## The client's API
+
+WoW Forever has some API functions other clients have, and lacks others (it has no
+`GetItemInfo` global, only `C_Item.GetItemInfo`). A call to a function the client doesn't have
+only fails in game, so CI checks every global the addon reads against a list captured from the
+real client:
+
+1. In game: `/qr apidump` saves the name of every global, and of every function in a `C_*`
+   namespace, to `QuestRunnerDB.apiDump`. `/reload` or log out so the game writes it to disk.
+2. `make api` ([`tools/build_api.py`](../tools/build_api.py)) reads it from the game's `WTF`
+   folder and writes `tests/forever_api.txt`. Commit it, then
+   `/qr apidump clear` in game (the list is large).
+3. [`tools/check_api.py`](../tools/check_api.py), run by `make check` and CI after luacheck,
+   runs luacheck with only those names defined and fails on any other global, or `C_*` function,
+   the addon reads (not `Libs/` or `Data/`).
+
+A fallback the code feature-detects on purpose for a client that has it
+(`GetItemInfo or C_Item.GetItemInfo`) goes in
+[`tests/api_fallbacks.txt`](../tests/api_fallbacks.txt) with the reason. The check also reports
+entries there that the client now has or the code no longer reads. Until `tests/forever_api.txt`
+exists the check is skipped. Capture it again after a client update.
 
 ## Code style
 

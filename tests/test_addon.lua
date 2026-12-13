@@ -2265,6 +2265,40 @@ do
 end
 noErrors("guarded timers")
 
+-- /qr report: the versions and everything /qr debug prints, in a window to copy; chat only says
+-- where to report. /qr apidump: every global and C_* function name, saved for tools/build_api.py.
+do
+    local printed = #H.prints
+    G.SlashCmdList.QUESTRUNNER("report")
+    local f = G.QuestRunnerReportFrame
+    local report = f and f.edit:GetText() or ""
+    check(f and f:IsShown() and report:find("^QuestRunner [^\n]+ bug report\nclient: 1%.60%.1 %(build 12345%), interface 16001, enUS\n"),
+        "/qr report opens a window that starts with the versions: " .. report:sub(1, 120))
+    check(report:find("\nroute: ") and report:find("\ndata: ") and report:find("\nwalking paths: "), "and holds the whole /qr debug dump")
+    check(not report:find("|c", 1, true) and not report:find("|r", 1, true), "without chat colour codes")
+    check(#H.prints == printed + 1 and H.prints[#H.prints]:find("issues/new/choose", 1, true), "chat only says where to report it")
+    check(G.UISpecialFrames[#G.UISpecialFrames] == "QuestRunnerReportFrame", "Escape closes the window")
+    f.edit:SetText("typed over")
+    f.edit._scripts.OnTextChanged(f.edit, true)
+    check(f.edit:GetText() == f.text, "typing in the window puts the report back")
+    G.SlashCmdList.QUESTRUNNER("report")
+    check(G.QuestRunnerReportFrame == f, "a second report reuses the window")
+    f:Hide()
+
+    G.C_TestThings = { DoIt = function() end, notAFunction = 1 }
+    G.SlashCmdList.QUESTRUNNER("apidump")
+    local d = G.QuestRunnerDB.apiDump
+    local saved = {}
+    for name in (d and d.names or ""):gmatch("[^\n]+") do saved[name] = true end
+    check(d and d.client == "1.60.1" and d.interface == 16001 and saved.GetBuildInfo and saved.C_TestThings
+        and saved["C_TestThings.DoIt"] and not saved["C_TestThings.notAFunction"],
+        "/qr apidump saves the globals and the functions in C_* namespaces")
+    G.SlashCmdList.QUESTRUNNER("apidump clear")
+    check(G.QuestRunnerDB.apiDump == nil, "/qr apidump clear removes them")
+    G.C_TestThings = nil
+end
+noErrors("report and apidump")
+
 -- Translations ------------------------------------------------------------------------------------
 do
     local L = ns.L

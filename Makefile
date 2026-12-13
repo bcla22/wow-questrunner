@@ -12,7 +12,7 @@ DEPLOY     = QuestRunner
 PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
 
 .DEFAULT_GOAL := help
-.PHONY: help deploy test coverage lint check hooks docs locales changelog flights textures package package-minor package-major package-dry clean
+.PHONY: help deploy test coverage lint check hooks docs locales translations translations-upload api changelog flights textures package package-minor package-major package-dry clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -39,7 +39,7 @@ lint: ## Run luacheck over the addon and tests (config in .luacheckrc; needs lua
 	@command -v "$(LUACHECK)" >/dev/null || { echo "luacheck not found (luarocks install luacheck, or set LUACHECK=path)"; exit 1; }
 	"$(LUACHECK)" .
 
-check: ## Run exactly what CI runs: luacheck, then make test
+check: ## Run exactly what CI runs: luacheck, the client API check, then make test
 	tools/check.sh
 
 hooks: ## Turn on the git pre-commit hook, which runs make check on what is staged
@@ -50,6 +50,15 @@ docs: ## Regenerate the settings reference in docs/ and check every docs link (n
 
 locales: ## Regenerate Locales/enUS.lua (every text to translate) and check the translations (needs lupa)
 	$(PYTHON) tools/build_locales.py
+
+translations: ## Download the translations made on CurseForge into Locales/ (needs CURSEFORGE_API_TOKEN, CURSEFORGE_PROJECT_ID)
+	$(PYTHON) tools/translations.py fetch
+
+translations-upload: ## Send every English text to CurseForge's translation tool (same variables)
+	$(PYTHON) tools/translations.py upload
+
+api: ## Write tests/forever_api.txt from an in-game /qr apidump capture in the game's WTF folder (needs lupa)
+	$(PYTHON) tools/build_api.py
 
 changelog: ## Preview the release notes for the commits since the last release
 	$(PYTHON) tools/changelog.py

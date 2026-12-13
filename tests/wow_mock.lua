@@ -46,7 +46,8 @@ return function()
         "SetMaxResize", "SetClampedToScreen", "EnableMouse", "EnableMouseWheel", "RegisterForClicks",
         "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "StartSizing", "SetScrollChild",
         "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture", "UnregisterEvent",
-        "SetFrameStrata", "SetMapID", "ClearLines" }) do
+        "SetFrameStrata", "SetMapID", "ClearLines",
+        "SetMultiLine", "SetAutoFocus", "SetFocus", "ClearFocus", "HighlightText" }) do
         W[m] = noop
     end
 
@@ -245,6 +246,9 @@ return function()
     G.UnitIsPlayer = function() return false end
     G.UnitIsDead = function() return false end
     G.GetBindLocation = function() return "Goldshire" end
+    G.GetBuildInfo = function() return "1.60.1", "12345", "Dec 1 2026", 16001 end
+    G.ChatFontNormal = {}
+    G.UISpecialFrames = {}
     G.GetPlayerFacing = function() return 0 end
     G.C_Container = { GetItemCooldown = function() return H.itemCooldown[1], H.itemCooldown[2] end }
     G.GetItemCount = function() return H.itemCount end
