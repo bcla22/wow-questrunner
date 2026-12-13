@@ -169,6 +169,9 @@ QuestRunner only turns in. If Questie's auto-complete is on too, QuestRunner war
 
 ## Reporting a problem
 
+Type `/qr report`: a window opens with your versions and everything `/qr debug` prints, already
+selected. Press Ctrl+C, then paste it into the issue.
+
 Open an issue on [GitHub](https://github.com/bcla22/wow-questrunner/issues/new/choose) and pick
 **Bug report** or **Feature request**. A bug report asks for:
 

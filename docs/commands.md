@@ -21,6 +21,7 @@ command. Typing `/qr help`, or any word QuestRunner doesn't know, lists the comm
 | `/qr announce` | Post the route to party or raid chat: the stops in order and the time it takes |
 | `/qr tips` | Show the getting-started tips again |
 | `/qr debug` | Print the route in detail and why anything was left out. See [Troubleshooting](troubleshooting.md#reading-qr-debug). |
+| `/qr report` | Open a window with what a bug report needs: your QuestRunner, client and addon versions and everything `/qr debug` prints, selected and ready to copy. See [Troubleshooting](troubleshooting.md#reporting-a-problem). |
 
 ### Examples
 

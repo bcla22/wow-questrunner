@@ -48,6 +48,7 @@ UI\TaxiMap.lua
 UI\Units.lua
 UI\Broker.lua
 UI\Alerts.lua
+UI\Report.lua
 UI\SettingsPanel.lua
 
 Auto\TurnIn.lua

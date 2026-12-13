@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The same checks CI runs (.github/workflows/ci.yml): `luacheck .`, then `make test`.
+# The same checks CI runs (.github/workflows/ci.yml): luacheck, tools/check_api.py, then make test.
 # Used by `make check`, the git pre-commit hook (.githooks/pre-commit) and Claude Code's Stop
 # hook (.claude/hooks/stop-check.sh). Keep it in step with ci.yml.
 #
@@ -45,6 +45,8 @@ fi
 status=0
 echo "== luacheck ."
 (cd "$dir" && "$LUACHECK" -q --no-color .) || status=1
+echo "== the client's API"
+(cd "$dir" && "$PYTHON" tools/check_api.py) || status=1
 echo "== make test"
 make -s -C "$dir" test PYTHON="$PYTHON" || status=1
 

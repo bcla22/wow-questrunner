@@ -5,6 +5,7 @@ _G.QuestRunner = ns -- for /dump and debugging
 
 local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 ns.version = getMeta(ADDON, "Version") or "?"
+ns.website = getMeta(ADDON, "X-Website") or "?"
 ns.Data = ns.Data or {}
 
 local PREFIX = "|cff33ccffQuestRunner|r: "

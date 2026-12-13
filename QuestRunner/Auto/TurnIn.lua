@@ -119,8 +119,10 @@ local function itemLevel(link)
     return (select(4, getItemInfo(link)))
 end
 
+local coinText = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
+
 local function money(c)
-    return GetCoinTextureString and GetCoinTextureString(c) or (tostring(c) .. "c")
+    return coinText and coinText(c) or (tostring(c) .. "c")
 end
 
 ---@return number? choice index, string? note; nil choice + "wait" means item info is still loading

@@ -33,5 +33,7 @@ jobs:
           python3 -m pip install --user --break-system-packages -q "lupa>=2.8,<3"
       - name: luacheck
         run: luacheck .
+      - name: The client's API
+        run: python3 tools/check_api.py
       - name: make test
         run: make test

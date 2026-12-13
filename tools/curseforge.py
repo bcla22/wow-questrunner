@@ -37,25 +37,40 @@ RELATIONS = [
 ]
 
 
-def request(path, token, data=None, content_type=None):
-    """One API call; returns the decoded JSON reply. Any error ends the script with its message."""
-    headers = {"X-Api-Token": token, "User-Agent": USER_AGENT, "Accept": "application/json"}
+def send(path, token, data=None, content_type=None, accept=None):
+    """One API call; returns the reply's text. Any error ends the script with its message."""
+    headers = {"X-Api-Token": token, "User-Agent": USER_AGENT}
+    if accept:
+        headers["Accept"] = accept
     if content_type:
         headers["Content-Type"] = content_type
     req = urllib.request.Request(API + path, data=data, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            return json.loads(resp.read().decode("utf-8") or "null")
-    except (OSError, ValueError) as e:  # HTTP errors, no connection, a timeout, a reply that isn't JSON
-        if isinstance(e, urllib.error.HTTPError):
-            detail = f"HTTP {e.code} {e.reason}: {e.read().decode('utf-8', 'replace').strip()[:500]}"
-        elif isinstance(e, urllib.error.URLError):
-            detail = str(e.reason)
-        else:
-            detail = str(e)
-            if data:
-                detail += " (the upload may have gone through: check the project's files before retrying)"
-        sys.exit(f"CurseForge {req.get_method()} {path} failed: {detail}")
+            return resp.read().decode("utf-8")
+    except (OSError, ValueError) as e:  # HTTP errors, no connection, a timeout, a reply that isn't text
+        fail(req.get_method(), path, data, e)
+
+
+def fail(method, path, data, e):
+    if isinstance(e, urllib.error.HTTPError):
+        detail = f"HTTP {e.code} {e.reason}: {e.read().decode('utf-8', 'replace').strip()[:500]}"
+    elif isinstance(e, urllib.error.URLError):
+        detail = str(e.reason)
+    else:
+        detail = str(e)
+        if data:
+            detail += " (the upload may have gone through: check the project's files before retrying)"
+    sys.exit(f"CurseForge {method} {path.split('?')[0]} failed: {detail}")
+
+
+def request(path, token, data=None, content_type=None):
+    """One API call; returns the decoded JSON reply."""
+    text = send(path, token, data, content_type, accept="application/json")
+    try:
+        return json.loads(text or "null")
+    except ValueError as e:
+        fail("POST" if data else "GET", path, data, e)
 
 
 def game_version_ids(value):
@@ -66,20 +81,20 @@ def game_version_ids(value):
     return [int(v) for v in items]
 
 
-def multipart(meta, filename, payload):
-    """(body bytes, content type) for a multipart/form-data upload of the metadata and the file."""
+def multipart(fields):
+    """(body bytes, content type) for multipart/form-data. fields: (name, value as str or bytes,
+    content type or None, filename or None) each."""
     boundary = uuid.uuid4().hex
-    parts = [
-        f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="metadata"\r\n'
-        "Content-Type: application/json\r\n\r\n".encode("utf-8"),
-        json.dumps(meta).encode("utf-8"),
-        f"\r\n--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-        "Content-Type: application/zip\r\n\r\n".encode("utf-8"),
-        payload,
-        f"\r\n--{boundary}--\r\n".encode("utf-8"),
-    ]
+    parts = []
+    for name, value, ctype, filename in fields:
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"'
+        if filename:
+            head += f'; filename="{filename}"'
+        if ctype:
+            head += f"\r\nContent-Type: {ctype}"
+        parts += [(head + "\r\n\r\n").encode("utf-8"), value if isinstance(value, bytes) else value.encode("utf-8"),
+                  b"\r\n"]
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
@@ -87,6 +102,13 @@ def need(name):
     value = os.environ.get(name, "").strip()
     if not value:
         sys.exit(f"{name} is not set (see docs/releasing.md, CurseForge)")
+    return value
+
+
+def project_id():
+    value = need("CURSEFORGE_PROJECT_ID")
+    if not value.isdigit():
+        sys.exit("CURSEFORGE_PROJECT_ID must be the project's numeric id")
     return value
 
 
@@ -124,9 +146,7 @@ def main(argv=None):
     if not changelog:
         sys.exit(f"the changelog {args.changelog} is empty")
 
-    project = need("CURSEFORGE_PROJECT_ID")
-    if not project.isdigit():
-        sys.exit("CURSEFORGE_PROJECT_ID must be the project's numeric id")
+    project = project_id()
     meta = {
         "displayName": args.name,
         "changelog": changelog,
@@ -144,7 +164,8 @@ def main(argv=None):
         print(json.dumps(meta, indent=2))
         return
 
-    body, content_type = multipart(meta, args.zip.name, payload)
+    body, content_type = multipart([("metadata", json.dumps(meta), "application/json", None),
+                                    ("file", payload, "application/zip", args.zip.name)])
     reply = request(f"/projects/{project}/upload-file", token, data=body, content_type=content_type)
     file_id = reply.get("id") if isinstance(reply, dict) else None
     if not file_id:

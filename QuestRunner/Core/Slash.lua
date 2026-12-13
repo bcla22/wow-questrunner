@@ -12,6 +12,7 @@ local HELP = {
     L["/qr get [key|page] - show settings, all or one page"],
     L["/qr reset - restore default settings"],
     L["/qr debug - print the current route and why quests were skipped"],
+    L["/qr report - open a window with what a bug report needs, ready to copy"],
     L["/qr tips - how to get the most out of QuestRunner"],
     L["/qr unskip - bring back the quests you skipped from a menu"],
     L["/qr announce - post the route to party or raid chat"],
@@ -141,6 +142,65 @@ local function dumpRoute()
     ns.Print("data: " .. ns.QuestData.Describe())
 end
 
+
+local function debugDump()
+    dumpRoute()
+    ns.MapLines.Diagnose()
+    ns.Walks.Diagnose()
+end
+
+-- What fn prints through ns.Print, as lines.
+local function collect(fn)
+    local lines = {}
+    local print = ns.Print
+    ns.Print = function(...) lines[#lines + 1] = strjoin(" ", tostringall(...)) end
+    local ok, err = pcall(fn)
+    ns.Print = print
+    if not ok then lines[#lines + 1] = "error: " .. tostring(err) end
+    return lines
+end
+
+local function reportText()
+    local version, build, _, interface = GetBuildInfo()
+    local lines = {
+        ("QuestRunner %s bug report"):format(ns.version),
+        ("client: %s (build %s), interface %s, %s"):format(tostring(version), tostring(build), tostring(interface), ns.locale),
+        "",
+    }
+    for _, l in ipairs(collect(debugDump)) do lines[#lines + 1] = (l:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    return table.concat(lines, "\n")
+end
+
+local function showReport()
+    ns.Report.Show(reportText())
+    ns.Print(L["copy the report from the window into a new issue at %s"]:format(ns.website .. "/issues/new/choose"))
+end
+
+-- Read by tools/build_api.py.
+local function apiDump(arg)
+    if arg == "clear" then
+        QuestRunnerDB.apiDump = nil
+        ns.Print(L["the saved list of the game's functions is removed."])
+        return
+    end
+    local names = {}
+    for k, v in pairs(_G) do
+        if type(k) == "string" then
+            names[#names + 1] = k
+            if type(v) == "table" and k:match("^C_%u") then
+                pcall(function()
+                    for fk, fv in pairs(v) do
+                        if type(fk) == "string" and type(fv) == "function" then names[#names + 1] = k .. "." .. fk end
+                    end
+                end)
+            end
+        end
+    end
+    local version, build, _, interface = GetBuildInfo()
+    QuestRunnerDB.apiDump = { client = version, build = build, interface = interface, names = table.concat(names, "\n") }
+    ns.Print(L["saved %d names of the game's functions. /reload or log out to write them to disk, then run make api in the QuestRunner repository. /qr apidump clear removes them."]:format(#names))
+end
+
 local function showTips()
     ns.Print("|cffffd100" .. L["getting started"] .. "|r")
     ns.Print(L["- Completed quests are routed by themselves. Follow the arrow or the tracker, and talk to each NPC: quests are turned in for you."])
@@ -234,9 +294,11 @@ SlashCmdList.QUESTRUNNER = function(msg)
     elseif cmd == "announce" then
         ns.Menu.Announce()
     elseif cmd == "debug" then
-        dumpRoute()
-        ns.MapLines.Diagnose()
-        ns.Walks.Diagnose()
+        debugDump()
+    elseif cmd == "report" then
+        showReport()
+    elseif cmd == "apidump" then
+        apiDump(rest:lower())
     else
         for _, line in ipairs(HELP) do ns.Print(line:format(pageKeys())) end
     end

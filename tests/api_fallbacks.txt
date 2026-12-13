@@ -1,0 +1,27 @@
+# Globals the addon feature-detects on purpose that Forever lacks; tools/check_api.py skips them.
+# One per line: the name (C_X.Func for a namespace's function), then why.
+AddQuestWatch                         Classic fallback for C_QuestLog.AddQuestWatch
+GetAddOnMetadata                      Classic fallback for C_AddOns.GetAddOnMetadata
+GetCoinTextureString                  Classic fallback for C_CurrencyInfo.GetCoinTextureString
+GetDetailedItemLevelInfo              Classic fallback for C_Item.GetDetailedItemLevelInfo
+GetGossipActiveQuests                 Classic fallback for C_GossipInfo.GetActiveQuests
+GetItemCooldown                       Classic fallback for C_Container.GetItemCooldown
+GetItemCount                          Classic fallback for C_Item.GetItemCount
+GetItemInfo                           Classic fallback for C_Item.GetItemInfo
+GetNumQuestLogEntries                 Classic fallback for C_QuestLog.GetNumQuestLogEntries
+GetQuestLogSelection                  Classic quest log
+GetQuestLogTitle                      Classic quest log
+GetQuestTagInfo                       Classic fallback for C_QuestLog.GetQuestTagInfo
+IsQuestFlaggedCompleted               Classic fallback for C_QuestLog.IsQuestFlaggedCompleted
+IsQuestWatched                        Classic fallback for C_QuestLog.GetQuestWatchType
+SelectGossipActiveQuest               Classic fallback for C_GossipInfo.SelectActiveQuest
+SelectQuestLogEntry                   Classic quest log
+QuestLogFrame                         Classic quest log window; Forever has QuestMapFrame
+QuestLog_OpenToQuest                  Classic quest log window
+QuestLog_SetSelection                 Classic quest log window
+QuestLog_Update                       Classic quest log window
+QuestWatch_Update                     Classic quest watch frame
+InterfaceOptions_AddCategory          pre-Settings options panel, used when Settings is missing
+InterfaceOptionsFrame_OpenToCategory  pre-Settings options panel, used when Settings is missing
+FlightMapFrame                        Blizzard_FlightMap is load-on-demand, so the dump can't see it
+ImmersionFrame                        the Immersion addon's frame, when that addon is installed
