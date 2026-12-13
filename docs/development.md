@@ -214,7 +214,7 @@ texts both ways, with the same `CURSEFORGE_API_TOKEN` and `CURSEFORGE_PROJECT_ID
   longer uses are left on CurseForge, never deleted.
 - `make translations` downloads each language and writes `Locales/<locale>.lua` (generated; a
   language with nothing translated gets no file) and lists the files in the `.toc` after
-  `enUS.lua`. Run `make test`, which checks every translation's placeholders, review the diff and
+  `enUS.lua`. A file made by hand (no `GENERATED` header) is left alone. Run `make test`, which checks every translation's placeholders, review the diff and
   commit it: translations ship with the next release, and every released zip matches the
   repository.
 

@@ -16,6 +16,7 @@ the list stays short.
 Needs luacheck. tools/check.sh and CI run it after luacheck.
 Usage: python3 tools/check_api.py          exit 1 on a read the client can't answer
 """
+import os
 import re
 import shutil
 import subprocess
@@ -26,6 +27,10 @@ from paths import ADDON, REPO
 API = REPO / "tests" / "forever_api.txt"
 FALLBACKS = REPO / "tests" / "api_fallbacks.txt"
 CONFIG = REPO / "build" / "api.luacheckrc"
+# Other addons' globals QuestRunner reads: the optional integrations are only in a capture taken
+# with them loaded, and are never the client's to provide.
+OTHER_ADDONS = ["Questie", "QuestieLoader", "GetLibQuestieDB", "LibQuestieDB", "LibStub", "TomTom",
+                "OpenMapAPI", "OpenMapCharDB", "ShortestPathForever"]
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 WARNING = re.compile(r"^(?P<file>[^:]+):(?P<line>\d+):\d+: \((?P<code>W1[14]3)\) accessing undefined "
                      r"(?:variable '(?P<var>[^']+)'|field '(?P<field>[^']+)' of global '(?P<of>[^']+)')")
@@ -89,14 +94,14 @@ def main():
     if not API.exists():
         print("api: no tests/forever_api.txt yet (capture it in game: /qr apidump, then make api); skipped")
         return 0
-    luacheck = shutil.which("luacheck")
+    luacheck = shutil.which(os.environ.get("LUACHECK") or "luacheck")
     if not luacheck:
-        print("api: luacheck is not installed")
+        print("api: luacheck is not installed (or set LUACHECK=path)")
         return 3
     names = read_list(API)
     fallbacks = read_list(FALLBACKS) if FALLBACKS.exists() else {}
     CONFIG.parent.mkdir(exist_ok=True)
-    CONFIG.write_text(config(names, addon_globals()), encoding="utf-8")
+    CONFIG.write_text(config(names, addon_globals() + OTHER_ADDONS), encoding="utf-8")
     result = subprocess.run(
         [luacheck, "--config", str(CONFIG), "--only", "113", "143", "--codes", "--formatter", "plain",
          "--no-color", "--exclude-files", "QuestRunner/Libs/*", "QuestRunner/Data/*", "--",

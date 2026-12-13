@@ -116,7 +116,8 @@ class Translations(unittest.TestCase):
             (locales / "enUS.lua").write_text('L["no route."] = true\nL["tracker"] = true\n', encoding="utf-8")
             toc = locales / "QuestRunner.toc"
             toc.write_text("Locales\\Locale.lua\nLocales\\enUS.lua\nLocales\\ruRU.lua\n", encoding="utf-8")
-            (locales / "ruRU.lua").write_text("old", encoding="utf-8")
+            (locales / "ruRU.lua").write_text(translations.GENERATED + " old", encoding="utf-8")
+            (locales / "frFR.lua").write_text("-- made by hand", encoding="utf-8")
 
             def reply(path, token, data=None, content_type=None):
                 return 'L["no route."] = "keine Route."\n' if "lang=deDE" in path else ""
@@ -133,8 +134,10 @@ class Translations(unittest.TestCase):
             self.assertIn("unlocalized=Ignore", call.call_args_list[0].args[0])
             self.assertIn('L["no route."] = "keine Route."', (locales / "deDE.lua").read_text(encoding="utf-8"))
             self.assertFalse((locales / "ruRU.lua").exists(), "a language with nothing translated has no file")
+            self.assertEqual((locales / "frFR.lua").read_text(encoding="utf-8"), "-- made by hand",
+                             "a translation made by hand is left alone")
             self.assertEqual(toc.read_text(encoding="utf-8"),
-                             "Locales\\Locale.lua\nLocales\\enUS.lua\nLocales\\deDE.lua\n")
+                             "Locales\\Locale.lua\nLocales\\enUS.lua\nLocales\\deDE.lua\nLocales\\frFR.lua\n")
 
     def test_upload_sends_the_english_texts(self):
         with tempfile.TemporaryDirectory() as tmp:
