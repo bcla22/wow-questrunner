@@ -1,7 +1,9 @@
 -- Right-click menus. Uses the client's MenuUtil, else the older UIDropDownMenu; both draw the same
 -- plain item lists:
 --   { text, func, title = bool, divider = bool, checked = fn|nil, radio = bool, disabled = bool, sub = {items} }
+-- Text shown to the player goes through ns.L (Locales/Locale.lua).
 local _, ns = ...
+local L = ns.L
 
 local Menu = {}
 ns.Menu = Menu
@@ -22,9 +24,9 @@ end
 function Menu.Announce()
     local r = ns.Route.current
     local channel = groupChannel()
-    if not channel then ns.Print("you are not in a group."); return end
-    if not r or #r.legs == 0 then ns.Print("no route to announce."); return end
-    local text = ("QuestRunner: %d stops, ~%s:"):format(#r.legs, ns.Util.Duration(ns.Route.RemainingTime()))
+    if not channel then ns.Print(L["you are not in a group."]); return end
+    if not r or #r.legs == 0 then ns.Print(L["no route to announce."]); return end
+    local text = L["QuestRunner: %d stops, ~%s:"]:format(#r.legs, ns.Util.Duration(ns.Route.RemainingTime()))
     for i, leg in ipairs(r.legs) do
         local st = leg.stop
         local part = (" %d. %s"):format(i, st.name)
@@ -52,11 +54,11 @@ function Menu.DungeonItems()
     local items = {}
     local g = Goal.Get()
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then
-        items[#items + 1] = { text = "Reading Questie's quests; try again in a moment", disabled = true, func = function() end }
+        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = function() end }
     else
         local list = Goal.ListDungeons()
         if #list == 0 then
-            items[#items + 1] = { text = "No dungeon has quests you can take right now", disabled = true, func = function() end }
+            items[#items + 1] = { text = L["No dungeon has quests you can take right now"], disabled = true, func = function() end }
         end
         for _, e in ipairs(list) do
             local label = e.label
@@ -73,17 +75,17 @@ function Menu.DungeonItems()
     if g then
         items[#items + 1] = { divider = true }
         if #g.list > 1 then
-            items[#items + 1] = { text = "Order of the entrances", sub = {
-                { text = "The order you picked them", radio = true,
+            items[#items + 1] = { text = L["Order of the entrances"], sub = {
+                { text = L["The order you picked them"], radio = true,
                     checked = function() return S:Get("dungeonOrder") == "picked" end,
                     func = function() S:Set("dungeonOrder", "picked") end },
-                { text = "Whichever is fastest", radio = true,
+                { text = L["Whichever is fastest"], radio = true,
                     checked = function() return S:Get("dungeonOrder") == "fastest" end,
                     func = function() S:Set("dungeonOrder", "fastest") end },
             } }
         end
-        items[#items + 1] = { func = function() Goal.Clear() end, text = #g.list > 1 and "Stop preparing for all of them"
-            or ("Stop preparing for " .. (Goal.Name(g.list[1]) or "the dungeon")) }
+        items[#items + 1] = { func = function() Goal.Clear() end, text = #g.list > 1 and L["Stop preparing for all of them"]
+            or L["Stop preparing for %s"]:format(Goal.Name(g.list[1]) or L["the dungeon"]) }
     end
     return items
 end
@@ -92,30 +94,30 @@ function Menu.RouteItems()
     local S = ns.Settings
     local items = {
         { text = "QuestRunner", title = true },
-        { text = "Re-plan the route now", func = function() ns.Route.Plan("menu") end },
-        { text = "Open quest objectives", sub = {
-            { text = "Off (turn-ins only)", radio = true, checked = function() return S:Get("objectives") == "off" end,
+        { text = L["Re-plan the route now"], func = function() ns.Route.Plan("menu") end },
+        { text = L["Open quest objectives"], sub = {
+            { text = L["Off (turn-ins only)"], radio = true, checked = function() return S:Get("objectives") == "off" end,
                 func = function() S:Set("objectives", "off") end },
-            { text = "Along the way", radio = true, checked = function() return S:Get("objectives") == "along" end,
+            { text = L["Along the way"], radio = true, checked = function() return S:Get("objectives") == "along" end,
                 func = function() S:Set("objectives", "along") end },
-            { text = "All open quests", radio = true, checked = function() return S:Get("objectives") == "all" end,
+            { text = L["All open quests"], radio = true, checked = function() return S:Get("objectives") == "all" end,
                 func = function() S:Set("objectives", "all") end },
         } },
-        { text = "Prepare for a dungeon", sub = Menu.DungeonItems() },
-        { text = "Compact tracker", checked = function() return S:Get("trackerCompact") end,
+        { text = L["Prepare for a dungeon"], sub = Menu.DungeonItems() },
+        { text = L["Compact tracker"], checked = function() return S:Get("trackerCompact") end,
             func = function() S:Set("trackerCompact", not S:Get("trackerCompact")) end },
-        { text = "Lock tracker", checked = function() return S:Get("trackerLocked") end,
+        { text = L["Lock tracker"], checked = function() return S:Get("trackerLocked") end,
             func = function() S:Set("trackerLocked", not S:Get("trackerLocked")) end },
     }
     if ns.Route.HasSkipped() then
         local n = 0
         for _ in pairs(ns.Route.userSkipped) do n = n + 1 end
-        items[#items + 1] = { text = ("Restore %s you skipped"):format(ns.Util.Plural(n, "quest")), func = ns.Route.Unskip }
+        items[#items + 1] = { text = L["Restore %s you skipped"]:format(ns.Util.Plural(n, "quest")), func = ns.Route.Unskip }
     end
-    if groupChannel() then items[#items + 1] = { text = "Announce the route to your group", func = Menu.Announce } end
+    if groupChannel() then items[#items + 1] = { text = L["Announce the route to your group"], func = Menu.Announce } end
     items[#items + 1] = { divider = true }
-    items[#items + 1] = { text = S:Get("tracker") and "Hide the tracker" or "Show the tracker", func = ns.Tracker.Toggle }
-    items[#items + 1] = { text = "Settings", func = function() ns.SettingsPanel.Open() end }
+    items[#items + 1] = { text = S:Get("tracker") and L["Hide the tracker"] or L["Show the tracker"], func = ns.Tracker.Toggle }
+    items[#items + 1] = { text = L["Settings"], func = function() ns.SettingsPanel.Open() end }
     return items
 end
 
@@ -124,43 +126,43 @@ function Menu.StopItems(leg, index)
     local items = { { text = ("%d. %s"):format(index, st.name), title = true } }
     -- Not a dungeon entrance: it always waits for every other stop, so it can't go next.
     if index > 1 and st.kind ~= "entrance" then
-        items[#items + 1] = { text = "Go here next", func = function() ns.Route.SetNext(st.key) end }
+        items[#items + 1] = { text = L["Go here next"], func = function() ns.Route.SetNext(st.key) end }
     end
     local skipText
     if st.kind == "objective" then
-        skipText = "Skip this quest for now: " .. st.quest.title
+        skipText = L["Skip this quest for now: %s"]:format(st.quest.title)
     elseif st.kind == "pickup" then
-        skipText = ("Skip this pickup for now (%s)"):format(ns.Util.Plural(#st.pickups, "quest"))
+        skipText = L["Skip this pickup for now (%s)"]:format(ns.Util.Plural(#st.pickups, "quest"))
     elseif st.kind ~= "entrance" then
-        skipText = ("Skip this stop for now (%s)"):format(ns.Util.Plural(#st.quests + #(st.pickups or {}), "quest"))
+        skipText = L["Skip this stop for now (%s)"]:format(ns.Util.Plural(#st.quests + #(st.pickups or {}), "quest"))
     end
     if skipText then items[#items + 1] = { text = skipText, func = function() ns.Route.Skip(st) end } end
     for _, area in ipairs(st.goalAreas or {}) do
         local name = ns.Goal.Name(area)
         if name and ns.Goal.Has(area) then
-            items[#items + 1] = { text = "Stop preparing for " .. name, func = function() ns.Goal.Remove(area) end }
+            items[#items + 1] = { text = L["Stop preparing for %s"]:format(name), func = function() ns.Goal.Remove(area) end }
         end
     end
     if leg.cand.map then
-        items[#items + 1] = { text = "Show on the world map", func = function() Menu.ShowOnMap(leg.cand) end }
+        items[#items + 1] = { text = L["Show on the world map"], func = function() Menu.ShowOnMap(leg.cand) end }
     end
     items[#items + 1] = { divider = true }
-    items[#items + 1] = { text = "Route", sub = Menu.RouteItems() }
+    items[#items + 1] = { text = L["Route"], sub = Menu.RouteItems() }
     return items
 end
 
 function Menu.QuestItems(q, withTitle)
     local items = {}
     if withTitle ~= false then items[1] = { text = q.title, title = true } end
-    items[#items + 1] = { text = "Show in the quest log", func = function() ns.UICommon.OpenQuest(q.questID) end }
+    items[#items + 1] = { text = L["Show in the quest log"], func = function() ns.UICommon.OpenQuest(q.questID) end }
     local QL = ns.QuestLog
     if QL.InLog(q.questID) and not QL.IsTracked(q.questID) then
-        items[#items + 1] = { text = "Tick it (bring it into the route)", func = function() ns.UICommon.TickQuest(q) end }
+        items[#items + 1] = { text = L["Tick it (bring it into the route)"], func = function() ns.UICommon.TickQuest(q) end }
     end
     if ns.Route.userSkipped[q.questID] then
-        items[#items + 1] = { text = "Bring it back into the route", func = function() ns.Route.UnskipQuest(q.questID) end }
+        items[#items + 1] = { text = L["Bring it back into the route"], func = function() ns.Route.UnskipQuest(q.questID) end }
     elseif ns.Route.StopOf(q.questID) then
-        items[#items + 1] = { text = "Skip this quest for now", func = function() ns.Route.SkipQuest(q.questID, q.title) end }
+        items[#items + 1] = { text = L["Skip this quest for now"], func = function() ns.Route.SkipQuest(q.questID, q.title) end }
     end
     return items
 end
@@ -239,7 +241,7 @@ function Menu.Open(owner, items)
         ToggleDropDownMenu(1, nil, dropdown, "cursor", 0, 0)
         return true
     end
-    ns.Print("this client has no menus; use /qr commands instead.")
+    ns.Print(L["this client has no menus; use /qr commands instead."])
     return false
 end
 

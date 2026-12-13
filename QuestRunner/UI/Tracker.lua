@@ -1,6 +1,7 @@
 -- The movable on-screen tracker: the route's stops, what to do next, recently finished stops and
 -- notes about quests left out. docs/tracker.md describes how it behaves.
 local _, ns = ...
+local L = ns.L
 
 local Tracker = {}
 ns.Tracker = Tracker
@@ -31,9 +32,9 @@ local GO_COLOR = { 0.3, 1, 0.3 }
 local MODE_H = 16          -- height of the objectives switch under the title
 -- The objectives switch: one button per value of the `objectives` setting.
 local MODES = {
-    { value = "off", label = "Turn-ins", tip = "Only quests ready to turn in." },
-    { value = "along", label = "Along the way", tip = "Turn-ins, plus open quests' objectives when they cost little extra travel." },
-    { value = "all", label = "All", tip = "Every open quest's objectives and turn-in." },
+    { value = "off", label = L["Turn-ins"], tip = L["Only quests ready to turn in."] },
+    { value = "along", label = L["Along the way"], tip = L["Turn-ins, plus open quests' objectives when they cost little extra travel."] },
+    { value = "all", label = L["All"], tip = L["Every open quest's objectives and turn-in."] },
 }
 
 local function C() return ns.UICommon end
@@ -94,11 +95,11 @@ local function rowOnEnter(self)
         GameTooltip:AddLine(n.title)
         for _, line in ipairs(n.tip) do GameTooltip:AddLine(line, 1, 1, 1, true) end
         for k, q in ipairs(n.quests or {}) do
-            if k > 8 then GameTooltip:AddLine(("+ %d more"):format(#n.quests - 8), 0.7, 0.7, 0.7); break end
+            if k > 8 then GameTooltip:AddLine(L["+ %d more"]:format(#n.quests - 8), 0.7, 0.7, 0.7); break end
             GameTooltip:AddLine("- " .. q.title .. (q.reason and ("  |cff999999" .. q.reason .. "|r") or ""), 0.9, 0.9, 0.9)
         end
         if n.click then GameTooltip:AddLine(n.click, 0.5, 1, 0.5)
-        elseif n.quests and #n.quests > 0 then GameTooltip:AddLine("Click: options for these quests", 0.5, 1, 0.5) end
+        elseif n.quests and #n.quests > 0 then GameTooltip:AddLine(L["Click: options for these quests"], 0.5, 1, 0.5) end
         GameTooltip:Show()
         return
     end
@@ -205,9 +206,9 @@ local function noticeText(route)
     local expires = (ch.at or 0) + NOTICE_SECONDS
     if GetTime() >= expires then return nil end
     local was = ch.prevTime and ch.newTime and math.abs(ch.prevTime - ch.newTime) >= 30
-        and (" (was %s)"):format(ns.Util.Duration(ch.prevTime)) or ""
-    local what = ch.nextChanged and "new next stop" or (ch.added > 0 and ("+" .. ns.Util.Plural(ch.added, "stop")) or "new order")
-    return ("Route re-planned, %s: %s, ~%s%s"):format(what, ns.Util.Plural(#route.legs, "stop"),
+        and L[" (was %s)"]:format(ns.Util.Duration(ch.prevTime)) or ""
+    local what = ch.nextChanged and L["new next stop"] or (ch.added > 0 and ("+" .. ns.Util.Plural(ch.added, "stop")) or L["new order"])
+    return L["Route re-planned, %s: %s, ~%s%s"]:format(what, ns.Util.Plural(#route.legs, "stop"),
         ns.Util.Duration(ch.newTime or 0), was), expires
 end
 
@@ -262,22 +263,22 @@ local function create()
         GameTooltip:AddLine("QuestRunner")
         local route = ns.Route.current
         if route and #route.legs > 0 then
-            GameTooltip:AddLine(("%s left, about %s"):format(ns.Util.Plural(#route.legs, "stop"),
+            GameTooltip:AddLine(L["%s left, about %s"]:format(ns.Util.Plural(#route.legs, "stop"),
                 ns.Util.Duration(ns.Route.RemainingTime())), 0.8, 0.8, 0.8)
             local quests = {}
             for _, leg in ipairs(route.legs) do
                 for _, q in ipairs(leg.stop.quests) do if not q.objectives then quests[#quests + 1] = q end end
             end
             local text = C().RewardText(ns.QuestLog.RewardsOf(quests))
-            if text ~= "" then GameTooltip:AddLine("Rewards ready to collect: " .. text, 0.8, 0.8, 0.8) end
+            if text ~= "" then GameTooltip:AddLine(L["Rewards ready to collect: %s"]:format(text), 0.8, 0.8, 0.8) end
         end
         local run = C().RunText()
         if run then GameTooltip:AddLine(run, 0.8, 0.8, 0.8, true) end
-        GameTooltip:AddLine("Click: collapse / expand", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: menu (re-plan, objectives, compact, skipped quests)", 1, 1, 1)
+        GameTooltip:AddLine(L["Click: collapse / expand"], 1, 1, 1)
+        GameTooltip:AddLine(L["Right-click: menu (re-plan, objectives, compact, skipped quests)"], 1, 1, 1)
         if not S():Get("trackerLocked") then
-            GameTooltip:AddLine("Drag: move", 1, 1, 1)
-            GameTooltip:AddLine("Drag the bottom-right corner: resize", 1, 1, 1)
+            GameTooltip:AddLine(L["Drag: move"], 1, 1, 1)
+            GameTooltip:AddLine(L["Drag the bottom-right corner: resize"], 1, 1, 1)
         end
         GameTooltip:Show()
     end)
@@ -295,10 +296,10 @@ local function create()
     f.modeBar, f.modeButtons, f.modeH = bar, {}, 0
     local function showModeTip(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("Objectives of open quests: " .. self.mode.label)
+        GameTooltip:AddLine(L["Objectives of open quests: %s"]:format(self.mode.label))
         GameTooltip:AddLine(self.mode.tip, 1, 1, 1, true)
         if S():Get("objectives") ~= self.mode.value then
-            GameTooltip:AddLine("Click: switch to this and re-plan", 0.5, 1, 0.5)
+            GameTooltip:AddLine(L["Click: switch to this and re-plan"], 0.5, 1, 0.5)
         end
         GameTooltip:Show()
     end
@@ -350,7 +351,7 @@ local function create()
 
     f.more = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     f.more:SetPoint("BOTTOM", f, "BOTTOM", 0, 3)
-    f.more:SetText("scroll for more")
+    f.more:SetText(L["scroll for more"])
     f.more:Hide()
 
     -- Corner grip, like Questie's tracker: drag to resize, right-click to go back to the defaults.
@@ -383,9 +384,9 @@ local function create()
     end)
     grip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Resize")
-        GameTooltip:AddLine("Drag: width, and the most height it grows to", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: default size", 1, 1, 1)
+        GameTooltip:AddLine(L["Resize"])
+        GameTooltip:AddLine(L["Drag: width, and the most height it grows to"], 1, 1, 1)
+        GameTooltip:AddLine(L["Right-click: default size"], 1, 1, 1)
         GameTooltip:Show()
     end)
     grip:SetScript("OnLeave", GameTooltip_Hide)
@@ -446,10 +447,10 @@ function Tracker.Refresh()
     local legs = route and route.legs or {}
     local compact = s:Get("trackerCompact")
     measureInset = s:Get("trackerMeasure") == "both" and 100 or 52
-    frame.title:SetText("Turn-ins")
+    frame.title:SetText(L["Turn-ins"])
     local count = C().LeftText(true)
     local eta = ns.Route.RemainingTime()
-    if eta > 0 then count = count .. ("  |cffaaaaaa~%d min|r"):format(math.max(1, math.floor(eta / 60 + 0.5))) end
+    if eta > 0 then count = count .. ("  |cffaaaaaa%s|r"):format(L["~%d min"]:format(math.max(1, math.floor(eta / 60 + 0.5)))) end
     frame.count:SetText(count)
 
     local collapsedNow = QuestRunnerDB.ui.trackerCollapsed
@@ -545,10 +546,10 @@ function Tracker.Refresh()
         for i, leg in ipairs(legs) do
             if i > maxStops then
                 local _
-                _, y = addRow(y, "note", ("+ %d more stop%s"):format(#legs - maxStops, #legs - maxStops == 1 and "" or "s"), 0.7, 0.7, 0.7)
+                _, y = addRow(y, "note", (#legs - maxStops == 1 and L["+ %d more stop"] or L["+ %d more stops"]):format(#legs - maxStops), 0.7, 0.7, 0.7)
                 break
             end
-            local tag = leg.viaHearth and "|cff66ccff[H]|r " or ""
+            local tag = leg.viaHearth and ("|cff66ccff" .. L["[H]"] .. "|r ") or ""
             local st = leg.stop
             local isObj = st.kind == "objective"
             local r, g, b = 1, 0.82, 0
@@ -559,7 +560,7 @@ function Tracker.Refresh()
             local quest = isObj and st.quest or single
             local label = quest and quest.title or st.name
             if pick then label = C().PICKUP_ICON .. pick.title end
-            if st.kind == "entrance" then label = "Entrance: " .. st.name end
+            if st.kind == "entrance" then label = L["Entrance: %s"]:format(st.name) end
             if st.pickups and i ~= 1 and not single then
                 local G = C().GOAL_COLOR
                 r, g, b = G[1], G[2], G[3]
@@ -581,14 +582,14 @@ function Tracker.Refresh()
             local landing = (i == 1) and ns.Flights.InFlightTo() or nil
             if landing then
                 local _
-                _, y = addRow(y, "quest", FLY .. ("Flying to %s"):format(landing.name), 0.45, 0.8, 1)
+                _, y = addRow(y, "quest", FLY .. L["Flying to %s"]:format(landing.name), 0.45, 0.8, 1)
             elseif leg.steps then
                 for _, step in ipairs(leg.steps) do
                     local _
                     if step.kind == "flight" then
-                        _, y = addRow(y, "quest", FLY .. ("Fly %s to %s"):format(step.from.name, step.to.name), 0.45, 0.8, 1)
+                        _, y = addRow(y, "quest", FLY .. L["Fly %s to %s"]:format(step.from.name, step.to.name), 0.45, 0.8, 1)
                     elseif step.kind ~= "walk" then
-                        _, y = addRow(y, "quest", ("%s: %s to %s"):format(step.kind == "zeppelin" and "Zeppelin" or "Boat",
+                        _, y = addRow(y, "quest", (step.kind == "zeppelin" and L["Zeppelin: %s to %s"] or L["Boat: %s to %s"]):format(
                             step.from.name, step.to.name), 0.92, 0.92, 0.92)
                     end
                 end
@@ -601,7 +602,7 @@ function Tracker.Refresh()
                     Tracker.QuestRow(qrow, st.quest)
                 end
                 for _, q in ipairs(st.quests) do
-                    local suffix = q.objectives and "  |cff999999(when done)|r" or ""
+                    local suffix = q.objectives and ("  |cff999999" .. L["(when done)"] .. "|r") or ""
                     if showRewards and not q.objectives then
                         local reward = C().RewardText(ns.QuestLog.Rewards(q.questID))
                         if reward ~= "" then suffix = "  " .. reward end
@@ -631,12 +632,12 @@ function Tracker.Refresh()
                 if n.far then far = true elseif n.keepsOpen then leftOver = true end
             end
             if far then
-                _, y = addRow(y, "note", (leftOver and "No open quest is close enough for Along the way; see below."
-                    or "Nothing to turn in, and no open quest is close enough for Along the way; see below."), 1, 0.82, 0)
+                _, y = addRow(y, "note", (leftOver and L["No open quest is close enough for Along the way; see below."]
+                    or L["Nothing to turn in, and no open quest is close enough for Along the way; see below."]), 1, 0.82, 0)
             elseif leftOver then
-                _, y = addRow(y, "note", "Nothing left the route can take you to; see below.", 0.8, 0.8, 0.8)
+                _, y = addRow(y, "note", L["Nothing left the route can take you to; see below."], 0.8, 0.8, 0.8)
             else
-                _, y = addRow(y, "note", "All quests turned in.", 0.3, 1, 0.3)
+                _, y = addRow(y, "note", L["All quests turned in."], 0.3, 1, 0.3)
             end
             if summary then
                 _, y = addRow(y, "quest", C().SummaryText(summary), 0.8, 0.8, 0.8)
@@ -644,10 +645,10 @@ function Tracker.Refresh()
         end
         if route and not compact and s:Get("objectiveFooter") and route.mode ~= "off" and route.objLeft and #route.objLeft > 0 then
             local _
-            _, y = addRow(y, "note", "Objectives not in route:", 0.8, 0.8, 0.8)
+            _, y = addRow(y, "note", L["Objectives not in route:"], 0.8, 0.8, 0.8)
             for k, l in ipairs(route.objLeft) do
                 if k > MAX_LEFT then
-                    _, y = addRow(y, "quest", ("+ %d more (/qr debug)"):format(#route.objLeft - MAX_LEFT), 0.55, 0.55, 0.55)
+                    _, y = addRow(y, "quest", L["+ %d more (/qr debug)"]:format(#route.objLeft - MAX_LEFT), 0.55, 0.55, 0.55)
                     break
                 end
                 local text = l.text == l.quest.title and l.text or (l.quest.title .. " - " .. l.text)
@@ -708,9 +709,9 @@ end
 local function routeAll() S():Set("objectives", "all") end
 
 local SKIP_ADVICE = { -- by Stops' reason code
-    continent = "Turn on \"Include finishers on other continents\" (/qr config route) to route these.",
-    dungeon = "Turn on \"Include finishers inside dungeons\" (/qr config route) to route to the entrance.",
-    nolocation = "The data names the NPC but not where it stands; turn these in yourself.",
+    continent = L["Turn on \"Include finishers on other continents\" (/qr config route) to route these."],
+    dungeon = L["Turn on \"Include finishers inside dungeons\" (/qr config route) to route to the entrance."],
+    nolocation = L["The data names the NPC but not where it stands; turn these in yourself."],
 }
 
 ---@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool,
@@ -727,25 +728,25 @@ function Tracker.Notes(route)
         end
         if #far > 0 then
             notes[#notes + 1] = {
-                text = ("Click to route %s anyway (All)"):format(U.Plural(#far, "quest")),
-                title = "Too far for Along the way",
+                text = L["Click to route %s anyway (All)"]:format(U.Plural(#far, "quest")),
+                title = L["Too far for Along the way"],
                 tip = {
-                    ("Along the way only adds a quest's objectives when they cost at most %d extra minutes of travel. With nothing to turn in, the route starts where you stand, so every quest further than that is left out."):format(S():Get("objectiveDetour")),
-                    "Click to switch to All, which routes every open quest. Switch back with the buttons under the title once you have quests to turn in, or allow a longer detour with /qr config route.",
+                    L["Along the way only adds a quest's objectives when they cost at most %d extra minutes of travel. With nothing to turn in, the route starts where you stand, so every quest further than that is left out."]:format(S():Get("objectiveDetour")),
+                    L["Click to switch to All, which routes every open quest. Switch back with the buttons under the title once you have quests to turn in, or allow a longer detour with /qr config route."],
                 },
                 quests = far, keepsOpen = true, urgent = true, far = true, color = GO_COLOR,
-                click = "Click: route them all", action = routeAll,
+                click = L["Click: route them all"], action = routeAll,
             }
         end
     end
     if #route.unknown > 0 then
         notes[#notes + 1] = {
-            text = ("%s with no known turn-in NPC (hover)"):format(U.Plural(#route.unknown, "ready quest")),
-            title = "Not in QuestRunner's quest data",
+            text = L["%s with no known turn-in NPC (hover)"]:format(U.Plural(#route.unknown, "ready quest")),
+            title = L["Not in QuestRunner's quest data"],
             tip = {
-                "QuestRunner's quest data (built from Questie's) doesn't say who takes these quests, so they can't be routed.",
-                "Turn them in yourself: hover a quest in the menu or open it in the quest log; its text usually names the NPC and the place.",
-                "If you think the data is wrong, /qr debug prints the quest IDs to report.",
+                L["QuestRunner's quest data (built from Questie's) doesn't say who takes these quests, so they can't be routed."],
+                L["Turn them in yourself: hover a quest in the menu or open it in the quest log; its text usually names the NPC and the place."],
+                L["If you think the data is wrong, /qr debug prints the quest IDs to report."],
             },
             quests = route.unknown, keepsOpen = true,
         }
@@ -757,29 +758,29 @@ function Tracker.Notes(route)
             local a = SKIP_ADVICE[sk.code]
             if a and not seen[a] then seen[a] = true; advice[#advice + 1] = a end
         end
-        local tip = { "Their finisher is known, but not somewhere the route can go." }
+        local tip = { L["Their finisher is known, but not somewhere the route can go."] }
         for _, a in ipairs(advice) do tip[#tip + 1] = a end
-        notes[#notes + 1] = { text = ("%s can't be routed (hover)"):format(U.Plural(#quests, "ready quest")),
-            title = "Left out of the route", tip = tip, quests = quests, keepsOpen = true }
+        notes[#notes + 1] = { text = L["%s can't be routed (hover)"]:format(U.Plural(#quests, "ready quest")),
+            title = L["Left out of the route"], tip = tip, quests = quests, keepsOpen = true }
     end
     for _, c in ipairs(route.flightsUnknownOn or {}) do
         notes[#notes + 1] = {
-            text = ("%s flights unknown: open a flight master"):format(c), title = c .. " flight points unknown",
-            tip = { ("The game only shows addons which flight points you have while a flight master's map is open. Talk to any flight master on %s once and the route will use your flights there."):format(c) },
+            text = L["%s flights unknown: open a flight master"]:format(c), title = L["%s flight points unknown"]:format(c),
+            tip = { L["The game only shows addons which flight points you have while a flight master's map is open. Talk to any flight master on %s once and the route will use your flights there."]:format(c) },
             urgent = true,
         }
     end
     local function unticked(list, what, keepsOpen)
         if not (list and #list > 0) then return end
         notes[#notes + 1] = {
-            text = ("%s unticked, left out (click to tick)"):format(U.Plural(#list, what)),
-            title = "Unticked in the quest log",
+            text = L["%s unticked, left out (click to tick)"]:format(U.Plural(#list, what)),
+            title = L["Unticked in the quest log"],
             tip = {
-                "These quests are unticked (not tracked) in your quest log, and the route leaves unticked quests out on purpose.",
-                "Click to tick them again, or turn off \"Skip quests unticked in the map's quest log\" (/qr config route) to route every quest.",
+                L["These quests are unticked (not tracked) in your quest log, and the route leaves unticked quests out on purpose."],
+                L["Click to tick them again, or turn off \"Skip quests unticked in the map's quest log\" (/qr config route) to route every quest."],
             },
             quests = list, keepsOpen = keepsOpen,
-            all = #list > 1 and { text = "Tick all of them", func = function()
+            all = #list > 1 and { text = L["Tick all of them"], func = function()
                 for _, q in ipairs(list) do ns.UICommon.TickQuest(q) end
             end } or nil,
         }
@@ -788,11 +789,11 @@ function Tracker.Notes(route)
     if route.mode ~= "off" then unticked(route.openHidden, "open quest") end
     if route.userSkipped and #route.userSkipped > 0 then
         notes[#notes + 1] = {
-            text = ("%s skipped by you (click to restore)"):format(U.Plural(#route.userSkipped, "quest")),
-            title = "Skipped by you",
-            tip = { "You skipped these from a menu. They stay out of the route until you bring them back or /reload." },
+            text = L["%s skipped by you (click to restore)"]:format(U.Plural(#route.userSkipped, "quest")),
+            title = L["Skipped by you"],
+            tip = { L["You skipped these from a menu. They stay out of the route until you bring them back or /reload."] },
             quests = route.userSkipped, keepsOpen = true,
-            all = { text = "Bring them all back", func = ns.Route.Unskip },
+            all = { text = L["Bring them all back"], func = ns.Route.Unskip },
         }
     end
     return notes
@@ -804,37 +805,37 @@ function Tracker.GoalNote()
     if not ns.Goal.Get() then return nil end
     local st = ns.Goal.state
     local U = ns.Util
-    local name = st and st.name or "a dungeon"
+    local name = st and st.name or L["a dungeon"]
     local many = st and st.dungeons and #st.dungeons > 1
     local text, tip
     if not st or st.loading then
-        text = ("Preparing: %s (reading Questie's quests)"):format(name)
-        tip = { "QuestRunner is looking through Questie's quests for each dungeon's. It takes a few seconds after login." }
+        text = L["Preparing: %s (reading Questie's quests)"]:format(name)
+        tip = { L["QuestRunner is looking through Questie's quests for each dungeon's. It takes a few seconds after login."] }
     elseif st.ready then
-        text = ("Ready for %s: %s"):format(name, U.Plural(st.have, "quest"))
-        tip = { (many and "You have every quest for these dungeons you can take now. The route ends at their entrances."
-            or "You have every quest for %s you can take now. The route ends at its entrance."):format(name) }
+        text = L["Ready for %s: %s"]:format(name, U.Plural(st.have, "quest"))
+        tip = { (many and L["You have every quest for these dungeons you can take now. The route ends at their entrances."]
+            or L["You have every quest for %s you can take now. The route ends at its entrance."]):format(name) }
     else
-        text = ("Preparing: %s, %d of %s"):format(name, st.have, U.Plural(st.total, "quest"))
-        tip = { (many and "The route picks up the quests for these dungeons you can take, and does the quests that lead to them, on top of your other quests. Their entrances are the last stops."
-            or "The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."):format(name) }
+        text = L["Preparing: %s, %d of %s"]:format(name, st.have, U.Plural(st.total, "quest"))
+        tip = { (many and L["The route picks up the quests for these dungeons you can take, and does the quests that lead to them, on top of your other quests. Their entrances are the last stops."]
+            or L["The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."]):format(name) }
     end
     if many then
         for _, d in ipairs(st.dungeons) do
-            tip[#tip + 1] = ("%s: %d of %s"):format(d.name, d.have, U.Plural(d.total, "quest"))
+            tip[#tip + 1] = L["%s: %d of %s"]:format(d.name, d.have, U.Plural(d.total, "quest"))
         end
-        tip[#tip + 1] = S():Get("dungeonOrder") == "fastest" and "Entrances: in whichever order is fastest."
-            or "Entrances: in the order you picked the dungeons."
+        tip[#tip + 1] = S():Get("dungeonOrder") == "fastest" and L["Entrances: in whichever order is fastest."]
+            or L["Entrances: in the order you picked the dungeons."]
     end
     local quests = {}
     for _, l in ipairs(st and st.left or {}) do
         quests[#quests + 1] = { questID = l.questID, title = l.title,
-            reason = (many and l.dungeon) and (l.dungeon .. ": " .. l.reason) or l.reason }
+            reason = (many and l.dungeon) and L["%s: %s"]:format(l.dungeon, l.reason) or l.reason }
     end
-    if #quests > 0 then tip[#tip + 1] = ("Left out (%d):"):format(#quests) end
+    if #quests > 0 then tip[#tip + 1] = L["Left out (%d):"]:format(#quests) end
     return {
-        text = text, title = "Preparing for " .. name, tip = tip, quests = quests,
-        color = C().GOAL_COLOR, click = "Click: stop preparing" .. (many and " for all of them" or (" for " .. name)),
+        text = text, title = L["Preparing for %s"]:format(name), tip = tip, quests = quests,
+        color = C().GOAL_COLOR, click = many and L["Click: stop preparing for all of them"] or L["Click: stop preparing for %s"]:format(name),
         action = stopPreparing,
     }
 end
@@ -843,12 +844,12 @@ function Tracker.Toggle()
     local on = not S():Get("tracker")
     S():Set("tracker", on)
     if not on then
-        ns.Print("tracker hidden.")
+        ns.Print(L["tracker hidden."])
     elseif shouldShow() then
-        ns.Print("tracker shown.")
+        ns.Print(L["tracker shown."])
     else
         -- On, but nothing to list: say so instead of "shown" with nothing on screen.
-        ns.Print("tracker on. It appears once there is something to route; /qr debug says why there isn't.")
+        ns.Print(L["tracker on. It appears once there is something to route; /qr debug says why there isn't."])
     end
 end
 

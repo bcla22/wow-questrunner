@@ -19,6 +19,8 @@ Libs\HereBeDragons-2.0.lua
 Libs\HereBeDragons-Pins-2.0.lua
 
 Core\Init.lua
+Locales\Locale.lua
+Locales\enUS.lua
 Data\Flights.lua
 Data\Transports.lua
 Core\QuestData.lua

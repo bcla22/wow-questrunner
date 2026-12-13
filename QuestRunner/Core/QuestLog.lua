@@ -1,6 +1,7 @@
 -- Reads the quest log, on both the classic API and C_QuestLog. Objective progress is cached until
 -- the log changes; QL.version counts those changes.
 local _, ns = ...
+local L = ns.L
 
 local QL = {}
 ns.QuestLog = QL
@@ -89,8 +90,20 @@ end
 
 -- Open quests and their objectives ------------------------------------------------------
 
-local GROUP_TAGS = { [1] = "elite or group quest", [41] = "PvP quest", [62] = "raid quest", [81] = "dungeon quest",
-    [88] = "raid quest", [89] = "raid quest" }
+local GROUP_TAGS = { [1] = "elite", [41] = "pvp", [62] = "raid", [81] = "dungeon", [88] = "raid", [89] = "raid" }
+local GROUP_TEXT = {
+    elite = { L["elite or group quest"], L["Elite or group quest"] },
+    pvp = { L["PvP quest"], L["PvP quest"] },
+    raid = { L["raid quest"], L["Raid quest"] },
+    dungeon = { L["dungeon quest"], L["Dungeon quest"] },
+    size = { L["group quest (%d players)"], L["Group quest (%d players)"] },
+}
+
+function QL.GroupText(group, capital)
+    local forms = group and GROUP_TEXT[group.kind]
+    if not forms then return "" end
+    return forms[capital and 2 or 1]:format(group.size or 0)
+end
 
 local function readGroupReason(i, questID)
     local tag
@@ -102,7 +115,7 @@ local function readGroupReason(i, questID)
         local ok, id = pcall(GetQuestTagInfo, questID)
         if ok then tag = id end
     end
-    if tag and GROUP_TAGS[tag] then return GROUP_TAGS[tag] end
+    if tag and GROUP_TAGS[tag] then return { kind = GROUP_TAGS[tag] } end
     local suggested
     if GetQuestLogTitle then
         suggested = select(3, GetQuestLogTitle(i))
@@ -110,11 +123,11 @@ local function readGroupReason(i, questID)
         local info = C_QuestLog.GetInfo(i)
         suggested = info and info.suggestedGroup
     end
-    if (tonumber(suggested) or 0) > 1 then return "group quest (" .. suggested .. " players)" end
+    if (tonumber(suggested) or 0) > 1 then return { kind = "size", size = tonumber(suggested) } end
     return nil
 end
 
-local groupCache = {} -- questID -> reason or false: a quest's tags and group size never change
+local groupCache = {} -- questID -> { kind, size } or false: a quest's tags and group size never change
 local function groupReason(i, questID)
     local c = groupCache[questID]
     if c == nil then
@@ -151,7 +164,7 @@ end
 local logIndexOf = {}
 
 ---Quests in the log that are not ready yet and not failed, with their unfinished objectives.
----@return table[] open { questID, title, logIndex, group = reason|nil, objectives = {...} }
+---@return table[] open { questID, title, logIndex, group = { kind, size }|nil (see QL.GroupText), objectives = {...} }
 ---@return table[] hidden open quests left out because they are unticked
 ---@param force table? { [questId] = true }: quests routed even when unticked
 function QL.GetOpen(force)

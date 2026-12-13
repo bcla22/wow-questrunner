@@ -1,6 +1,7 @@
 -- Auto turn-in once you've opened the NPC (the game requires that click). Flow and safety lists
 -- follow Questie's AutoQuesting.
 local _, ns = ...
+local L = ns.L
 
 local TurnIn = {}
 ns.TurnIn = TurnIn
@@ -83,7 +84,7 @@ local function onQuestProgress()
     if not questAllowed(questID, true) and not attempted[questID] then return end
     if ns.Data.disallowedQuests[questID] then return end
     if (GetQuestMoneyToGet and GetQuestMoneyToGet() or 0) > 0 then
-        ns.Print("not auto-completing a quest that costs money.")
+        ns.Print(L["not auto-completing a quest that costs money."])
         return
     end
     attempted[questID] = true
@@ -145,8 +146,8 @@ local function pickReward(n, rule)
             if gain > bestGain then bestUp, bestGain = i, gain end
         end
     end
-    if bestUp then return bestUp, ("upgrade, +%d item level"):format(bestGain) end
-    return best, "sells for " .. money(bestValue)
+    if bestUp then return bestUp, L["upgrade, +%d item level"]:format(bestGain) end
+    return best, L["sells for %s"]:format(money(bestValue))
 end
 
 local function onQuestComplete(retry)
@@ -171,12 +172,12 @@ local function onQuestComplete(retry)
                 end
             end)
         else
-            ns.Print("could not read reward info; choose the reward yourself.")
+            ns.Print(L["could not read reward info; choose the reward yourself."])
         end
         return
     end
     local link = GetQuestItemLink("choice", choice)
-    ns.Print(("reward: %s (%s)"):format(link or ("#" .. choice), note))
+    ns.Print(L["reward: %s (%s)"]:format(link or ("#" .. choice), note))
     GetQuestReward(choice)
 end
 
@@ -201,7 +202,7 @@ local function warnQuestie()
     if warned or not S:On("autoTurnIn") or not S:Get("questieWarn") then return end
     if Questie and Questie.db and Questie.db.profile and Questie.db.profile.autocomplete then
         warned = true
-        ns.Print("Questie's auto-complete is also on; both will try to turn in. Turn one off (or disable this warning in /qr config).")
+        ns.Print(L["Questie's auto-complete is also on; both will try to turn in. Turn one off (or disable this warning in /qr config)."])
     end
 end
 

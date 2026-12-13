@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Offline checks for QuestRunner: Lua 5.1 syntax of every addon file, the solver and Util tests,
 an end-to-end run of the whole addon against a mock client (tests/wow_mock.lua), the Python tests
-(tests/test_*.py, such as the release notes writer's) and the docs check (docs/settings-reference.md matches
-Core/Settings.lua, every link in the docs resolves).
+(tests/test_*.py, such as the release notes writer's), the docs check (docs/settings-reference.md matches
+Core/Settings.lua, every link in the docs resolves) and the locales check (Locales/enUS.lua lists every
+text in the code, translations keep their placeholders).
 
 Needs the `lupa` package (a Lua runtime for Python): pip install lupa
 Usage: python3 tools/run_tests.py
@@ -43,6 +44,7 @@ def main():
     failures = run_lua_tests()
     failures += run_python_tests()
     failures += check_docs()
+    failures += check_locales()
     sys.exit(1 if bad or failures else 0)
 
 
@@ -104,6 +106,15 @@ def check_docs():
     for p in problems:
         print("DOCS:", p)
     print(f"docs: {len(build_docs.doc_files())} files, {len(problems)} problems")
+    return len(problems)
+
+
+def check_locales():
+    import build_locales
+    problems = build_locales.check()
+    for p in problems:
+        print("LOCALES:", p)
+    print(f"locales: {len(build_locales.all_keys())} texts, {len(problems)} problems")
     return len(problems)
 
 

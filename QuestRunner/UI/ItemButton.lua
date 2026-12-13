@@ -1,11 +1,12 @@
 -- A secure button for the next stop's quest item. Secure buttons can't change, show, hide or move
 -- in combat, so updates wait for combat to end; cooldown and range colouring aren't protected.
 local _, ns = ...
+local L = ns.L
 
 local ItemButton = {}
 ns.ItemButton = ItemButton
 
-_G["BINDING_NAME_CLICK QuestRunnerItemButton:LeftButton"] = "Use the quest item for the next stop"
+_G["BINDING_NAME_CLICK QuestRunnerItemButton:LeftButton"] = L["Use the quest item for the next stop"]
 
 local SIZE = 36
 
@@ -73,8 +74,8 @@ local function create()
         if current.link and GameTooltip.SetHyperlink then
             pcall(GameTooltip.SetHyperlink, GameTooltip, current.link)
         end
-        GameTooltip:AddLine("QuestRunner: for " .. current.title, 1, 0.62, 0.25, true)
-        GameTooltip:AddLine("Shift-drag: move", 0.5, 1, 0.5)
+        GameTooltip:AddLine(L["QuestRunner: for %s"]:format(current.title), 1, 0.62, 0.25, true)
+        GameTooltip:AddLine(L["Shift-drag: move"], 0.5, 1, 0.5)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", GameTooltip_Hide)

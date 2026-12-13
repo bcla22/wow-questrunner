@@ -1,6 +1,7 @@
 -- One stop per quest finisher (quests can share it), with a candidate position per spawn. Places
 -- are cached for the session and shared between routes, so nothing may change them.
 local _, ns = ...
+local L = ns.L
 
 local Stops = {}
 ns.Stops = Stops
@@ -81,9 +82,9 @@ end
 
 -- What the player is told for each code Stops.Entities gives.
 Stops.REASON_TEXT = {
-    continent = "on another continent",
-    dungeon = "inside a dungeon",
-    nolocation = "no known location",
+    continent = L["on another continent"],
+    dungeon = L["inside a dungeon"],
+    nolocation = L["no known location"],
 }
 
 ---@return table? finisher, string? code (as Stops.Entities; both nil = not in data)

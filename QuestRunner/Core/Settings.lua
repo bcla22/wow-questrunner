@@ -1,5 +1,7 @@
 -- Changes apply live: modules listen for "SETTING_CHANGED" (key, value), where key "*" means
 -- everything may have changed. A setting with `parent` is greyed out while that switch is off.
+-- Labels and tips are English and are their own translation keys: they are translated where they
+-- are shown (UI/SettingsPanel.lua, Core/Slash.lua), so tools/build_docs.py can read them here.
 local _, ns = ...
 
 local S = { defs = {}, byKey = {}, pages = {}, ready = false }
@@ -256,9 +258,9 @@ end
 
 function S:Set(key, value)
     local d = S.byKey[key]
-    if not d then return false, "unknown setting" end
+    if not d then return false, ns.L["unknown setting"] end
     local v = S:Validate(d, value)
-    if v == nil then return false, "invalid value" end
+    if v == nil then return false, ns.L["invalid value"] end
     if key == "perCharacter" then
         if v and not next(QuestRunnerCharDB.settings) then
             for k, val in pairs(QuestRunnerDB.settings) do QuestRunnerCharDB.settings[k] = val end
@@ -320,7 +322,7 @@ function S:Describe(key)
     local v = self:Get(key)
     if d.type == "bool" then return v and "on" or "off" end
     if d.type == "choice" then
-        for _, c in ipairs(d.choices) do if c.value == v then return c.value .. " (" .. c.label .. ")" end end
+        for _, c in ipairs(d.choices) do if c.value == v then return ("%s (%s)"):format(c.value, ns.L[c.label]) end end
     end
     return tostring(v)
 end

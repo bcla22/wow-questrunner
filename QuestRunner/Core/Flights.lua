@@ -2,6 +2,7 @@
 -- running straight there, or any mix of flights, boats/zeppelins and running through the network.
 -- Changing continent always takes a boat or zeppelin of your faction.
 local _, ns = ...
+local L = ns.L
 
 local Flights = {}
 ns.Flights = Flights
@@ -126,7 +127,7 @@ function Flights.KnownCount()
     return count
 end
 
-local CONTINENT_NAMES = { [0] = "Eastern Kingdoms", [1] = "Kalimdor" }
+local CONTINENT_NAMES = { [0] = L["Eastern Kingdoms"], [1] = L["Kalimdor"] }
 
 -- The game only reports known flight points while a flight master's map is open, and only for that
 -- continent, so a continent stays unknown until you've opened one there.
@@ -139,7 +140,7 @@ function Flights.UnknownContinent(inst)
             any = true
         end
     end
-    return any and (CONTINENT_NAMES[inst] or ("continent " .. inst)) or nil
+    return any and (CONTINENT_NAMES[inst] or L["continent %d"]:format(inst)) or nil
 end
 
 -- Flight master NPC names per flight point, read from Questie (nearest spawn within 120 yd).
@@ -198,8 +199,10 @@ function Flights.Network()
             end
         end
         -- No flight point nearby (within ~1200 yd): name it after the route instead.
-        if not best or bestD > 1200 * 1200 then return routeName .. (kind == "zeppelin" and " zeppelin" or " boat") end
-        return best:match("^([^,]+)") .. (kind == "zeppelin" and " zeppelin tower" or " docks")
+        if not best or bestD > 1200 * 1200 then
+            return (kind == "zeppelin" and L["%s zeppelin"] or L["%s boat"]):format(routeName)
+        end
+        return (kind == "zeppelin" and L["%s zeppelin tower"] or L["%s docks"]):format(best:match("^([^,]+)"))
     end
     local crossings = {}
     local mine = playerFactionNumber()

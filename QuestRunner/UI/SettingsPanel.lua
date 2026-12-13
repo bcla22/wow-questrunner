@@ -1,6 +1,7 @@
 -- Game Menu > Options > AddOns > QuestRunner, built entirely from the definitions in
 -- Core/Settings.lua.
 local _, ns = ...
+local L = ns.L
 
 local Panel = {}
 ns.SettingsPanel = Panel
@@ -17,15 +18,20 @@ local function refreshAll()
     for _, w in ipairs(widgets) do w:Refresh() end
 end
 
-local function addTooltip(frame, d)
-    if not d.tip then return end
+-- A tooltip with a title and text, both already translated.
+local function addTooltipText(frame, title, text)
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(d.label)
-        GameTooltip:AddLine(d.tip, 1, 1, 1, true)
+        GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", GameTooltip_Hide)
+end
+
+local function addTooltip(frame, d)
+    if not d.tip then return end
+    addTooltipText(frame, L[d.label], L[d.tip])
 end
 
 local function applyEnabled(holder, d, label, controls)
@@ -43,7 +49,7 @@ local function checkbox(parent, d, x, y)
     cb:SetSize(24, 24)
     local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-    label:SetText(d.label)
+    label:SetText(L[d.label])
     cb:SetScript("OnClick", function(self) ns.Settings:Set(d.key, self:GetChecked() and true or false) end)
     addTooltip(cb, d)
     function cb:Refresh()
@@ -56,7 +62,7 @@ end
 local function choice(parent, d, x, y)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("TOPLEFT", x + 4, y - 5)
-    label:SetText(d.label)
+    label:SetText(L[d.label])
     local btn = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     btn:SetSize(230, 22)
     btn:SetPoint("TOPLEFT", WIDGET_X, y)
@@ -69,10 +75,10 @@ local function choice(parent, d, x, y)
         if idx > #d.choices then idx = 1 elseif idx < 1 then idx = #d.choices end
         ns.Settings:Set(d.key, d.choices[idx].value)
     end)
-    addTooltip(btn, { label = d.label, tip = (d.tip and (d.tip .. "\n") or "") .. "Left-click: next option. Right-click: previous." })
+    addTooltipText(btn, L[d.label], (d.tip and (L[d.tip] .. "\n") or "") .. L["Left-click: next option. Right-click: previous."])
     function btn:Refresh()
         local cur = ns.Settings:Get(d.key)
-        for _, c in ipairs(d.choices) do if c.value == cur then self:SetText(c.label) end end
+        for _, c in ipairs(d.choices) do if c.value == cur then self:SetText(L[c.label]) end end
         applyEnabled(self, d, label, { self })
     end
     return btn, 28
@@ -81,7 +87,7 @@ end
 local function number(parent, d, x, y)
     local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("TOPLEFT", x + 4, y - 5)
-    label:SetText(d.label)
+    label:SetText(L[d.label])
     local minus = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     minus:SetSize(26, 22)
     minus:SetPoint("TOPLEFT", WIDGET_X, y)
@@ -128,7 +134,7 @@ end
 
 local function buildPage(p, isMain)
     local frame = CreateFrame("Frame", isMain and "QuestRunnerSettingsPanel" or nil)
-    frame.name = p.name
+    frame.name = isMain and p.name or L[p.name] -- the main page's name is the addon's, which the sub-pages point to
 
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 4, -4)
@@ -140,13 +146,13 @@ local function buildPage(p, isMain)
 
     local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -12)
-    title:SetText(isMain and ("QuestRunner |cff888888" .. ns.version .. "|r") or ("QuestRunner: " .. p.name))
+    title:SetText(isMain and ("QuestRunner |cff888888" .. ns.version .. "|r") or ("QuestRunner: " .. L[p.name]))
     local sub = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
     sub:SetPoint("RIGHT", content, "RIGHT", -16, 0)
     sub:SetJustifyH("LEFT")
     sub:SetWordWrap(true)
-    sub:SetText(p.desc .. (isMain and "" or "  Changes apply immediately."))
+    sub:SetText(isMain and L[p.desc] or L["%s  Changes apply immediately."]:format(L[p.desc]))
 
     local y = -56
     local function header(text)
@@ -163,7 +169,7 @@ local function buildPage(p, isMain)
     end
 
     for si, sec in ipairs(p.sections) do
-        header(sec.name)
+        header(L[sec.name])
         for _, d in ipairs(sec.defs) do
             local w, h = BUILDERS[d.type](content, d, 16 + depth(d) * INDENT, y)
             widgets[#widgets + 1] = w
@@ -172,16 +178,16 @@ local function buildPage(p, isMain)
         end
         -- The main page lists the other pages after its first section.
         if isMain and si == 1 then
-            header("Pages")
+            header(L["Pages"])
             for _, other in ipairs(ns.Settings.pages) do
                 if other.key ~= "main" then
-                    local b = button(content, other.name, 170, function() Panel.Open(other.key) end)
+                    local b = button(content, L[other.name], 170, function() Panel.Open(other.key) end)
                     b:SetPoint("TOPLEFT", 16, y)
                     local desc = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                     desc:SetPoint("LEFT", b, "RIGHT", 10, 0)
                     desc:SetPoint("RIGHT", content, "RIGHT", -16, 0)
                     desc:SetJustifyH("LEFT")
-                    desc:SetText(other.desc)
+                    desc:SetText(L[other.desc])
                     y = y - 28
                 end
             end
@@ -190,14 +196,14 @@ local function buildPage(p, isMain)
 
     y = y - 14
     if isMain then
-        local plan = button(content, "Re-plan route now", 160, function() ns.Route.Plan("settings panel") end)
+        local plan = button(content, L["Re-plan route now"], 160, function() ns.Route.Plan("settings panel") end)
         plan:SetPoint("TOPLEFT", 16, y)
-        local tips = button(content, "Show tips in chat", 160, function() SlashCmdList.QUESTRUNNER("tips") end)
+        local tips = button(content, L["Show tips in chat"], 160, function() SlashCmdList.QUESTRUNNER("tips") end)
         tips:SetPoint("LEFT", plan, "RIGHT", 10, 0)
-        local reset = button(content, "Reset everything", 160, function() ns.Settings:Reset() end)
+        local reset = button(content, L["Reset everything"], 160, function() ns.Settings:Reset() end)
         reset:SetPoint("LEFT", tips, "RIGHT", 10, 0)
     else
-        local reset = button(content, "Reset this page", 160, function() ns.Settings:ResetPage(p.key) end)
+        local reset = button(content, L["Reset this page"], 160, function() ns.Settings:ResetPage(p.key) end)
         reset:SetPoint("TOPLEFT", 16, y)
     end
     content:SetHeight(-y + 40)
@@ -217,7 +223,7 @@ local function build()
                 mainCategory = Settings.RegisterCanvasLayoutCategory(frame, p.name)
                 entry.category = mainCategory
             elseif Settings.RegisterCanvasLayoutSubcategory then
-                entry.category = Settings.RegisterCanvasLayoutSubcategory(mainCategory, frame, p.name)
+                entry.category = Settings.RegisterCanvasLayoutSubcategory(mainCategory, frame, L[p.name])
             end
         elseif InterfaceOptions_AddCategory then
             if not isMain then frame.parent = "QuestRunner" end

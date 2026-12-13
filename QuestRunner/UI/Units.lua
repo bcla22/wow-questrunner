@@ -1,6 +1,7 @@
 -- Route info in unit tooltips and on nameplates, matched by NPC id (the same in every client
 -- language), else by name. Seeing a route NPC learns the name the client shows, for the target key.
 local _, ns = ...
+local L = ns.L
 
 local Units = {}
 ns.Units = Units
@@ -142,19 +143,19 @@ local function linesOf(list)
             local now = ns.UICommon.Progress(st)
             if not (now and now.done) then
                 local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
-                local verb = st.otype == "item" and "loot for" or "kill for"
-                out[#out + 1] = { ("QuestRunner stop %d: %s %s%s"):format(e.i, verb, st.quest.title, prog),
+                local text = st.otype == "item" and L["QuestRunner stop %d: loot for %s"] or L["QuestRunner stop %d: kill for %s"]
+                out[#out + 1] = { text:format(e.i, st.quest.title .. prog),
                     OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] }
             end
         else
             local ready, pending = 0, 0
             for _, q in ipairs(st.quests) do if q.objectives then pending = pending + 1 else ready = ready + 1 end end
             local picks = st.pickups and #st.pickups or 0
-            local text = ("QuestRunner stop %d: turn in %s"):format(e.i, ns.Util.Plural(ready, "quest"))
-            if ready == 0 and pending > 0 then text = ("QuestRunner stop %d: turn in once its objectives are done"):format(e.i) end
+            local text = L["QuestRunner stop %d: turn in %s"]:format(e.i, ns.Util.Plural(ready, "quest"))
+            if ready == 0 and pending > 0 then text = L["QuestRunner stop %d: turn in once its objectives are done"]:format(e.i) end
             if picks > 0 then
-                text = ready == 0 and pending == 0 and ("QuestRunner stop %d: pick up %s"):format(e.i, ns.Util.Plural(picks, "quest"))
-                    or (text .. (", pick up %d"):format(picks))
+                text = ready == 0 and pending == 0 and L["QuestRunner stop %d: pick up %s"]:format(e.i, ns.Util.Plural(picks, "quest"))
+                    or L["%s, pick up %d"]:format(text, picks)
             end
             local c = e.i == 1 and NEXT_COLOR or TURNIN_COLOR
             out[#out + 1] = { text, c[1], c[2], c[3] }

@@ -4,6 +4,7 @@
 -- Saved per character in QuestRunnerCharDB.goal = { list = { areaIds, in picked order },
 -- readyAnnounced }. Fires GOAL_CHANGED ("changed"|"cleared"|"ready", state).
 local _, ns = ...
+local L = ns.L
 
 local Goal = {}
 ns.Goal = Goal
@@ -94,26 +95,26 @@ end
 local function reason(code, a, b) return { code = code, a = a, b = b } end
 
 local REASON_TEXT = {
-    nodata = "not in the quest data",
-    race = "not for your race or class",
-    exclusive = "you took another version of it",
-    skipped = "skipped by you",
-    level = "you can take it at level %d",       -- a: the level
-    unavailable = "not available to you yet",
-    item = "starts from an item",
-    nogiver = "no known quest giver",
-    chain = "too long a chain of earlier quests",
-    loop = "a loop of earlier quests",
-    notavailable = "not available",
-    giverinside = "its quest giver is inside the dungeon",
-    logfull = "quest log full",
+    nodata = L["not in the quest data"],
+    race = L["not for your race or class"],
+    exclusive = L["you took another version of it"],
+    skipped = L["skipped by you"],
+    level = L["you can take it at level %d"],       -- a: the level
+    unavailable = L["not available to you yet"],
+    item = L["starts from an item"],
+    nogiver = L["no known quest giver"],
+    chain = L["too long a chain of earlier quests"],
+    loop = L["a loop of earlier quests"],
+    notavailable = L["not available"],
+    giverinside = L["its quest giver is inside the dungeon"],
+    logfull = L["quest log full"],
     -- needs: a = the earlier quest's name, b = its reason ("needs "%s" first (%s)")
     -- place: a = Stops' code for where its quest giver is (Stops.REASON_TEXT)
 }
 
 function Goal.ReasonText(r)
     if not r then return "" end
-    if r.code == "needs" then return ("needs \"%s\" first (%s)"):format(r.a, Goal.ReasonText(r.b)) end
+    if r.code == "needs" then return L["needs \"%s\" first (%s)"]:format(r.a, Goal.ReasonText(r.b)) end
     if r.code == "place" then return ns.Stops.REASON_TEXT[r.a] or r.a end
     return (REASON_TEXT[r.code] or r.code):format(r.a)
 end
@@ -129,7 +130,7 @@ local walk
 local function blockedBy(id, why)
     if why and why.code == "needs" then return why end
     local info = ns.Data.questInfo[id]
-    return reason("needs", info and info.name or ("quest " .. id), why or reason("notavailable"))
+    return reason("needs", info and info.name or L["quest %d"]:format(id), why or reason("notavailable"))
 end
 
 -- Returns "done", "active" (in the log), "pickup" (can be taken now), "chain" (an earlier quest is
@@ -200,7 +201,7 @@ end
 ---  force = { [questId] = true } (goal quests in the log), left = { {questID, title, reason} },
 ---  dungeonSet = { [questId] = true }, held (quests skipped for this session) }
 function Goal.Evaluate(areaId, player, name)
-    local state = { areaId = areaId, name = name or Goal.Name(areaId) or ("dungeon " .. tostring(areaId)),
+    local state = { areaId = areaId, name = name or Goal.Name(areaId) or L["dungeon %s"]:format(tostring(areaId)),
         total = 0, have = 0, held = 0, pickups = {}, force = {}, left = {}, dungeonSet = {} }
     local list = ns.QuestData.DungeonQuests(areaId)
     if not list then
@@ -254,9 +255,18 @@ function Goal.Has(areaId)
 end
 
 local function joinNames(names, order)
-    if #names <= 1 then return names[1] or "a dungeon" end
-    if order == "picked" then return table.concat(names, ", then ") end
-    return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+    if #names <= 1 then return names[1] or L["a dungeon"] end
+    local text = names[1]
+    for i = 2, #names do
+        if order == "picked" then
+            text = L["%s, then %s"]:format(text, names[i])
+        elseif i < #names then
+            text = L["%s, %s"]:format(text, names[i])
+        else
+            text = L["%s and %s"]:format(text, names[i])
+        end
+    end
+    return text
 end
 Goal.JoinNames = joinNames
 
@@ -331,7 +341,7 @@ function Goal.Build(playerInst)
         local entry = { questID = id, title = info.name, reason = text, why = why, level = info.level,
             dungeon = st and st.name }
         if not state.dungeonSet[id] then
-            entry.reason = text .. " (earlier quest of a dungeon quest)"
+            entry.reason = L["%s (earlier quest of a dungeon quest)"]:format(text)
         end
         state.left[#state.left + 1] = entry
         if state.dungeonSet[id] and st then
@@ -409,13 +419,13 @@ function Goal.ListDungeons()
         local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0,
             levelLow = st.levelLow, levelHigh = st.levelHigh, label = name }
         if st.levelLow then
-            entry.label = ("%s (%s)"):format(name, st.levelLow == st.levelHigh and tostring(st.levelLow)
-                or ("%d-%d"):format(st.levelLow, st.levelHigh))
+            entry.label = L["%s (%s)"]:format(name, st.levelLow == st.levelHigh and tostring(st.levelLow)
+                or L["%d-%d"]:format(st.levelLow, st.levelHigh))
         end
         if st.total > 0 then
             out[#out + 1] = entry
         elseif st.minLevel and st.minLevel > level and st.minLevel <= level + NEAR_LEVELS then
-            entry.reason = ("from level %d"):format(st.minLevel)
+            entry.reason = L["from level %d"]:format(st.minLevel)
             out[#out + 1] = entry
         end
     end
@@ -455,10 +465,10 @@ function Goal.Add(areaId)
     if g then
         g.list[#g.list + 1] = areaId
         g.readyAnnounced = nil
-        ns.Print(("also preparing for %s: its quests are added to the route."):format(name))
+        ns.Print(L["also preparing for %s: its quests are added to the route."]:format(name))
     else
         QuestRunnerCharDB.goal = { list = { areaId } }
-        ns.Print(("preparing for %s: its quests are added to the route."):format(name))
+        ns.Print(L["preparing for %s: its quests are added to the route."]:format(name))
     end
     changed()
     return true
@@ -470,7 +480,7 @@ function Goal.Remove(areaId, why)
     for i, id in ipairs(g.list) do
         if id == areaId then
             table.remove(g.list, i)
-            why = why or ("stopped preparing for %s."):format(Goal.Name(areaId) or "that dungeon")
+            why = why or L["stopped preparing for %s."]:format(Goal.Name(areaId) or L["that dungeon"])
             if #g.list == 0 then
                 Goal.Clear(why)
             else
@@ -493,27 +503,29 @@ function Goal.Clear(why)
     local name = Goal.state and Goal.state.name
     QuestRunnerCharDB.goal = nil
     Goal.state = nil
-    if why then ns.Print(why) elseif name then ns.Print(("stopped preparing for %s."):format(name)) end
+    if why then ns.Print(why) elseif name then ns.Print(L["stopped preparing for %s."]:format(name)) end
     ns.Fire("GOAL_CHANGED", "cleared")
 end
 
 local function questList(list)
     local names = {}
     for _, l in ipairs(list) do names[#names + 1] = l.title end
-    return table.concat(names, ", ")
+    return table.concat(names, L[", "])
 end
 
 function Goal.AfterPlan(state)
     local g = Goal.Get()
     if not (g and state) or state.loading then return end
     if state.nothing then
-        local why = ("nothing to prepare for %s right now"):format(state.name)
+        local why
         if state.logFull then
-            why = why .. ": your quest log is full. Make room and prepare again"
+            why = L["nothing to prepare for %s right now: your quest log is full. Make room and prepare again."]:format(state.name)
         elseif #state.left > 0 then
-            why = ("%s: %s, %s"):format(why, state.left[1].title, state.left[1].reason)
+            why = L["nothing to prepare for %s right now: %s, %s."]:format(state.name, state.left[1].title, state.left[1].reason)
+        else
+            why = L["nothing to prepare for %s right now."]:format(state.name)
         end
-        Goal.Clear(why .. ".")
+        Goal.Clear(why)
         return
     end
     -- Dungeons with nothing to prepare go, all at once (one GOAL_CHANGED, so one plan).
@@ -524,7 +536,7 @@ function Goal.AfterPlan(state)
                 for i, id in ipairs(g.list) do
                     if id == st.areaId then table.remove(g.list, i); break end
                 end
-                ns.Print(("nothing to prepare for %s right now, so it's left out."):format(st.name))
+                ns.Print(L["nothing to prepare for %s right now, so it's left out."]:format(st.name))
                 dropped = true
             end
         end
@@ -565,7 +577,7 @@ local function checkArrival()
             id = g.list[1]
         end
         if id then
-            Goal.Remove(id, ("entered %s: good luck!"):format(Goal.Name(id) or "the dungeon"))
+            Goal.Remove(id, L["entered %s: good luck!"]:format(Goal.Name(id) or L["the dungeon"]))
         end
         return
     end
@@ -578,7 +590,7 @@ local function checkArrival()
     local reach = math.max(ENTRANCE_REACH, ns.Settings:Get("arrivalDistance"))
     local dx, dy = c.x - px, c.y - py
     if dx * dx + dy * dy <= reach * reach then
-        Goal.Remove(leg.stop.areaId, ("at the entrance of %s, with everything ready: good luck!"):format(leg.stop.name))
+        Goal.Remove(leg.stop.areaId, L["at the entrance of %s, with everything ready: good luck!"]:format(leg.stop.name))
     end
 end
 

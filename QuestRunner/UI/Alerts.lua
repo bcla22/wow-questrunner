@@ -1,5 +1,6 @@
 -- Center-screen (or chat) alerts with a sound, and the run's summary in chat.
 local _, ns = ...
+local L = ns.L
 
 local Alerts = {}
 ns.Alerts = Alerts
@@ -34,7 +35,7 @@ local function check()
         local d = C().DistanceTo(t.from)
         if d and d <= FLIGHT_MASTER_REACH and not announced[fmKey] then
             announced[fmKey] = true
-            C().Alert("arrival", ("Fly to %s"):format(t.to.name), 0.45, 0.8, 1)
+            C().Alert("arrival", L["Fly to %s"]:format(t.to.name), 0.45, 0.8, 1)
         end
     end
 end
@@ -49,7 +50,7 @@ end)
 
 ns.On("OBJECTIVE_DONE", function(entry)
     if not S():On("alertObjective") then return end
-    C().Alert("objective", ("Done: %s (%s)"):format(entry.name, entry.quests[1] or "?"), 0.3, 1, 0.3)
+    C().Alert("objective", L["Done: %s (%s)"]:format(entry.name, entry.quests[1] or "?"), 0.3, 1, 0.3)
 end)
 
 local lastLegs = 0
@@ -60,14 +61,14 @@ ns.On("ROUTE_UPDATED", function(route)
     local ch = route and route.change
     if not (ch and ch.nextChanged and n > 0) or SILENT_REASONS[route.reason or ""] then return end
     if not S():On("alertNext") then return end
-    C().Alert("change", ("New next stop: %s"):format(route.legs[1].stop.name), 0.45, 0.8, 1)
+    C().Alert("change", L["New next stop: %s"]:format(route.legs[1].stop.name), 0.45, 0.8, 1)
 end)
 
 ns.On("ROUTE_COMPLETE", function(sm)
     local s = S()
     if not s:Get("enabled") then return end
-    if s:Get("alertComplete") then C().Alert("complete", "Route done.", 0.3, 1, 0.3) end
-    if s:Get("summary") then ns.Print("run summary: " .. ns.UICommon.SummaryText(sm) .. ".") end
+    if s:Get("alertComplete") then C().Alert("complete", L["Route done."], 0.3, 1, 0.3) end
+    if s:Get("summary") then ns.Print(L["run summary: %s."]:format(ns.UICommon.SummaryText(sm))) end
 end)
 
 ns.On("GOAL_CHANGED", function(event, state)
@@ -76,10 +77,10 @@ ns.On("GOAL_CHANGED", function(event, state)
     if not s:Get("enabled") then return end
     if s:Get("alertComplete") then
         local many = state.dungeons and #state.dungeons > 1
-        C().Alert("complete", ("Ready for %s: %s. Head for the %s."):format(state.name,
-            ns.Util.Plural(state.have, "quest"), many and "entrances" or "entrance"), 0.3, 1, 0.3)
+        C().Alert("complete", (many and L["Ready for %s: %s. Head for the entrances."] or L["Ready for %s: %s. Head for the entrance."])
+            :format(state.name, ns.Util.Plural(state.have, "quest")), 0.3, 1, 0.3)
     end
     if state.fullLeft then
-        ns.Print(("your quest log is full, so these were left out: %s. Make room and they join the route."):format(state.fullLeft))
+        ns.Print(L["your quest log is full, so these were left out: %s. Make room and they join the route."]:format(state.fullLeft))
     end
 end)

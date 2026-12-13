@@ -1,5 +1,6 @@
 -- The hearth location is learned (binding, or arriving by hearthstone), never guessed.
 local _, ns = ...
+local L = ns.L
 
 local Hearth = {}
 ns.Hearth = Hearth
@@ -20,14 +21,14 @@ end
 ---@return table? {x, y, inst} when the hearthstone can be used now
 ---@return string? why it cannot
 function Hearth.GetUsable()
-    if not ns.Settings:Get("useHearth") then return nil, "off in settings" end
+    if not ns.Settings:Get("useHearth") then return nil, L["off in settings"] end
     local h = QuestRunnerCharDB and QuestRunnerCharDB.hearth
-    if not h then return nil, "location not learned yet (bind at an inn or hearth once)" end
-    if h.bind ~= GetBindLocation() then return nil, "bound somewhere new; hearth once to learn it" end
-    if (GetItemCount(HEARTHSTONE_ITEM) or 0) == 0 then return nil, "no hearthstone in bags" end
+    if not h then return nil, L["location not learned yet (bind at an inn or hearth once)"] end
+    if h.bind ~= GetBindLocation() then return nil, L["bound somewhere new; hearth once to learn it"] end
+    if (GetItemCount(HEARTHSTONE_ITEM) or 0) == 0 then return nil, L["no hearthstone in bags"] end
     local start, duration = GetItemCooldown(HEARTHSTONE_ITEM)
     if start and start > 0 and duration and duration > 1.5 and (start + duration - GetTime()) > 0 then
-        return nil, ("on cooldown (%d min)"):format(math.ceil((start + duration - GetTime()) / 60))
+        return nil, L["on cooldown (%d min)"]:format(math.ceil((start + duration - GetTime()) / 60))
     end
     return h
 end
