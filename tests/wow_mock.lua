@@ -443,13 +443,20 @@ return function()
     G.GetInventoryItemLink = function(_, slot) return H.equipped and H.equipped[slot] end
 
     -- Flight master map ---------------------------------------------------------------------------
-    -- H.taxi = { nodes = { { name, type = "CURRENT"|"REACHABLE"|"NONE" } }, hops = { [dest] = { slots } } }
+    -- H.taxi = { nodes = { { name, type = "CURRENT"|"REACHABLE"|"NONE" } }, hops = { [dest] = { slots } } }:
+    -- hops lists where each hop of the flight to dest lands, dest last (just { dest } when unset).
+    -- TaxiGetNodeSlot(dest, hop, true) is the hop's source, as in the game; false its destination.
     H.taxi = { nodes = {}, hops = {} }
     G.NumTaxiNodes = function() return #H.taxi.nodes end
     G.TaxiNodeName = function(i) return H.taxi.nodes[i] and H.taxi.nodes[i].name end
     G.TaxiNodeGetType = function(i) return H.taxi.nodes[i] and H.taxi.nodes[i].type or "NONE" end
     G.GetNumRoutes = function(dest) return #(H.taxi.hops[dest] or { dest }) end
-    G.TaxiGetNodeSlot = function(dest, hop) return (H.taxi.hops[dest] or { dest })[hop] end
+    G.TaxiGetNodeSlot = function(dest, hop, source)
+        local hops = H.taxi.hops[dest] or { dest }
+        if not source then return hops[hop] end
+        if hop > 1 then return hops[hop - 1] end
+        for i, n in ipairs(H.taxi.nodes) do if n.type == "CURRENT" then return i end end
+    end
     G.TakeTaxiNode = function(i) H.tookTaxi = i end
     G.TaxiFrame = new("Frame", "TaxiFrame", G.UIParent)
     G.TaxiFrame:Hide()

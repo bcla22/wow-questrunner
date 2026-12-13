@@ -826,6 +826,16 @@ do
         "a continent with flight points, none of them known, is unknown")
     known[1] = true
     check(Flights.UnknownContinent(0) == nil, "one known flight point makes it known")
+    -- A class's own flight point (a druid's) is left out for other classes, even when known.
+    local nodes = ns.Data.flights.nodes
+    nodes[9] = { "Druid Grove, Elwynn", 0, 300, 300, 3, "DRUID" }
+    known[9] = true
+    Flights.Invalidate()
+    local grove = false
+    for _, n in ipairs(Flights.Network().nodes) do if n.id == 9 then grove = true end end
+    check(not grove, "another class's flight point isn't in a warrior's network")
+    nodes[9], known[9] = nil, nil
+    Flights.Invalidate()
     -- Forget Far Point: the route can't fly there.
     Flights.Invalidate()
     Route.Plan("test")
@@ -871,6 +881,13 @@ do
     H.Fire("TAXIMAP_OPENED")
     H.Advance(0.5)
     check(TaxiMap.stats.segments == 2, "a flight through another flight point is drawn hop by hop (" .. TaxiMap.stats.segments .. ")")
+    -- At another flight master than the one the route flies from: the route's flight is shown from here.
+    H.taxi.nodes[1].type, H.taxi.nodes[3].type = "REACHABLE", "CURRENT"
+    H.Fire("TAXIMAP_OPENED")
+    H.Advance(0.5)
+    check(TaxiMap.stats.dest == "Far Point, Elwynn" and TaxiMap.stats.segments == 1,
+        "at another flight master the planned destination is still highlighted: " .. tostring(TaxiMap.stats.dest) .. " " .. TaxiMap.stats.segments)
+    H.taxi.nodes[1].type, H.taxi.nodes[3].type = "CURRENT", "NONE"
     -- Older clients give each hop's end position instead of its slot.
     local realSlot = G.TaxiGetNodeSlot
     local pos = { { 0.2, 0.2 }, { 0.8, 0.8 }, { 0.5, 0.3 } }
