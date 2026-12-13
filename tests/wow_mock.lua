@@ -494,14 +494,14 @@ return function()
 
     -- Client language and unit GUIDs ----------------------------------------------------------
     -- H.locale is what GetLocale says. H.guids[unit] is a unit's GUID (H.SECRET for a secret one);
-    -- units without one have none, except the NPC you talk to (auto turn-in), which is NPC 100.
+    -- units without one have none, except the NPC you talk to (auto turn-in): H.guid when set, else NPC 100.
     H.locale = "enUS"
     G.GetLocale = function() return H.locale end
     H.guids = {}
     G.UnitGUID = function(u)
         local g = H.guids[u]
         if g ~= nil then return g end
-        if u == "npc" or u == "questnpc" then return "Creature-0-0-0-0-100-0" end
+        if u == "npc" or u == "questnpc" then return H.guid ~= nil and H.guid or "Creature-0-0-0-0-100-0" end
         return nil
     end
 

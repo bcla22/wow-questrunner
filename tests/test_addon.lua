@@ -851,6 +851,12 @@ do
         G.QuestRunnerTargetButton._scripts.PostClick(G.QuestRunnerTargetButton, "LeftButton", false)
         check(H.Printed("targeted"), "the target key's hit is checked by NPC id")
         H.units.target, H.guids.target = nil, nil
+        -- Targeting a route NPC by hand learns its client name too.
+        H.units.target, H.guids.target = "Wache Thomas", "Creature-0-1-0-12-101-00AD"
+        H.Fire("PLAYER_TARGET_CHANGED")
+        check(learned.names[101] == "Wache Thomas", "targeting a route NPC learns its client name: "
+            .. tostring(learned.names[101]))
+        H.units.target, H.guids.target = nil, nil
         Route.SetNext(nil)
         H.Advance(0.5)
     end
@@ -880,6 +886,7 @@ do
     -- Flight points are learned by taxi node id, whatever the client calls them.
     local known = G.QuestRunnerCharDB.flightsKnown
     known[2] = nil
+    local saved = { G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID, G.C_TaxiMap }
     G.NumTaxiNodes = function() return 1 end
     G.TaxiNodeGetType = function() return "REACHABLE" end
     G.TaxiNodeName = function() return "Fernpunkt, Elwynn" end
@@ -893,7 +900,8 @@ do
     G.TaxiNodeName = function() return "Far Point, Elwynn" end
     H.Fire("TAXIMAP_OPENED")
     check(known[2], "without ids a flight point is learned by name")
-    G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID = nil, nil, nil, nil
+    G.NumTaxiNodes, G.TaxiNodeGetType, G.TaxiNodeName, G.GetTaxiMapID, G.C_TaxiMap =
+        saved[1], saved[2], saved[3], saved[4], saved[5]
     H.Advance(1)
 
     -- Reasons: the logic reads codes, the player reads text made from them.
