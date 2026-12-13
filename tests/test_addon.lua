@@ -2265,8 +2265,7 @@ do
 end
 noErrors("guarded timers")
 
--- /qr report: the versions and everything /qr debug prints, in a window to copy; chat only says
--- where to report. /qr apidump: every global and C_* function name, saved for tools/build_api.py.
+-- /qr report and /qr apidump
 do
     local printed = #H.prints
     G.SlashCmdList.QUESTRUNNER("report")

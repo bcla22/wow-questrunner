@@ -27,7 +27,8 @@ class GameVersionIds(unittest.TestCase):
 
 class Upload(unittest.TestCase):
     def test_multipart(self):
-        body, ctype = curseforge.multipart({"a": 1}, "QuestRunner-1.2.0.zip", b"PK\x03\x04zip")
+        body, ctype = curseforge.multipart([("metadata", '{"a": 1}', "application/json", None),
+                                            ("file", b"PK\x03\x04zip", "application/zip", "QuestRunner-1.2.0.zip")])
         boundary = ctype.split("boundary=", 1)[1]
         self.assertTrue(ctype.startswith("multipart/form-data; "))
         parts = body.split(f"--{boundary}".encode())

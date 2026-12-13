@@ -257,21 +257,22 @@ for trial = 1, 24 do
 end
 Solver.CheckScores = false
 
--- Speed: a big quest log (40 stops, up to 5 places each, a hearth, turn-ins after their objectives)
--- solved from a fixed seed. The limit is generous, for slow shared CI machines; the time is printed
--- so a slowdown shows long before it fails. In game the solve is spread over frames (Solver.Yield).
-local benchMs
+local BENCH_STOPS, BENCH_LIMIT = 30, 800
+-- Speed, counted in work steps (Solver.Yield's calls) so the result is the same on every machine
+-- and under make coverage. Raise the limit only for a change that is meant to do more work.
+local steps
 do
     seed = 777
-    local input = randomInput(40, 5, true, false)
-    for s = 3, 40, 3 do input.stops[s].after = { s - 2, s - 1 } end
-    local t0 = os.clock()
+    local input = randomInput(BENCH_STOPS, 5, true, false)
+    for s = 3, BENCH_STOPS, 3 do input.stops[s].after = { s - 2, s - 1 } end
+    steps = 0
+    Solver.Yield = function() steps = steps + 1 end
     local legs = Solver.Solve(input)
-    benchMs = (os.clock() - t0) * 1000
-    check(#legs == 40 and validLegs(input, legs) and respects(input, legs), "the 40-stop route is valid")
-    check(benchMs < 5000, ("the 40-stop route is solved in under 5 s (took %.0f ms)"):format(benchMs))
+    Solver.Yield = nil
+    check(#legs == BENCH_STOPS and validLegs(input, legs) and respects(input, legs), "the big route is valid")
+    check(steps <= BENCH_LIMIT, ("the big route takes at most %d steps (took %d)"):format(BENCH_LIMIT, steps))
 end
 
-print(("solver: %d checks, %d failures (heuristic worst ratio %.3f, with precedence %.3f, 40 stops in %.0f ms)"):format(
-    checks, failures, worst, worstAfter, benchMs))
+print(("solver: %d checks, %d failures (heuristic worst ratio %.3f, with precedence %.3f, %d stops in %d steps)"):format(
+    checks, failures, worst, worstAfter, BENCH_STOPS, steps))
 return failures

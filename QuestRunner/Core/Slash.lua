@@ -142,7 +142,6 @@ local function dumpRoute()
     ns.Print("data: " .. ns.QuestData.Describe())
 end
 
-local ISSUES = "https://github.com/bcla22/wow-questrunner/issues/new/choose"
 
 local function debugDump()
     dumpRoute()
@@ -150,7 +149,7 @@ local function debugDump()
     ns.Walks.Diagnose()
 end
 
----The lines fn prints with ns.Print, instead of printing them (an error inside ends the list).
+-- What fn prints through ns.Print, as lines.
 local function collect(fn)
     local lines = {}
     local print = ns.Print
@@ -161,51 +160,7 @@ local function collect(fn)
     return lines
 end
 
-local reportFrame
-
-local function reportWindow()
-    if reportFrame then return reportFrame end
-    local f = CreateFrame("Frame", "QuestRunnerReportFrame", UIParent)
-    f:SetSize(560, 380)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0, 0, 0, 0.85)
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOPLEFT", 12, -10)
-    title:SetPoint("TOPRIGHT", -32, -10)
-    title:SetJustifyH("LEFT")
-    title:SetText(L["Copy this into your bug report: Ctrl+A, then Ctrl+C."])
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 2, 2)
-    local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -32)
-    scroll:SetPoint("BOTTOMRIGHT", -30, 12)
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject(ChatFontNormal)
-    edit:SetWidth(510)
-    edit:SetScript("OnEscapePressed", function() f:Hide() end)
-    -- Typing doesn't change the report: put the text back.
-    edit:SetScript("OnTextChanged", ns.Safe(function(self, user)
-        if user and f.text then self:SetText(f.text); self:HighlightText() end
-    end))
-    scroll:SetScrollChild(edit)
-    f.edit = edit
-    if UISpecialFrames then table.insert(UISpecialFrames, "QuestRunnerReportFrame") end -- Escape closes it
-    reportFrame = f
-    return f
-end
-
----The text of a bug report: versions, then everything /qr debug prints.
-function ns.ReportText()
+local function reportText()
     local version, build, _, interface = GetBuildInfo()
     local lines = {
         ("QuestRunner %s bug report"):format(ns.version),
@@ -217,17 +172,11 @@ function ns.ReportText()
 end
 
 local function showReport()
-    local f = reportWindow()
-    f.text = ns.ReportText()
-    f:Show()
-    f.edit:SetText(f.text)
-    f.edit:SetFocus()
-    f.edit:HighlightText()
-    ns.Print(L["copy the report from the window into a new issue at %s"]:format(ISSUES))
+    ns.Report.Show(reportText())
+    ns.Print(L["copy the report from the window into a new issue at %s"]:format(ns.website .. "/issues/new/choose"))
 end
 
----/qr apidump: the name of every global, and of every function in a C_* namespace, saved for
----tools/build_api.py. /qr apidump clear forgets them (the list is large).
+-- Read by tools/build_api.py.
 local function apiDump(arg)
     if arg == "clear" then
         QuestRunnerDB.apiDump = nil
@@ -247,13 +196,11 @@ local function apiDump(arg)
             end
         end
     end
-    table.sort(names)
     local version, build, _, interface = GetBuildInfo()
     QuestRunnerDB.apiDump = { client = version, build = build, interface = interface, names = table.concat(names, "\n") }
     ns.Print(L["saved %d names of the game's functions. /reload or log out to write them to disk, then run make api in the QuestRunner repository. /qr apidump clear removes them."]:format(#names))
 end
 
----Tips for a new player, tailored to what this character still lacks.
 local function showTips()
     ns.Print("|cffffd100" .. L["getting started"] .. "|r")
     ns.Print(L["- Completed quests are routed by themselves. Follow the arrow or the tracker, and talk to each NPC: quests are turned in for you."])

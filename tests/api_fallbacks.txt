@@ -1,4 +1,2 @@
-# Globals QuestRunner reads on purpose although WoW Forever's client doesn't have them: fallbacks
-# that the code feature-detects (`GetItemInfo or C_Item.GetItemInfo`), kept for a client that has
-# them. tools/check_api.py skips these. One per line: the name (C_Name.Function for a namespace's
-# function), then why. Fill this in once tests/forever_api.txt is captured (make api).
+# Globals the addon feature-detects on purpose that Forever lacks; tools/check_api.py skips them.
+# One per line: the name (C_X.Func for a namespace's function), then why.
