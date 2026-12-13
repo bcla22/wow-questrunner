@@ -5,7 +5,7 @@ local _, ns = ...
 local Stops = {}
 ns.Stops = Stops
 
--- "npc and object ids|continent|crossContinent|includeDungeons" -> place, or { reason = why not }.
+-- "npc and object ids|continent|crossContinent|includeDungeons" -> place, or { reason, code = why not }.
 local placeCache = {}
 
 local function friendly(fac, mine)
@@ -56,8 +56,8 @@ function Stops.Entities(npcIds, objectIds, playerInst)
     local cacheKey = ("%s|%s|%s|%s"):format(key, tostring(playerInst), tostring(S:Get("crossContinent")),
         tostring(includeDungeons))
     local cached = placeCache[cacheKey]
-    if cached then return cached.cands and cached or nil, cached.reason end
-    local cands, reason = {}, nil
+    if cached then return cached.cands and cached or nil, cached.reason, cached.code end
+    local cands, code = {}, nil
     local hasEntrance = false
     for _, x in ipairs(ents) do
         addCandidates(cands, x.e[3], x.kind, x.id, x.e[1], false)
@@ -66,20 +66,26 @@ function Stops.Entities(npcIds, objectIds, playerInst)
     end
     if #cands > 0 then
         cands = Stops.SameContinent(cands, playerInst)
-        if #cands == 0 then reason = "on another continent" end
+        if #cands == 0 then code = "continent" end
     end
     local f
     if #cands == 0 then
-        reason = reason or ((hasEntrance and not includeDungeons) and "inside a dungeon" or "no known location")
-        f = { reason = reason }
+        code = code or ((hasEntrance and not includeDungeons) and "dungeon" or "nolocation")
+        f = { reason = Stops.REASON_TEXT[code], code = code }
     else
         f = { key = key, name = ents[1].e[1], isObject = ents[1].kind == "object", cands = cands }
     end
     placeCache[cacheKey] = f
-    return f.cands and f or nil, f.reason
+    return f.cands and f or nil, f.reason, f.code
 end
 
 ---@return table? finisher { key, name, isObject, cands }, string? reason (both nil = not in data)
+Stops.REASON_TEXT = {
+    continent = "on another continent",
+    dungeon = "inside a dungeon",
+    nolocation = "no known location",
+}
+
 function Stops.Finisher(q, playerInst)
     local d = ns.Data.quests and ns.Data.quests[q.questID]
     if not d then return nil, nil end
@@ -101,11 +107,11 @@ end
 
 ---@param ready table[] from QuestLog.GetReady
 ---@param playerInst number? continent the player is on
----@return table[] stops, table[] unknown (quests without data), table[] skipped ({quest, reason})
+---@return table[] stops, table[] unknown (quests without data), table[] skipped ({quest, reason, code})
 function Stops.Build(ready, playerInst)
     local byKey, stops, unknown, skipped = {}, {}, {}, {}
     for _, q in ipairs(ready) do
-        local f, reason = Stops.Finisher(q, playerInst)
+        local f, reason, code = Stops.Finisher(q, playerInst)
         if f then
             local stop = byKey[f.key]
             if not stop then
@@ -115,7 +121,7 @@ function Stops.Build(ready, playerInst)
             end
             stop.quests[#stop.quests + 1] = q
         elseif reason then
-            skipped[#skipped + 1] = { quest = q, reason = reason }
+            skipped[#skipped + 1] = { quest = q, reason = reason, code = code }
         else
             unknown[#unknown + 1] = q
         end

@@ -707,10 +707,10 @@ end
 -- What each kind of "left out" quest means, and what the player can do about it.
 local function routeAll() S():Set("objectives", "all") end
 
-local SKIP_ADVICE = {
-    ["on another continent"] = "Turn on \"Include finishers on other continents\" (/qr config route) to route these.",
-    ["inside a dungeon"] = "Turn on \"Include finishers inside dungeons\" (/qr config route) to route to the entrance.",
-    ["no known location"] = "The data names the NPC but not where it stands; turn these in yourself.",
+local SKIP_ADVICE = { -- by Stops' reason code
+    continent = "Turn on \"Include finishers on other continents\" (/qr config route) to route these.",
+    dungeon = "Turn on \"Include finishers inside dungeons\" (/qr config route) to route to the entrance.",
+    nolocation = "The data names the NPC but not where it stands; turn these in yourself.",
 }
 
 ---@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool,
@@ -754,7 +754,7 @@ function Tracker.Notes(route)
         local quests, advice, seen = {}, {}, {}
         for _, sk in ipairs(route.skipped) do
             quests[#quests + 1] = { questID = sk.quest.questID, title = sk.quest.title, reason = sk.reason }
-            local a = SKIP_ADVICE[sk.reason]
+            local a = sk.code and SKIP_ADVICE[sk.code]
             if a and not seen[a] then seen[a] = true; advice[#advice + 1] = a end
         end
         local tip = { "Their finisher is known, but not somewhere the route can go." }
