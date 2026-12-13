@@ -17,7 +17,7 @@ button:RegisterForClicks("AnyUp", "AnyDown")
 button:Hide()
 
 local pending = false
-local currentName
+local currentName, currentId
 
 function TargetButton.Update()
     if InCombatLockdown() then
@@ -27,22 +27,42 @@ function TargetButton.Update()
     pending = false
     local leg = ns.Route.Next()
     local text = ""
-    currentName = nil
+    currentName, currentId = nil, nil
     if ns.Settings:On("targetButton") and leg then
         if leg.transit and leg.transit.kind == "flight" then
-            currentName = leg.transit.from.fm -- nil until the flight masters have been read from Questie
+            -- nil until the flight masters have been read from Questie
+            currentName, currentId = leg.transit.from.fm, leg.transit.from.fmId
         elseif leg.transit then
             currentName = nil -- boats and zeppelins: nobody to target
         elseif leg.stop.kind == "objective" then
-            currentName = (not leg.cand.isObject) and leg.cand.name or nil -- the mob most common in the area
+            if not leg.cand.isObject then -- the mob most common in the area
+                currentName, currentId = leg.cand.name, leg.cand.id
+            end
         elseif leg.stop.kind == "entrance" then
             currentName = nil -- a dungeon's entrance: nobody to target
         elseif not leg.stop.isObject then
             currentName = leg.stop.name
+            currentId = leg.cand and leg.cand.kind == "npc" and leg.cand.id or nil
         end
-        if currentName then text = "/targetexact " .. currentName end
     end
+    local Units = ns.Units
+    if Units then
+        wipe(Units.targetIds)
+        if currentId and currentName then Units.targetIds[currentId] = currentName end
+        currentName = currentName and Units.TargetName(currentId, currentName)
+    end
+    if currentName then text = "/targetexact " .. currentName end
     button:SetAttribute("macrotext", text)
+end
+
+-- Whether the target is the unit the key aims at: by NPC id when the GUID can be read, else by name.
+local function targetIsCurrent()
+    if not UnitExists("target") then return false end
+    local id = ns.UnitNpcId("target")
+    if id and currentId then return id == currentId end
+    local name = UnitName("target")
+    if issecretvalue and issecretvalue(name) then return false end
+    return name == currentName
 end
 
 button:SetScript("PostClick", function(_, _, down)
@@ -79,7 +99,7 @@ button:SetScript("PostClick", function(_, _, down)
         ns.Print("target key updates after combat.")
         return
     end
-    if UnitExists("target") and UnitName("target") == currentName then
+    if targetIsCurrent() then
         if ns.Settings:Get("targetNotify") then ns.Print("targeted", currentName) end
     elseif ns.Settings:Get("targetNotify") then
         ns.Print(currentName, "is not in range yet.")

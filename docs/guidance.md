@@ -50,6 +50,12 @@ Pressing it targets:
 When there's nothing to target, it says so in chat, for example "next stop is an object (...); it
 cannot be targeted, walk up and click it." or "next: take the boat at ... to ...".
 
+The key types the NPC's name into a `/targetexact` macro, so the name has to be the one your
+client shows. Questie gives names in your client's language where it has a translation. Once
+you've seen the NPC (hovered it, or seen its nameplate or targeted it), QuestRunner uses the
+name your client showed instead, so on a client that isn't in English an NPC Questie has no
+translation for can be targeted with the key after you've seen it once.
+
 Because of how the game protects targeting, the key can only change **out of combat**. If the
 next stop changes during a fight, the key catches up when combat ends ("target key updates after
 combat."). **Chat message when the target key is used** (`targetNotify`) adds a chat line for each
@@ -82,8 +88,9 @@ Murloc 4/10".
 objectives need, and of the next turn-in NPC. You need the game's nameplates turned on (enemy
 nameplates for mobs, friendly nameplates for NPCs).
 
-Units are matched by name, because the quest data has no unit IDs. Another mob with the same name
-gets the icon too.
+Units are matched by their NPC id, so this works in every client language. When the game hides a
+unit's id (in some instances or in combat), they are matched by name instead, and then another
+mob with the same name gets the icon too.
 
 ## See also
 
