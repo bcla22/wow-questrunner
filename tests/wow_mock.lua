@@ -1,6 +1,9 @@
 -- A stand-in for the WoW client. Deliberately strict about widgets (an unknown method raises), while
 -- missing globals stay nil, since the addon feature-detects them.
 -- Returns a constructor: local G, H = Mock() -- G is the addon's global table, H drives the game.
+-- H.registered and H.fired record which events any frame registered and which H.Fire sent. Besides
+-- the quest log it plays an NPC conversation (H.dialog), the flight master's map (H.taxi), the
+-- classic quest log API (H.ClassicQuestLog), bindings, bags and the hearthstone's cooldown.
 
 return function()
     local H = {
@@ -10,6 +13,9 @@ return function()
         player = { x = 100, y = 100, inst = 0 },
         quests = {}, -- list of { questID, title, complete, objectives = {...}, tracked, xp, money, item }
         shift = false,
+        registered = {}, fired = {}, -- event -> true: registered by any frame, fired by H.Fire
+        onTaxi = false, bindings = {}, itemCount = 1, itemCooldown = { 0, 0 },
+        guid = "Creature-0-0-0-0-100-0",
     }
     local G = setmetatable({}, { __index = _G })
     G._G = G
@@ -101,6 +107,7 @@ return function()
         if event == "MOCK_UNKNOWN_EVENT" then error("unknown event " .. event) end
         self._events = self._events or {}
         self._events[event] = true
+        H.registered[event] = true
     end
     function W:SetAttribute(k, v) self._attrs[k] = v end
     function W:GetAttribute(k) return self._attrs[k] end
@@ -158,6 +165,7 @@ return function()
     }
 
     function H.Fire(event, ...)
+        H.fired[event] = true
         for _, f in ipairs(H.frames) do
             if f._events and f._events[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
         end
@@ -224,7 +232,7 @@ return function()
     G.GetCVarBool = function() return false end
     G.SetCVar = function() end
     G.GetCursorPosition = function() return 600, 500 end
-    G.GetBindingKey = function() return nil end
+    G.GetBindingKey = function(command) return H.bindings[command] end
     G.PlaySound = function(id) H.sounds[#H.sounds + 1] = id; return true end
     G.SOUNDKIT = { MAP_PING = 3175, READY_CHECK = 8960, IG_QUEST_LIST_COMPLETE = 618, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
     G.RaidNotice_AddMessage = function(_, text) H.banners[#H.banners + 1] = text end
@@ -234,16 +242,16 @@ return function()
     G.UnitFactionGroup = function() return "Alliance" end
     G.UnitLevel = function() return 30 end
     G.UnitClass = function() return "Warrior", "WARRIOR" end
-    G.UnitOnTaxi = function() return false end
+    G.UnitOnTaxi = function() return H.onTaxi end
     G.UnitExists = function(u) return H.units[u] ~= nil end
     G.UnitName = function(u) return H.units[u] end
     G.UnitIsPlayer = function() return false end
     G.UnitIsDead = function() return false end
-    G.UnitGUID = function() return "Creature-0-0-0-0-100-0" end
+    G.UnitGUID = function() return H.guid end
     G.GetBindLocation = function() return "Goldshire" end
     G.GetPlayerFacing = function() return 0 end
-    G.C_Container = { GetItemCooldown = function() return 0, 0 end }
-    G.GetItemCount = function() return 1 end
+    G.C_Container = { GetItemCooldown = function() return H.itemCooldown[1], H.itemCooldown[2] end }
+    G.GetItemCount = function() return H.itemCount end
     G.IsInGroup = function() return H.group ~= nil end
     G.IsInRaid = function() return H.group == "RAID" end
     G.SendChatMessage = function(text, channel) H.chat[#H.chat + 1] = { text = text, channel = channel } end
@@ -306,10 +314,12 @@ return function()
         GetInfo = function(i)
             local q = byIndex(i)
             if not q then return nil end
-            return { title = q.title, questID = q.questID, isHeader = q.header or false, suggestedGroup = q.suggestedGroup }
+            return { title = q.title, questID = q.questID, isHeader = q.header or false, suggestedGroup = q.suggestedGroup,
+                level = q.level }
         end,
         IsComplete = function(id) local q = byID(id); return q and q.complete or false end,
-        IsFailed = function() return false end,
+        IsFailed = function(id) local q = byID(id); return q and q.failed or false end,
+        GetQuestTagInfo = function(id) local q = byID(id); return q and q.tag and { tagID = q.tag } or nil end,
         GetQuestObjectives = function(id)
             local q = byID(id)
             local out = {}
@@ -336,8 +346,117 @@ return function()
         if q and q.item then return "|Hitem:" .. q.item .. "::|h[Quest Item]|h", "Interface\\Icons\\torch" end
         return nil
     end
+
+    -- The classic quest log API instead of C_QuestLog, read from the same H.quests (quest fields as
+    -- above, plus failed, level, tag, suggestedGroup). H.ClassicQuestLog(false) switches back.
+    local CLASSIC = { "GetNumQuestLogEntries", "GetQuestLogTitle", "GetNumQuestLeaderBoards", "GetQuestLogLeaderBoard",
+        "IsQuestWatched", "AddQuestWatch", "GetQuestTagInfo", "SelectQuestLogEntry", "GetQuestLogSelection",
+        "GetQuestLogQuestText" }
+    local before
+    function H.ClassicQuestLog(on)
+        if not on then
+            if before then
+                for _, k in ipairs(CLASSIC) do G[k] = before[k] end
+                G.C_QuestLog, before = before.C_QuestLog, nil
+            end
+            return
+        end
+        before = { C_QuestLog = G.C_QuestLog }
+        for _, k in ipairs(CLASSIC) do before[k] = G[k] end
+        local selected = 0
+        G.C_QuestLog = nil
+        G.GetNumQuestLogEntries = function() return #H.quests end
+        G.GetQuestLogTitle = function(i)
+            local q = byIndex(i)
+            if not q then return nil end
+            local done = q.failed and -1 or (q.complete and 1 or nil)
+            return q.title, q.level or 10, q.suggestedGroup or 0, q.header or false, false, done, 0, q.questID or 0
+        end
+        G.GetNumQuestLeaderBoards = function(i) local q = byIndex(i); return q and #(q.objectives or {}) or 0 end
+        G.GetQuestLogLeaderBoard = function(j, i)
+            local o = byIndex(i).objectives[j]
+            return o.text, o.type or "monster", o.have >= o.need
+        end
+        G.IsQuestWatched = function(i) local q = byIndex(i); return q and q.tracked ~= false end
+        G.AddQuestWatch = function(i) local q = byIndex(i); if q and not H.watchFull then q.tracked = true end end
+        G.GetQuestTagInfo = function(id) local q = byID(id); return q and q.tag end
+        G.SelectQuestLogEntry = function(i) selected = i end
+        G.GetQuestLogSelection = function() return selected end
+        G.GetQuestLogQuestText = function() local q = byIndex(selected); return q and q.desc, q and q.summary end
+    end
     G.GetQuestLogSpecialItemCooldown = function() return 0, 0, 1 end
     G.IsQuestLogSpecialItemInRange = function() return 1 end
+
+    -- Talking to an NPC ------------------------------------------------------------------------------
+    -- H.dialog is the open conversation: gossip = { { questID, title, isComplete } } (a gossip window's
+    -- quests), greeting = the same for a quest greeting window, quest = the quest window's quest
+    -- { questID, completable, money, choices = { { link, sell, equip, ilvl, usable } } }. What the
+    -- addon does is logged in H.dialogLog: { "select", questID } (gossip), { "selectIndex", i }
+    -- (greeting), { "complete", questID }, { "reward", index }.
+    H.dialog, H.dialogLog = nil, {}
+    local function dlog(what, v) H.dialogLog[#H.dialogLog + 1] = { what, v } end
+    local function dq() return H.dialog and H.dialog.quest end
+    G.GossipFrame = new("Frame", "GossipFrame", G.UIParent)
+    G.QuestFrame = new("Frame", "QuestFrame", G.UIParent)
+    G.QuestFrameRewardPanel = new("Frame", "QuestFrameRewardPanel", G.QuestFrame)
+    G.GossipFrame:Hide()
+    G.QuestFrame:Hide()
+    G.C_GossipInfo = {
+        GetActiveQuests = function()
+            local out = {}
+            for i, q in ipairs(H.dialog and H.dialog.gossip or {}) do
+                out[i] = { questID = q.questID, title = q.title, isComplete = q.isComplete }
+            end
+            return out
+        end,
+        SelectActiveQuest = function(id) dlog("select", id) end,
+    }
+    G.GetNumActiveQuests = function() return #(H.dialog and H.dialog.greeting or {}) end
+    G.GetActiveTitle = function(i) local q = H.dialog.greeting[i]; return q.title, q.isComplete end
+    G.GetActiveQuestID = function(i) return H.dialog.greeting[i].questID end
+    G.SelectActiveQuest = function(i) dlog("selectIndex", i) end
+    G.GetQuestID = function() return dq() and dq().questID or 0 end
+    G.IsQuestCompletable = function() return dq() and dq().completable or false end
+    G.GetQuestMoneyToGet = function() return dq() and dq().money or 0 end
+    G.CompleteQuest = function() dlog("complete", G.GetQuestID()) end
+    G.GetNumQuestChoices = function() return #(dq() and dq().choices or {}) end
+    G.GetQuestItemLink = function(_, i) local c = dq() and dq().choices[i]; return c and c.link end
+    G.GetQuestItemInfo = function(_, i)
+        local c = dq() and dq().choices[i]
+        if not c then return nil end
+        return "Reward", nil, c.count or 1, 0, c.usable ~= false
+    end
+    G.GetQuestReward = function(i) dlog("reward", i) end
+    -- Item info for the rewards (WoW Forever has only C_Item, no GetItemInfo global).
+    local function choiceByLink(link)
+        for _, c in ipairs(dq() and dq().choices or {}) do if c.link == link then return c end end
+        return H.items and H.items[link]
+    end
+    G.C_Item = {
+        GetItemInfo = function(link)
+            local c = choiceByLink(link)
+            if not c or c.loading then return nil end
+            return "Reward", link, 2, c.ilvl, 1, "Armor", "Cloth", 1, c.equip, 0, c.sell
+        end,
+        GetDetailedItemLevelInfo = function(link) local c = choiceByLink(link); return c and c.ilvl end,
+    }
+    G.GetInventoryItemLink = function(_, slot) return H.equipped and H.equipped[slot] end
+
+    -- Flight master map ---------------------------------------------------------------------------
+    -- H.taxi = { nodes = { { name, type = "CURRENT"|"REACHABLE"|"NONE" } }, hops = { [dest] = { slots } } }
+    H.taxi = { nodes = {}, hops = {} }
+    G.NumTaxiNodes = function() return #H.taxi.nodes end
+    G.TaxiNodeName = function(i) return H.taxi.nodes[i] and H.taxi.nodes[i].name end
+    G.TaxiNodeGetType = function(i) return H.taxi.nodes[i] and H.taxi.nodes[i].type or "NONE" end
+    G.GetNumRoutes = function(dest) return #(H.taxi.hops[dest] or { dest }) end
+    G.TaxiGetNodeSlot = function(dest, hop) return (H.taxi.hops[dest] or { dest })[hop] end
+    G.TakeTaxiNode = function(i) H.tookTaxi = i end
+    G.TaxiFrame = new("Frame", "TaxiFrame", G.UIParent)
+    G.TaxiFrame:Hide()
+    for i = 1, 4 do
+        local b = new("Button", "TaxiButton" .. i, G.TaxiFrame)
+        b:SetSize(16, 16)
+    end
 
     -- HereBeDragons stand-in: map percentages -> world yards, 1000 yd per map. Maps 1411 and 1414
     -- (its continent) are on continent 1, everything else on continent 0 (1415 is its continent).
