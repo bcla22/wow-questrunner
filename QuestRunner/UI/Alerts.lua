@@ -1,7 +1,4 @@
--- Alerts: a message in the middle of the screen (or in chat), with a sound, when you reach a stop or
--- its flight master, finish an objective, the next stop changes after a re-plan, the route is
--- done, or everything for a dungeon you prepare for is picked up (with the "route is done"
--- switch); and the run's summary in chat at the end. Each one has its own switch (group "Alerts").
+-- Center-screen (or chat) alerts with a sound, and the run's summary in chat.
 local _, ns = ...
 
 local Alerts = {}
@@ -23,7 +20,6 @@ local function check()
     if not s:Get("enabled") or not s:Get("alertArrival") then return end
     local leg = ns.Route.Next()
     if not leg or ns.Flights.InFlightTo() then return end
-    -- At the stop itself (also when you walked instead of taking the planned flight).
     local key = "at:" .. leg.stop.key
     if C().Arrived(leg) then
         if not announced[key] then
@@ -32,7 +28,6 @@ local function check()
         end
         return
     end
-    -- At the flight master the leg starts from.
     local t = leg.transit
     if t and t.kind == "flight" and not leg.viaHearth then
         local fmKey = "fm:" .. leg.stop.key .. ":" .. (t.from.name or "")

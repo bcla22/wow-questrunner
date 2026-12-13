@@ -1,8 +1,5 @@
--- Options under Game Menu > Options > AddOns > QuestRunner: a main page and one sub-page per
--- settings page (Route planning, Tracker, ...), listed under QuestRunner in the AddOns tree the
--- way bigger addons do it. Pages, their sections and every widget are built from the definitions
--- in Core/Settings.lua, so a new setting appears here automatically. A setting with a parent is
--- indented under it and greyed out while the parent is off.
+-- Game Menu > Options > AddOns > QuestRunner, built entirely from the definitions in
+-- Core/Settings.lua.
 local _, ns = ...
 
 local Panel = {}
@@ -31,7 +28,6 @@ local function addTooltip(frame, d)
     frame:HookScript("OnLeave", GameTooltip_Hide)
 end
 
--- Greys a widget's label and controls out while its parent switch is off.
 local function applyEnabled(holder, d, label, controls)
     local on = ns.Settings:ParentOn(d.key)
     holder.enabled = on
@@ -112,7 +108,6 @@ end
 
 local BUILDERS = { bool = checkbox, choice = choice, number = number }
 
--- How deep a setting sits under its parents (0 = top level).
 local function depth(d)
     local n, p = 0, d.parent
     while p do
@@ -131,7 +126,6 @@ local function button(parent, text, width, onClick)
     return b
 end
 
--- One scrolling page: title, description, then each section with its settings.
 local function buildPage(p, isMain)
     local frame = CreateFrame("Frame", isMain and "QuestRunnerSettingsPanel" or nil)
     frame.name = p.name
@@ -235,7 +229,6 @@ local function build()
     refreshAll()
 end
 
----Opens the options at a page ("route", "tracker", ...; the main page when nil or unknown).
 ---@return boolean found the page was known
 function Panel.Open(key)
     local target

@@ -1,17 +1,6 @@
-# Publishes a GitHub Release whenever main carries a version that has no tag yet.
-#
-# Usually that's the merge of a "release: vX.Y.Z" PR opened by release.yml, but any commit that
-# changes the .toc version releases the same way. It only starts when the .toc changes, so
-# ordinary pushes cost no runner time. tools/package.py --require-tests runs the full test suite
-# before it builds and verifies the zip from exactly this commit (CI also runs on the same push),
-# then the vX.Y.Z tag and the Release are created together, with notes from tools/changelog.py.
-# If anything fails before the tag, nothing is tagged, so re-running the failed run (or
-# Actions > Publish > Run workflow) tries again.
-#
-# Then the curseforge job uploads that Release's zip, title and notes to CurseForge
-# (tools/curseforge.py). It is a separate job so that, if CurseForge fails, Actions > the run >
-# "Re-run failed jobs" retries just the upload. A new Publish run won't: it sees the tag and stops.
-# Needs the CURSEFORGE_* secret and variables in docs/releasing.md#curseforge.
+# Publishes a GitHub Release, then uploads it to CurseForge, when main carries a version with no tag.
+# A failure before the tag is safe to re-run. If only CurseForge fails, use "Re-run failed jobs":
+# a new run sees the tag and stops. Secrets and variables: docs/releasing.md#curseforge.
 name: Publish
 
 on:

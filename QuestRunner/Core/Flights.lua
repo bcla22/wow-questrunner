@@ -1,12 +1,6 @@
--- Travel: which flight points you know, the travel network (flight paths from Data/Flights.lua and
--- boats/zeppelins from Data/Transports.lua, both copied from OpenMap), and the travel-time cost
--- function the route planner uses.
---
--- All costs are seconds. A leg costs the cheapest of running straight there, or running into the
--- network, any mix of flights, boats/zeppelins and running between them, and running out again.
--- Running is a straight line times the ground path factor, or the real way round where Shortest
--- Path Forever has measured it (Core/Walks.lua); runs between flight points and docks stay straight.
--- Crossing to another continent always goes through a boat or zeppelin your faction can take.
+-- The travel network and the planner's cost function. All costs are seconds: the cheapest of
+-- running straight there, or any mix of flights, boats/zeppelins and running through the network.
+-- Changing continent always takes a boat or zeppelin of your faction.
 local _, ns = ...
 
 local Flights = {}
@@ -66,7 +60,6 @@ local function idsForName(name)
     return nameToIds[name] or {}
 end
 
----Marks flight points as known by name; returns how many were new.
 local function learnNames(names)
     local k, added = known(), 0
     for name in pairs(names) do
@@ -93,8 +86,7 @@ function Flights.GroundSpeed()
     return Flights.SPEEDS[mode] or Flights.SPEEDS.run
 end
 
----Ground speed for planning: your speed divided by the ground path factor, since real paths wind
----around hills, rivers and walls while the planner measures straight lines.
+---Speed divided by the ground path factor, since real paths wind while we measure straight lines.
 function Flights.WalkSpeed()
     return Flights.GroundSpeed() / (S():Get("walkFactor") or 1)
 end
@@ -107,9 +99,8 @@ end
 
 local CONTINENT_NAMES = { [0] = "Eastern Kingdoms", [1] = "Kalimdor" }
 
----Name of a continent on which this character knows no flight points yet, or nil. The game only
----tells an addon which flight points you have when a flight master's map is open, and then only the
----ones on that continent, so a continent stays unknown until you open a flight master there once.
+-- The game only reports known flight points while a flight master's map is open, and only for that
+-- continent, so a continent stays unknown until you've opened one there.
 function Flights.UnknownContinent(inst)
     if not inst or not S():Get("useFlights") or S():Get("flightsAssumeAll") then return nil end
     local k, any = known(), false
@@ -149,10 +140,8 @@ local function linkFlightMasters(nodes)
     end
 end
 
----The travel network: known flight points (when flights are on) and the docks of the boats and
----zeppelins your faction can take, with the fastest time between every pair of them by any mix of
----walking, flying and sailing, and the next hop on that fastest way. Rebuilt when what you know,
----the settings or your ground speed change.
+---Known flight points and your faction's docks, with the fastest time and next hop between every
+---pair. Rebuilt when what you know, the settings or your ground speed change.
 function Flights.Network()
     local gs = Flights.WalkSpeed()
     if net and net.gs == gs then return net end
@@ -171,7 +160,6 @@ function Flights.Network()
     end
     local nFlight = #nodes
 
-    -- Docks, named after the nearest flight point's town ("Stormwind docks").
     local function dockName(kind, routeName, inst, x, y)
         local best, bestD
         for _, n in pairs(nodesData()) do
@@ -199,7 +187,6 @@ function Flights.Network()
     end
 
     local N = #nodes
-    -- Fastest flight between flight points (multi-hop allowed), one take-off overhead per flight.
     local F = {}
     for i = 1, nFlight do
         F[i] = {}
@@ -226,7 +213,6 @@ function Flights.Network()
         end
     end
 
-    -- Direct edges between network nodes: walk (same continent), flight, crossing.
     local T, nextHop, how = {}, {}, {}
     for i = 1, N do
         T[i], nextHop[i], how[i] = {}, {}, {}
@@ -262,7 +248,6 @@ function Flights.Network()
             end
         end
     end
-    -- All pairs, remembering the first hop of each fastest way.
     for m = 1, N do
         local Tm = T[m]
         for i = 1, N do
@@ -285,7 +270,6 @@ function Flights.Network()
     return net
 end
 
----A uiMapID and 0-1 position for a world point, for TomTom (the continent map it is on).
 function Flights.MapPosition(p)
     if p.map then return p.map, p.mx, p.my end
     if not continentMaps then
@@ -306,8 +290,6 @@ function Flights.MapPosition(p)
     return map, x, y
 end
 
----Seconds to walk from a to b on one continent: the real way round where Shortest Path Forever has
----measured it (Core/Walks.lua), else the straight line at walking speed (gs, default WalkSpeed).
 function Flights.WalkTime(a, b, gs)
     local t = ns.Walks.Time(a, b)
     if t then return t end
@@ -315,8 +297,7 @@ function Flights.WalkTime(a, b, gs)
     return sqrt(dx * dx + dy * dy) / (gs or Flights.WalkSpeed())
 end
 
----The network nodes on p's continent nearest it in a straight line, at most NEAREST of them:
----{ { i = node index, d = squared yards }, ... }, nearest first. nodes: Network().nodes.
+---At most NEAREST nodes on p's continent: { { i = node index, d = squared yards }, ... }, nearest first.
 function Flights.NearestNodes(p, nodes)
     local list = {}
     for i, node in ipairs(nodes) do
@@ -330,7 +311,6 @@ function Flights.NearestNodes(p, nodes)
     return list
 end
 
----Builds the planner's cost function (seconds) and an explainer for the legs it picked.
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
 ---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, name = string? }, ... }
@@ -342,7 +322,6 @@ function Flights.MakeCost(continentCost)
     local pairCache = setmetatable({}, { __mode = "k" })
     local function walk(a, b) return Flights.WalkTime(a, b, gs) end
 
-    -- The nearest network nodes, timed by the walk there (measured where Shortest Path Forever has).
     local function nearest(p)
         local list = nearestCache[p]
         if list then return list end
@@ -378,7 +357,6 @@ function Flights.MakeCost(continentCost)
         return c
     end
 
-    -- The way a leg goes, as steps; nil when it is a plain walk (or no way across is known).
     local function explain(a, b)
         if not a or not b then return nil end
         local _, i, j = best(a, b)
@@ -422,7 +400,6 @@ function Flights.OnTaxi()
     return onTaxi or (UnitOnTaxi and UnitOnTaxi("player")) or false
 end
 
--- A flight point by name as a route point; the faction-usable one when the name is shared.
 local function pointByName(name)
     if not name then return nil end
     local p = nodePoints[name]
@@ -437,8 +414,7 @@ local function pointByName(name)
     end
 end
 
----While flying: the flight point you are flying to (as picked at the flight master, else the
----route's planned landing). nil on the ground.
+---nil on the ground.
 function Flights.InFlightTo()
     if not Flights.OnTaxi() then return nil end
     local p = pointByName(flyingTo)
@@ -457,7 +433,6 @@ local function startFlight()
 end
 
 ns.On("LOGIN", function()
-    -- What OpenMap has already recorded for this character (by flight point name).
     local om = OpenMapCharDB and OpenMapCharDB.worldmap and OpenMapCharDB.worldmap.flightsKnown
     if om then
         local added = learnNames(om)
@@ -476,7 +451,7 @@ ns.On("LOGIN", function()
             ns.Fire("FLIGHTS_CHANGED")
         end
     end)
-    -- Which destination was clicked; the flight itself is confirmed by UnitOnTaxi.
+    -- TakeTaxiNode is only the click; UnitOnTaxi confirms the flight.
     if TakeTaxiNode then
         hooksecurefunc("TakeTaxiNode", ns.Safe(function(index)
             flyingTo = TaxiNodeName and TaxiNodeName(index) or nil

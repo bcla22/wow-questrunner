@@ -1,10 +1,5 @@
--- Reads the quest log: quests ready to turn in, open quests and their objectives, quest rewards
--- (XP and money), quest text and level, and quest items; ticks (tracks) quests. Works on both the
--- classic quest-log API and C_QuestLog.
---
--- Live objective progress (QL.ObjectiveNow) is asked for by the arrow, tracker, tooltips and
--- nameplates many times a second, so it is read once and kept until the quest log changes:
--- QL.version counts those changes, for callers that keep results of their own.
+-- Reads the quest log, on both the classic API and C_QuestLog. Objective progress is cached until
+-- the log changes; QL.version counts those changes.
 local _, ns = ...
 
 local QL = {}
@@ -13,7 +8,6 @@ ns.QuestLog = QL
 QL.version = 0
 local nowCache = {} -- questID -> objectives as QL.Objectives gives them, or false (not in the log)
 
----Forgets what was read from the quest log; called when the game says it changed.
 function QL.Changed()
     wipe(nowCache)
     QL.version = QL.version + 1
@@ -56,7 +50,6 @@ local function objectiveCount(i, questID)
     return 0
 end
 
--- Whether the quest is ticked (tracked) in the quest log, e.g. the world map's quest sidebar.
 local function isTracked(i, questID)
     if C_QuestLog and C_QuestLog.GetQuestWatchType then
         return C_QuestLog.GetQuestWatchType(questID) ~= nil
@@ -68,7 +61,7 @@ end
 ---@return table[] ready list of { questID, title } to route
 ---@return table<number, boolean> readySet
 ---@return table[] hidden ready quests left out because they are unticked in the quest log
----@param force table? { [questId] = true }: quests routed even when unticked (the dungeon goal's)
+---@param force table? { [questId] = true }: quests routed even when unticked
 function QL.GetReady(force)
     local ready, set, hidden = {}, {}, {}
     local respect = ns.Settings:Get("respectTracking")
@@ -96,7 +89,6 @@ end
 
 -- Open quests and their objectives ------------------------------------------------------
 
--- Quest tags (as the game reports them): elite/group, PvP, raid, dungeon, raid (10/25).
 local GROUP_TAGS = { [1] = "elite or group quest", [41] = "PvP quest", [62] = "raid quest", [81] = "dungeon quest",
     [88] = "raid quest", [89] = "raid quest" }
 
@@ -132,7 +124,6 @@ local function groupReason(i, questID)
     return c or nil
 end
 
----Objectives of a quest as the quest log shows them right now.
 ---@return table[] { index, text, type, done, have, need }
 function QL.Objectives(questID, logIndex)
     local out = {}
@@ -157,7 +148,7 @@ function QL.Objectives(questID, logIndex)
     return out
 end
 
----Short name of an objective for lists: "Gnoll Paw" from "Gnoll Paw: 3/8".
+---"Gnoll Paw" from "Gnoll Paw: 3/8".
 function QL.ObjectiveName(text)
     local name = (text or ""):gsub("%s*:?%s*%d+%s*/%s*%d+%s*$", "")
     name = name:gsub("^%d+%s*/%s*%d+%s*", "")
@@ -170,7 +161,7 @@ local logIndexOf = {}
 ---Quests in the log that are not ready yet and not failed, with their unfinished objectives.
 ---@return table[] open { questID, title, logIndex, group = reason|nil, objectives = {...} }
 ---@return table[] hidden open quests left out because they are unticked
----@param force table? { [questId] = true }: quests routed even when unticked (the dungeon goal's)
+---@param force table? { [questId] = true }: quests routed even when unticked
 function QL.GetOpen(force)
     local open, hidden = {}, {}
     local respect = ns.Settings:Get("respectTracking")
@@ -207,13 +198,11 @@ local function findLogIndex(questID)
     return nil
 end
 
----Quest log index of a quest, or nil when it is not in the log.
 function QL.LogIndex(questID)
     if QL.InLog(questID) then return logIndexOf[questID] end
     return nil
 end
 
----True when the quest is in the quest log.
 function QL.InLog(questID)
     local i = logIndexOf[questID]
     if i then
@@ -223,7 +212,6 @@ function QL.InLog(questID)
     return findLogIndex(questID) ~= nil
 end
 
----Every quest in the log (ready, open or failed) as a set, and how many there are.
 ---@return table<number, boolean> set, number count
 function QL.InLogSet()
     local set, n = {}, 0
@@ -237,8 +225,7 @@ function QL.InLogSet()
     return set, n
 end
 
----Live progress of one objective (for the tracker), or nil when the quest is gone. Read once per
----quest log change; the result is shared, so callers must not change it.
+---The result is cached and shared, so callers must not change it.
 function QL.ObjectiveNow(questID, index)
     local objs = nowCache[questID]
     if objs == nil then
@@ -248,7 +235,6 @@ function QL.ObjectiveNow(questID, index)
     return objs and objs[index] or nil
 end
 
----Signature of what the route depends on in open quests: which objectives are still unfinished.
 ---Progress counts are left out, so a kill does not re-plan; finishing an objective does.
 function QL.OpenSignature(open)
     local parts = {}
@@ -260,7 +246,6 @@ function QL.OpenSignature(open)
     return table.concat(parts, ",")
 end
 
----Signature including progress counts, to refresh displays when a kill counts.
 function QL.ProgressSignature(open)
     local parts = {}
     for _, q in ipairs(open) do
@@ -269,7 +254,6 @@ function QL.ProgressSignature(open)
     return table.concat(parts, ",")
 end
 
----Stable signature of a ready list, to detect changes cheaply.
 function QL.Signature(ready)
     local ids = {}
     for i, q in ipairs(ready) do ids[i] = q.questID end
@@ -280,10 +264,8 @@ end
 
 local rewardCache = {} -- questID -> { xp, money }; cleared on level-up (XP scales with level)
 
--- Classic API: the reward functions read the selected quest (and may ignore a quest ID argument),
--- so select it briefly and restore the player's selection. Never while the quest log window is
--- open, where that would visibly move the selection. Called without arguments, the newer API also
--- reads the selected quest, so this is right with either.
+-- The classic reward functions read the selected quest (and may ignore a quest ID argument), so
+-- select it briefly. Never while the quest log window is open, where that would visibly move.
 local function selectionRewards(logIndex)
     if QuestLogFrame and QuestLogFrame.IsShown and QuestLogFrame:IsShown() then return nil end
     local prev = GetQuestLogSelection()
@@ -307,7 +289,6 @@ local function idRewards(questID)
     return xp, money
 end
 
----XP and money a quest in the log gives when turned in (0 when unknown).
 ---@return number xp, number money (copper)
 function QL.Rewards(questID)
     local r = rewardCache[questID]
@@ -327,7 +308,6 @@ function QL.Rewards(questID)
     return xp, money
 end
 
----Sum of rewards over a list of quests ({ questID } tables).
 function QL.RewardsOf(quests)
     local xp, money = 0, 0
     for _, q in ipairs(quests or {}) do
@@ -353,7 +333,6 @@ ns.RegisterEvent("UNIT_QUEST_LOG_CHANGED", function(_, unit) if unit == "player"
 
 -- Quest items -----------------------------------------------------------------------------
 
----The usable item a quest gives you (the quest log's item button), or nil.
 ---@return table? { link, icon, logIndex, itemID }
 function QL.SpecialItem(questID)
     if not GetQuestLogSpecialItemInfo then return nil end
@@ -369,8 +348,7 @@ end
 
 local textCache = {} -- questID -> { description, objectivesText }
 
----The quest's text as the quest log shows it: its description and the short objectives summary
----("Bring 8 Wolf Pelts to Marshal Dughan in Goldshire."). nil when it can't be read right now.
+---nil when it can't be read right now.
 ---@return string? description, string? objectivesText
 function QL.Text(questID)
     local c = textCache[questID]
@@ -397,7 +375,6 @@ function QL.Text(questID)
     return desc, obj
 end
 
----The quest's level, or nil.
 function QL.Level(questID)
     local i = QL.LogIndex(questID)
     if not i then return nil end
@@ -409,15 +386,13 @@ function QL.Level(questID)
     return info and tonumber(info.level) or nil
 end
 
----True when the quest is ticked (tracked) in the quest log.
 function QL.IsTracked(questID)
     local i = QL.LogIndex(questID)
     if not i then return false end
     return isTracked(i, questID)
 end
 
----Ticks (tracks) a quest. Returns true when it is tracked afterwards; false when the game refused,
----for example because its watch list is full.
+---False when the game refused, e.g. because its watch list is full.
 function QL.Track(questID)
     local i = QL.LogIndex(questID)
     if not i then return false end

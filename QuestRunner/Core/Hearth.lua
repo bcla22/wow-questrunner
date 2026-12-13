@@ -1,5 +1,4 @@
--- Hearthstone availability and location. The location is learned, never guessed: when you bind
--- at an innkeeper, and when you arrive somewhere by hearthstone.
+-- The hearth location is learned (binding, or arriving by hearthstone), never guessed.
 local _, ns = ...
 
 local Hearth = {}

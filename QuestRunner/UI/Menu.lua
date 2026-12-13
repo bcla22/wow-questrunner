@@ -1,8 +1,5 @@
--- Right-click menus: one for a route stop (tracker rows, map pins), one for a quest (tracker quest
--- rows), one for each tracker note about quests left out (tick them, open them, restore them), and
--- one for the route itself (tracker title, minimap button), which also starts and stops preparing
--- for a dungeon (Core/Goal.lua). Uses the client's MenuUtil when it has one, else the older
--- UIDropDownMenu. Menus are described as plain item lists, so both back ends draw the same thing:
+-- Right-click menus. Uses the client's MenuUtil, else the older UIDropDownMenu; both draw the same
+-- plain item lists:
 --   { text, func, title = bool, divider = bool, checked = fn|nil, radio = bool, disabled = bool, sub = {items} }
 local _, ns = ...
 
@@ -22,7 +19,6 @@ local function groupChannel()
     return nil
 end
 
----Posts the route to party or raid chat: stop names in order and the time it takes.
 function Menu.Announce()
     local r = ns.Route.current
     local channel = groupChannel()
@@ -39,7 +35,6 @@ function Menu.Announce()
     chatSend(text, channel)
 end
 
----Opens the world map at a point.
 function Menu.ShowOnMap(c)
     if not (c and c.map) then return end
     if OpenWorldMap then
@@ -52,10 +47,6 @@ end
 
 -- Menu contents ---------------------------------------------------------------------------
 
----The "Prepare for a dungeon" submenu: dungeons near your level, lowest level range first, each
----with its level range and the quests you can take for it ("The Deadmines (17-22): 4 quests").
----Each is a checkbox, so several can be picked; with two or more, the order of their entrances
----(the dungeonOrder setting) and a way to stop for all of them.
 function Menu.DungeonItems()
     local Goal, S = ns.Goal, ns.Settings
     local items = {}
@@ -158,7 +149,6 @@ function Menu.StopItems(leg, index)
     return items
 end
 
----Options for one quest: open it in the quest log, tick it, skip it or bring it back.
 function Menu.QuestItems(q, withTitle)
     local items = {}
     if withTitle ~= false then items[1] = { text = q.title, title = true } end
@@ -175,7 +165,6 @@ function Menu.QuestItems(q, withTitle)
     return items
 end
 
----Options for a tracker note: one submenu per quest it is about, plus an action for all of them.
 ---@param note table { title, quests = { {questID, title} }, all = { text, func }? }
 function Menu.NoteItems(note)
     local items = { { text = note.title, title = true } }
@@ -237,7 +226,6 @@ local function addLegacy(items, level)
     end
 end
 
----Opens a menu of items at the cursor.
 function Menu.Open(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner, function(_, root) buildModern(root, items) end)

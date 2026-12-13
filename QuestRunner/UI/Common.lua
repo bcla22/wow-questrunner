@@ -1,8 +1,4 @@
--- Pieces the UI modules share: the tooltip for a route stop (with why the planner put it there),
--- the tooltip for a quest (objectives, text, where it is turned in, rewards), opening a quest in
--- the quest log and ticking it, the "what to do next" sentence, distances and travel times from
--- the player, reward text, what's left and what's done this run, and the on-screen message used by
--- alerts. Loaded before the other UI files.
+-- Pieces the UI modules share. Loaded before the other UI files.
 local _, ns = ...
 
 local Common = {}
@@ -18,7 +14,6 @@ Common.OBJ_HEX = ("|cff%02x%02x%02x"):format(byte(OBJ_COLOR[1]), byte(OBJ_COLOR[
 local GOAL = Common.GOAL_COLOR
 Common.GOAL_HEX = ("|cff%02x%02x%02x"):format(byte(GOAL[1]), byte(GOAL[2]), byte(GOAL[3]))
 
----"Pick up: <quest>" with the pickup icon, for a quest picked up at a stop (colour it GOAL_COLOR).
 function Common.PickupLine(q)
     return Common.PICKUP_ICON .. "Pick up: " .. q.title
 end
@@ -28,7 +23,6 @@ function Common.ZoneName(c)
     return info and info.name or nil
 end
 
----Yards from the player to a point, or nil when it is on another continent or no position.
 function Common.DistanceTo(p)
     if not p then return nil end
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
@@ -37,7 +31,6 @@ function Common.DistanceTo(p)
     return math.sqrt(dx * dx + dy * dy)
 end
 
----True when the player stands at a leg's stop (inside an objective's area).
 function Common.Arrived(leg)
     if not leg or ns.Flights.InFlightTo() then return false end
     local c = leg.cand
@@ -47,13 +40,11 @@ function Common.Arrived(leg)
     return d <= reach
 end
 
----The quest a pickup stop gives when it's the only one and nothing is handed in there, else nil.
 function Common.SinglePickup(stop)
     return stop.pickups and #stop.pickups == 1 and #stop.quests == 0 and stop.pickups[1] or nil
 end
 
----The quest a turn-in stop hands in when it's the only one, else nil. Such a stop is named after
----the quest, with the NPC under it; a stop for several quests is named after its NPC.
+---A turn-in stop for one quest is named after the quest; one for several, after its NPC.
 function Common.SingleTurnIn(stop)
     return stop.kind ~= "objective" and #stop.quests == 1 and stop.quests[1] or nil
 end
@@ -63,7 +54,6 @@ function Common.Progress(stop)
     return ns.QuestLog.ObjectiveNow(stop.quest.questID, stop.objIndex)
 end
 
----The sentence for what to do next on a leg.
 function Common.ActionText(leg)
     if not leg then return "" end
     local st = leg.stop
@@ -91,7 +81,6 @@ function Common.ActionText(leg)
     return ns.Util.ActionText(a)
 end
 
----XP and money as a short grey suffix, or "" when the quest gives neither (or they are unknown).
 function Common.RewardText(xp, money)
     local parts = {}
     if xp and xp > 0 then parts[#parts + 1] = ns.Util.Number(xp) .. " xp" end
@@ -100,8 +89,6 @@ function Common.RewardText(xp, money)
     return "|cff999999" .. table.concat(parts, "  ") .. "|r"
 end
 
----What the route has left, for the tracker's title and the minimap button: "2 quests  5 obj", with
----the objectives in orange when colored. "" when nothing is left.
 function Common.LeftText(colored)
     local _, leftQ, _, leftO = ns.Route.Counts()
     local parts = {}
@@ -113,7 +100,6 @@ function Common.LeftText(colored)
     return table.concat(parts, "  ")
 end
 
----A run's summary: "14 quests, 3 objectives, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)".
 ---@param sm table { quests, objectives, xp, money, elapsed?, planned? } (see ROUTE_COMPLETE)
 function Common.SummaryText(sm)
     local parts = { ns.Util.Plural(sm.quests, "quest") }
@@ -128,7 +114,6 @@ function Common.SummaryText(sm)
     return text
 end
 
----"This run: 3 quests, 1 objective, 1,200 xp, 5s" for tooltips, or nil before anything is done.
 function Common.RunText()
     local P = ns.Route.progress
     if P.turnedIn + P.objectives == 0 then return nil end
@@ -139,16 +124,13 @@ end
 
 local function add(tt, text, r, g, b) tt:AddLine(text, r or 1, g or 1, b or 1, true) end
 
----Fills a tooltip for a route leg.
 ---@param opts table? { clickable = bool (shows the click hints) }
 function Common.LegTooltip(tt, leg, index, opts)
     local st = leg.stop
     local U = ns.Util
-    -- One quest to hand in: its name first, then the NPC, as the tracker lists it.
     local single = Common.SingleTurnIn(st)
     if st.kind == "objective" then
         local now = Common.Progress(st)
-        -- Quest name first, then the objective, as the tracker lists it.
         tt:AddLine(("%d. %s"):format(index, st.quest.title), OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3])
         local progress = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
         if st.name ~= st.quest.title or progress ~= "" then
@@ -219,7 +201,6 @@ end
 
 local DESC_MAX = 260 -- characters of the quest's description shown in tooltips
 
----Opens the quest log at a quest. Uses whichever quest log the client has.
 function Common.OpenQuest(questID)
     local QL = ns.QuestLog
     if QuestMapFrame_OpenToQuestDetails then
@@ -244,7 +225,6 @@ function Common.OpenQuest(questID)
     return false
 end
 
----Ticks a quest so the route includes it again, and says so when the game refuses.
 function Common.TickQuest(q)
     if ns.QuestLog.Track(q.questID) then
         if QuestWatch_Update then pcall(QuestWatch_Update) end
@@ -256,7 +236,6 @@ function Common.TickQuest(q)
     return false
 end
 
--- "Marshal Dughan, Elwynn Forest"; or nil and why the route can't use the finisher it knows.
 local function finisherLine(q)
     local f, reason = ns.Stops.Finisher(q, nil)
     if not f then return nil, reason end
@@ -264,7 +243,6 @@ local function finisherLine(q)
     return ("%s%s"):format(f.name, where and (", " .. where) or "")
 end
 
----Fills a tooltip for a quest in the log.
 ---@param q table { questID, title }
 ---@param opts table? { reason = why it is left out, clickable = bool }
 function Common.QuestTooltip(tt, q, opts)
@@ -329,7 +307,6 @@ local function playSound(kind)
     end
 end
 
----Shows an alert: in the middle of the screen (or chat when banners are off), with a sound.
 ---@param kind "arrival"|"objective"|"complete"|"change"
 function Common.Alert(kind, text, r, g, b)
     local S = ns.Settings

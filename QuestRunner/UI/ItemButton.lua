@@ -1,9 +1,5 @@
--- Quest item button: when the next stop's quest has an item to use (the quest log's item button,
--- "use the torch on the hut"), a secure button for that item appears beside the tracker. It can be
--- bound to a key (Key Bindings > AddOns > QuestRunner) and dragged with Shift held.
---
--- Secure buttons can't change, show, hide or move in combat, so updates wait for combat to end.
--- Cooldown and range colouring are not protected and keep updating.
+-- A secure button for the next stop's quest item. Secure buttons can't change, show, hide or move
+-- in combat, so updates wait for combat to end; cooldown and range colouring aren't protected.
 local _, ns = ...
 
 local ItemButton = {}
@@ -105,7 +101,6 @@ local function create()
     return f
 end
 
----The quest item the next stop needs, or nil.
 function ItemButton.Find()
     local leg = ns.Route.Next()
     if not leg then return nil end

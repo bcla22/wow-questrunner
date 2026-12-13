@@ -1,17 +1,6 @@
--- World map: route polyline from the player through every stop, plus numbered pins. Legs on foot
--- are solid, flights and boats dashed; legs after the next one fade the further along they are.
--- With Shortest Path Forever's walking paths (Core/Walks.lua), walks follow its bends: the next
--- few legs, and the walk from where you stand.
--- The next objective's spawn points show as dots inside its area. Pins share the tracker's tooltip
--- (UI/Common.lua); click one to go there next, right-click for its menu (UI/Menu.lua).
---
--- Same approach as Questie's waypoint lines (Modules/Map/Waypoints/WaypointMap.lua): a driver
--- frame on the map canvas redraws while the map is open, whenever the map, the canvas size, the
--- zoom or the route changes, and when the player has moved (the first leg starts where they stand). Layers use absolute frame levels above the map's own art layers.
---
--- OpenMap: when its stitched (seamless) map is showing, positions come from
--- OpenMapAPI.CanvasFromWorldPos and the layers are lifted above OpenMapAPI.ArtTopLevel(), the way
--- OpenMap itself lifts Questie's icons. Its view moves redraw the route.
+-- World map route line and numbered pins. The redraw driver follows Questie's waypoint lines
+-- (Modules/Map/Waypoints/WaypointMap.lua). When OpenMap's stitched map is showing, positions come
+-- from OpenMapAPI and the layers are lifted above its art.
 local _, ns = ...
 
 local MapLines = {}
@@ -147,15 +136,13 @@ local function toMap(mapID, p)
     return ns.HBD:GetZoneCoordinatesFromWorldInstance(p.x, p.y, p.inst, mapID, true)
 end
 
--- OpenMap takes positions in the game's own axis order (as UnitPosition returns them), which is
--- HereBeDragons' (y, x).
+-- OpenMap takes positions as UnitPosition returns them, which is HereBeDragons' (y, x).
 local function toOpenMap(_, p)
     if not p then return nil end
     return OpenMapAPI.CanvasFromWorldPos(p.inst, p.y, p.x)
 end
 
--- Keeps the layers above the map art: Blizzard's map needs the fixed levels, OpenMap's stitched
--- art reaches higher.
+-- Blizzard's map needs the fixed levels; OpenMap's stitched art reaches higher.
 local function applyLevels(stitched)
     local lineLevel, pinLevel = LINE_LEVEL, PIN_LEVEL
     local top = stitched and OpenMapAPI.ArtTopLevel and OpenMapAPI.ArtTopLevel()
@@ -203,7 +190,6 @@ local function draw()
     drawnX, drawnY, drawnInst = px, py, pinst
     local prev = px and { x = px, y = py, inst = pinst } or route.start
 
-    -- extra: true for the hearth pin, or the flight/boat step a departure pin belongs to.
     local function pinAt(p, label, index, leg, extra, color)
         local x, y = project(mapID, p)
         if not x or x < lo or x > hi or y < lo or y > hi then return end
@@ -252,7 +238,6 @@ local function draw()
         if isBoat then cr, cg, cb = BOAT_COLOR[1], BOAT_COLOR[2], BOAT_COLOR[3]; t = thick * 0.8; la = a * 0.8 end
         if p1.inst ~= p2.inst and not isBoat then la = a * 0.35 end
         if highlight then
-            -- The next leg stands out; later ones fade the further along the route they are.
             if i == 1 then t = t * 1.7 else la = la * math.max(0.3, 0.8 ^ (i - 1)) end
         end
         local function draw1(ax, ay, bx, by)
@@ -272,8 +257,7 @@ local function draw()
         end
     end
 
-    -- A walk along its path's bends once Shortest Path Forever has found them, else straight. The
-    -- walk from where you stand follows the live path from the stretch you are on.
+    -- The walk from where you stand follows the live path from the stretch you are on.
     local function walkSegment(p1, p2, i, kind, fromHere)
         local pts, first
         if fromHere then
@@ -294,7 +278,6 @@ local function draw()
         segment(last, p2, i, kind)
     end
 
-    -- Spawn points of the next objective, as small dots.
     local function spawnDots(c)
         local size = DOT_SIZE / scale
         for _, p in ipairs(ns.Util.Thin(c.spawns or {}, MAX_DOTS)) do
@@ -354,7 +337,6 @@ local function draw()
     end
 end
 
--- The player has moved since the last drawing (or appeared, or changed continent).
 local function playerMoved()
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
     if not px or not drawnX then return px ~= drawnX end

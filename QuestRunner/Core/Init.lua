@@ -1,6 +1,4 @@
--- Namespace, printing, internal messages and game-event dispatch, and the wrappers that keep an
--- error in one module's timer or per-frame handler from escaping (ns.Safe, ns.SafeUpdate, ns.After,
--- ns.NewTicker).
+-- Namespace, printing, internal messages and event dispatch, and wrappers that contain errors.
 local ADDON, ns = ...
 ns.name = ADDON
 _G.QuestRunner = ns -- for /dump and debugging
@@ -20,10 +18,8 @@ function ns.Debug(...)
     end
 end
 
--- Errors inside our handlers are caught so one module cannot break the others. They also go to
--- chat (once per distinct message), since most players have Lua error popups turned off.
--- `once` also passes each distinct error to the error handler only once, for handlers that run
--- every frame and would otherwise flood it.
+-- Errors are caught so one module can't break the others, and printed to chat since most players
+-- have Lua error popups off. `once` stops per-frame handlers flooding the error handler.
 local reported = {}
 local function report(err, once)
     local msg = tostring(err)
@@ -38,14 +34,12 @@ local function report(err, once)
 end
 ns.ReportError = report
 
----The value, or nil when it is a secret value (the client hides some unit data, such as speed or
----facing, in combat or instances); comparing or doing sums with a secret value is an error.
+---nil for a secret value (unit data the client hides): comparing or doing sums with one errors.
 function ns.Plain(v)
     if issecretvalue and issecretvalue(v) then return nil end
     return v
 end
 
----Wraps fn so an error inside it is reported instead of escaping (timers, hooks, widget scripts).
 function ns.Safe(fn)
     return function(...)
         local ok, err = pcall(fn, ...)
@@ -53,8 +47,7 @@ function ns.Safe(fn)
     end
 end
 
----Like ns.Safe for OnUpdate scripts: a broken handler reports each distinct error once rather
----than every frame, and keeps running in case the state that broke it goes away.
+---For OnUpdate: reports each distinct error once and keeps running.
 function ns.SafeUpdate(fn)
     return function(...)
         local ok, err = pcall(fn, ...)
@@ -62,18 +55,15 @@ function ns.SafeUpdate(fn)
     end
 end
 
----C_Timer.After with the callback guarded by ns.Safe.
 function ns.After(delay, fn)
     C_Timer.After(delay, ns.Safe(fn))
 end
 
----C_Timer.NewTicker with the callback guarded by ns.Safe; returns the ticker.
 function ns.NewTicker(interval, fn)
     return C_Timer.NewTicker(interval, ns.Safe(fn))
 end
 
--- Internal messages between modules. ns.generation counts the messages fired, so a module can keep
--- a result until anything happens (Route's leg times).
+-- ns.generation counts fired messages, so a module can cache a result until anything happens.
 local listeners = {}
 ns.generation = 0
 function ns.On(message, fn)
@@ -91,7 +81,6 @@ function ns.Fire(message, ...)
     end
 end
 
--- Game events.
 local frame = CreateFrame("Frame")
 local handlers = {}
 function ns.RegisterEvent(event, fn)
@@ -123,8 +112,7 @@ ns.RegisterEvent("PLAYER_LOGIN", function()
     ns.Fire("LOGIN")
 end)
 
--- Throttle helper: calls within `delay` seconds of the first one are merged into one call of fn,
--- made `delay` seconds after that first call (so it sees the latest state).
+-- Calls within `delay` of the first are merged into one, made `delay` after it.
 function ns.Throttle(delay, fn)
     local pending = false
     local run = ns.Safe(fn)

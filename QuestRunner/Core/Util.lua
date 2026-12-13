@@ -1,8 +1,4 @@
--- Small helpers shared by the UI: time, money and number text, the "what to do next" sentence, how
--- a re-plan changed the route, dashed-line geometry and where a point stands along a walking path.
---
 -- Pure Lua like the solver: no game API calls, so tests/test_util.lua can run it outside the client.
--- Callers gather the game state and pass it in.
 local _, ns = ...
 ns = ns or {}
 
@@ -64,7 +60,6 @@ end
 
 local VERB = { kill = "Kill", item = "Collect", object = "Use", event = "Explore" }
 
----The one sentence the tracker shows for the next stop.
 ---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype?,
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
 ---  arrived? (bool), isObject? (bool), viaHearth? (bool), hearthName?, flyingTo?,
@@ -115,7 +110,6 @@ function Util.ActionText(a)
     return goal
 end
 
----How a new route differs from the previous one, by stop keys in visiting order.
 ---@return table { added = n, removed = n, nextChanged = bool, reordered = bool, significant = bool }
 function Util.RouteChange(prevKeys, newKeys)
     local inNew, inPrev = {}, {}
@@ -164,9 +158,8 @@ function Util.Dashes(x1, y1, x2, y2, dash, gap, maxDashes)
     return out
 end
 
----Where a point stands along a path (a list of {x, y} points): how far it is from the path, the
----segment it is nearest (the index of that segment's first point), the nearest spot on it, and how
----long the path is from that spot to its end. nil for a path of fewer than two points.
+---Distance from the path, nearest segment's first index, the nearest spot and the path length left
+---from there. nil for a path of fewer than two points.
 ---@return number? off, integer? index, number? sx, number? sy, number? remaining
 function Util.PathProgress(points, px, py)
     local n = points and #points or 0
@@ -193,10 +186,8 @@ function Util.PathProgress(points, px, py)
     return sqrt(bestD), bestI, bestX, bestY, remaining
 end
 
----The first point of a path still ahead of someone at (px, py): after the stretch they are nearest,
----skipping any bend they are already past, i.e. beyond it both along the way into it and along
----the way out (a corner they cut). nil for a path of fewer than two points.
----idx: PathProgress's segment index, when the caller has it already.
+---The first path point still ahead of (px, py), skipping a bend you cut past.
+---idx: PathProgress's segment index, if the caller already has it.
 ---@return integer? index
 function Util.PathAhead(points, px, py, idx)
     if not idx then idx = select(2, Util.PathProgress(points, px, py)) end
@@ -230,8 +221,7 @@ local function clipEdge(p, q, t0, t1)
     return t0, t1
 end
 
----The part of a segment inside a circle of radius r round (0, 0), or inside the square from -r to
----r when `square` (the minimap's view). nil when none of it is.
+---The part of a segment inside radius r of (0, 0), or inside the -r..r square when `square`.
 ---@return number? x1, number? y1, number? x2, number? y2
 function Util.ClipSegment(x1, y1, x2, y2, r, square)
     local dx, dy = x2 - x1, y2 - y1
@@ -260,7 +250,6 @@ function Util.ClipSegment(x1, y1, x2, y2, r, square)
     return x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1
 end
 
----Picks evenly spread items, at most n of them (spawn dots on the map).
 function Util.Thin(list, n)
     if #list <= n then return list end
     local out = {}

@@ -1,6 +1,5 @@
--- "Target next turn-in" key: a hidden secure button whose macro is /targetexact <next NPC>.
--- Secure attributes can only change out of combat, so updates wait for combat to end.
--- Also owns the optional Interact-key soft-targeting CVar.
+-- "Target next turn-in" key (a hidden secure /targetexact button, so updates wait for combat to
+-- end) and the optional Interact-key soft-targeting CVar.
 local _, ns = ...
 
 local TargetButton = {}

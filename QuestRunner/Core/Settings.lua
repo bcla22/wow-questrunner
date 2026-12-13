@@ -1,9 +1,5 @@
--- Every optional feature reads its switch from here. Changes apply live: modules listen for
--- "SETTING_CHANGED" (key, value); key "*" means everything may have changed (profile switch, reset).
---
--- Settings are laid out as pages (shown under QuestRunner in the game's AddOns options) with
--- sections inside them, grouped by what the player is doing rather than by module. A setting with
--- `parent` is shown indented under that switch and greyed out while it is off (or "off").
+-- Changes apply live: modules listen for "SETTING_CHANGED" (key, value), where key "*" means
+-- everything may have changed. A setting with `parent` is greyed out while that switch is off.
 local _, ns = ...
 
 local S = { defs = {}, byKey = {}, pages = {}, ready = false }
@@ -19,7 +15,6 @@ S.COLORS = COLORS
 
 local currentPage, currentSection
 
----Starts a page. key: short name for /qr config <key>; desc: one line under the page title.
 local function page(key, name, desc)
     currentPage = { key = key, name = name, desc = desc, sections = {} }
     table.insert(S.pages, currentPage)
@@ -255,7 +250,6 @@ function S:Get(key)
     return v
 end
 
----True when the addon is enabled and the given feature switch is on.
 function S:On(key)
     return self:Get("enabled") and self:Get(key) and true or false
 end
@@ -283,7 +277,6 @@ function S:Reset()
     ns.Fire("SETTING_CHANGED", "*")
 end
 
----Restores the defaults of one page's settings.
 function S:ResetPage(key)
     local p = S.Page(key)
     if not p then return end
@@ -296,7 +289,6 @@ function S:ResetPage(key)
     ns.Fire("SETTING_CHANGED", "*")
 end
 
----False when a setting's parent switch is off (or set to "off"), so it has no effect.
 function S:ParentOn(key)
     local d = S.byKey[key]
     if not (d and d.parent) then return true end
@@ -309,7 +301,6 @@ function S:Color()
     return c[1], c[2], c[3], self:Get("lineAlpha")
 end
 
----Parses chat input for /qr set.
 function S:ParseValue(key, text)
     local d = S.byKey[key]
     if not d then return nil end

@@ -1,16 +1,11 @@
 -- Route ordering. Pure Lua: no game API calls, so tests can run it outside the client.
 --
--- Problem: start at the player, visit every stop exactly once, do not return. Each stop has one
--- or more candidate positions (an NPC can have several spawns); exactly one is used. Optionally
--- the hearthstone may be used once: a jump from wherever you are to the hearth point for a fixed
--- cost.
+-- Visit every stop exactly once from the player, without returning. Each stop uses one of its
+-- candidate positions, the hearthstone may be used once, and a stop's `after` list names stops
+-- that must come before it.
 --
--- Stops may also be ordered: a stop's `after` list names stops that must come before it.
---
--- Small problems are solved exactly (Held-Karp dynamic programming over subsets of stops). Larger
--- ones use nearest-neighbour starts improved by 2-opt and relocate moves, with every order scored
--- exactly for candidate choice and hearth placement. A move re-scores only the part of the order it
--- changed: the scoring layers before it are kept.
+-- Small inputs are solved exactly (Held-Karp); larger ones use nearest-neighbour starts improved
+-- by 2-opt and relocate moves.
 
 local _, ns = ...
 ns = ns or {}
@@ -25,8 +20,7 @@ Solver.EXACT_BUDGET = 2e6
 -- Candidates per stop considered by the exact solver (nearest to the player first).
 Solver.EXACT_CANDIDATES = 4
 
--- Optional hook called regularly during long solves. The route planner sets it to yield its
--- coroutine when the frame's time budget is used up, so big solves never freeze the game.
+-- Called regularly during long solves; the planner yields its coroutine here to avoid freezing.
 Solver.Yield = nil
 
 -- Tests only: when true, the heuristic checks every partial re-score against a full one.
@@ -35,7 +29,6 @@ local function maybeYield()
     if Solver.Yield then Solver.Yield() end
 end
 
----Straight-line distance between two points {x, y, inst}; different continents cost a flat amount.
 local function dist(a, b, continentCost)
     if a.inst ~= b.inst then return continentCost end
     local dx, dy = a.x - b.x, a.y - b.y
@@ -43,8 +36,6 @@ local function dist(a, b, continentCost)
 end
 Solver.Distance = dist
 
----Cost function for an input: input.cost(a, b) when given (the planner prices legs in seconds,
----flights included), else straight-line distance with a flat cost between continents.
 local function costFn(input)
     if input.cost then return input.cost end
     local cc = input.continentCost or 2500
@@ -104,7 +95,6 @@ function Solver.Solve(input)
     return legs, total, "heuristic"
 end
 
----Held-Karp over (visited stops, current node, hearth used).
 ---@param input SolverInput
 ---@param allowed number[][] candidate indices allowed per stop
 function Solver.SolveExact(input, allowed)
@@ -240,7 +230,6 @@ function Solver.SolveExact(input, allowed)
     return legs, best
 end
 
----Sets leg.cost for each leg and returns the total.
 function Solver.FillCosts(input, legs)
     local D = costFn(input)
     local hearthCost = input.hearthCost or 150
@@ -260,7 +249,6 @@ function Solver.FillCosts(input, legs)
     return total
 end
 
----True when the order visits every stop after all the stops in its `after` list.
 local function feasible(stops, order)
     local pos
     for i = 1, #order do
@@ -279,10 +267,8 @@ local function feasible(stops, order)
 end
 Solver.Feasible = feasible
 
----One layer of the dynamic program that scores an order: from the previous stop's candidates
----(pts, with the best cost of reaching each before the hearth is used, c0, and after, c1) to the
----next stop's cands. Writes the new costs into n0 and n1 (entries 1..#cands; n1 only with a
----hearth) and, when bk is given, back pointers { h, previous candidate, hearth used here }.
+-- One DP layer: from the previous stop's candidates (pts, with best costs before (c0) and after
+-- (c1) the hearth) to cands, written to n0/n1. bk, when given, gets { h, prevCand, hearthUsed }.
 local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
     local np = #pts
     for c = 1, #cands do
@@ -320,8 +306,7 @@ local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
     end
 end
 
----Best candidates and hearth placement for a fixed stop order: a shortest path through one layer
----per stop, with a "hearth already used" flag. Exact for that order; infeasible orders cost huge.
+---Best candidates and hearth placement for a fixed order; exact, and huge when infeasible.
 ---@return number cost, number[]? cands, number? hearthAt (leg index the hearth precedes)
 local function evalOrder(input, order, wantPath)
     local stops = input.stops
@@ -361,8 +346,6 @@ local function evalOrder(input, order, wantPath)
 end
 Solver.EvalOrder = evalOrder
 
----Heuristic for larger inputs: local search over stop orders (2-opt, relocate), each order
----scored exactly for candidates and hearth by evalOrder. Several deterministic starts.
 function Solver.SolveHeuristic(input)
     local stops = input.stops
     local n = #stops
@@ -410,9 +393,8 @@ function Solver.SolveHeuristic(input)
     local hearth = input.hearth
     local hearthCost = input.hearthCost or 150
 
-    -- Scores orders the way evalOrder does, but a move only changes the order from some position
-    -- on, so the layers before it are kept (pts/c0/c1[k]: the state after the order's first k
-    -- stops, valid up to `valid`) and only the rest is scored again, into two scratch buffers.
+    -- A move only changes the order from some position on, so the layers before it are kept
+    -- (pts/c0/c1[k]: state after k stops, valid up to `valid`) and only the rest is rescored.
     local function localSearch(order)
         local pts, c0, c1 = { [0] = { start } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
         local valid = 0
@@ -426,7 +408,6 @@ function Solver.SolveHeuristic(input)
                 pts[valid], c0[valid], c1[valid] = cands, n0, n1
             end
         end
-        -- The order's cost when it differs from the scored one only from position `from` on.
         local function score(from)
             if not feasible(stops, order) then return huge end
             stateAt(from - 1)

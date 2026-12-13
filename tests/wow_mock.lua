@@ -1,10 +1,5 @@
--- A small stand-in for the WoW client, enough to load QuestRunner outside the game and drive it
--- through events, timers and frame updates. Used by tests/test_addon.lua.
---
--- It is deliberately strict about widgets: calling a widget method this mock doesn't know raises
--- an error (a typo like :SetTextColour would otherwise pass silently). Missing *globals* stay nil,
--- as in the game, because the addon feature-detects them.
---
+-- A stand-in for the WoW client. Deliberately strict about widgets (an unknown method raises), while
+-- missing globals stay nil, since the addon feature-detects them.
 -- Returns a constructor: local G, H = Mock() -- G is the addon's global table, H drives the game.
 
 return function()

@@ -1,37 +1,19 @@
--- Quest, NPC, object and objective data, read live from Questie's database on the player's machine.
+-- Quest, NPC, object and objective data, read live from the player's own Questie install.
+-- QuestRunner ships no quest data.
 --
--- QuestRunner ships no quest data. Questie (with its QuestieDB database addon) is a required
--- dependency, and this module reads it through QuestieDB's public API, asked for with
--- `GetLibQuestieDB(contract, addonName)` (or, on a QuestieDB older than 1.1.12, the `LibQuestieDB`
--- global checked with `RequireContract`) once Questie reports ready (`Questie.API.RegisterOnReady`),
--- so its corrections are part of what we read. Updating Questie updates the data; nothing is exported.
---
--- A few things come from Questie internals because no public API offers them: zone -> map ids,
--- dungeons and their entrances (Questie's ZoneDB module), the auto turn-in blocklists
--- (AutoQuesting) and whether the player can take a quest (QuestieDB.IsDoable, for the dungeon
--- goal). All are feature-detected: without ZoneDB nothing can be placed and the data reports
--- itself unusable; without the others auto turn-in loses the extra check, the dungeon list is
--- empty, or Core/Goal.lua checks quests itself.
---
--- The rest of the addon reads the same table shapes the bundled data used to have, filled on
--- first use and kept for the session:
+-- Table shapes, filled on first lookup and cached for the session:
 --   ns.Data.quests[questId]      = { npcFinisherIds|false, objectFinisherIds|false }
 --   ns.Data.npcs/objects[id]     = { name, friendlyToFaction|nil, spawns|nil, dungeonEntrances|nil }
 --   ns.Data.objectives[questId]  = { { type, npcIds|false, objectIds|false, vendorNpcIds|false, spawns|false }, ... }
 --     in quest-log order; type: m monster, o object, i item, k kill credit, e event/explore, r reputation, s spell
 --   ns.Data.mobs/mobObjects[id]  = { name, spawns|false, onlyInDungeon }
---   ns.Data.flightMasters[id]    = { name, friendlyToFaction|nil, spawns } (scanned in the background,
---     cached in QuestRunnerDB per QuestieDB version and locale)
+--   ns.Data.flightMasters[id]    = { name, friendlyToFaction|nil, spawns }
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
 --     level (required player level), questLevel|nil, races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
---     exclusiveTo|nil (quest id lists) } for the dungeon goal (Core/Goal.lua)
--- Dungeons: QuestData.Dungeons() lists them, QuestData.DungeonEntrances(areaId) places them,
--- QuestData.DungeonOfInstance(instanceID) says which one the player is in, and
--- QuestData.DungeonQuests(areaId) gives the quests whose zone is that dungeon, from a background
--- scan of every quest (cached in QuestRunnerDB like the flight masters; fires DUNGEONS_READY).
+--     exclusiveTo|nil (quest id lists) }
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
--- Before the data is ready every lookup returns nil. Fires DATA_READY when it becomes usable.
+-- Every lookup returns nil until the data is ready (DATA_READY).
 local ADDON, ns = ...
 
 local QuestData = {}
@@ -57,8 +39,8 @@ local QuestieDBModule        -- Questie's QuestieDB module, when it has IsDoable
 
 local caches = {}
 
--- A table filled on first lookup by build(id); a nil result is remembered too. An error inside
--- build is reported once and that id treated as unknown, so bad data can't break a route.
+-- A nil result is remembered too. An error in build is reported once and that id treated as
+-- unknown, so bad data can't break a route.
 local function lazy(build)
     local missing = {}
     local t = setmetatable({}, { __index = function(self, id)
@@ -101,7 +83,6 @@ local function uiMap(areaId)
     return m or nil
 end
 
--- Questie spawns { [areaId] = { {x, y}, ... } } -> spawns and dungeon entrances by uiMapId.
 -- A spawn at (-1, -1) is inside the dungeon with that area id: its entrances are used instead.
 local function convertSpawns(spawns, waypoints)
     local sp, en = {}, {}
@@ -133,7 +114,6 @@ local function convertSpawns(spawns, waypoints)
     return (next(sp) and sp or nil), (next(en) and en or nil)
 end
 
--- Merges spawns closer than SPAWN_CELL on one map and drops points off the map.
 local function thin(points)
     if not points then return nil end
     local out = {}
@@ -155,7 +135,6 @@ local function thin(points)
     return next(out) and out or nil
 end
 
--- { [areaId] = { {x, y}, ... } } (event and extra-objective spots) -> spawns by uiMapId.
 local function areaPoints(coords)
     local sp = {}
     for areaId, list in pairs(coords or {}) do
@@ -218,7 +197,6 @@ ns.Data.mobObjects = lazy(function(id)
     return { name, sp or false, (en and not sp) and true or false }
 end)
 
--- What the dungeon goal needs to know about a quest it may route the player to pick up.
 local function idList(v)
     if type(v) ~= "table" or #v == 0 then return nil end
     return v
@@ -239,8 +217,6 @@ ns.Data.questInfo = lazy(function(questId)
     }
 end)
 
--- Objectives in the order the quest log lists them: Questie's objective order, with its
--- "objective first" hints, each with what it needs and where.
 local CODES = { monster = "m", object = "o", item = "i", killcredit = "k", event = "e", rep = "r", spell = "s" }
 
 ns.Data.objectives = lazy(function(questId)
@@ -254,7 +230,6 @@ ns.Data.objectives = lazy(function(questId)
         event = firsts.eventObjectiveFirst,
     }
     local list = {}
-    -- o = { npcIds, objectIds, vendorIds, spawns }
     local function put(kind, o)
         o.t = kind
         if first[kind] and first[kind][questId] then table.insert(list, 1, o) else list[#list + 1] = o end
@@ -288,7 +263,6 @@ ns.Data.objectives = lazy(function(questId)
         end
     end
     if trigger then put("event", { sp = areaPoints(trigger[2]) }) end
-    -- Questie's hand-made extra locations for objectives its data cannot place.
     for _, e in pairs(Q.Get(questId, "extraObjectives") or {}) do
         local o = e[4] and list[e[4]]
         if o then
@@ -323,9 +297,7 @@ ns.Data.disallowedNPCs = {}
 ns.Data.disallowedQuests = {}
 
 -- Flight masters -----------------------------------------------------------------------------
--- Every NPC with the flight master flag, so the "target next" key can target the one at a
--- flight point. That means looking at every NPC, so it runs a few milliseconds per frame after
--- login and is cached per QuestieDB version and locale.
+-- Finding the flight masters means looking at every NPC, so it runs a few ms per frame after login.
 
 local function hasFlag(flags, flag)
     if bit and bit.band then return bit.band(flags, flag) ~= 0 end
@@ -383,9 +355,7 @@ local function scanFlightMasters()
 end
 
 -- Dungeons ------------------------------------------------------------------------------------
--- Questie's ZoneDB knows every dungeon (and raid), its name and where its entrances are. Which
--- quests belong to one takes a look at every quest's zone, so that runs in the background after
--- the flight master scan and is cached the same way.
+-- Indexing quests by dungeon looks at every quest's zone, so it runs after the flight master scan.
 
 local dungeonQuests          -- { [dungeon areaId] = { questIds } } once scanned
 local dungeonScanFrame = CreateFrame("Frame")
@@ -396,7 +366,6 @@ local function dungeonTable()
     return ok and type(t) == "table" and t or nil
 end
 
--- The dungeon an area id belongs to: itself, or the dungeon it is another part of.
 local function dungeonOf(areaId, dungeons)
     if type(areaId) ~= "number" or areaId <= 0 then return nil end
     if dungeons[areaId] then return areaId end
@@ -407,8 +376,7 @@ local function dungeonOf(areaId, dungeons)
     return nil
 end
 
----Every dungeon Questie knows, as { [areaId] = name }; empty before the data is ready or when this
----Questie has no dungeon list.
+---{ [areaId] = name }; empty before the data is ready or without a dungeon list.
 local dungeonNames -- built once: names don't change within a session
 function QuestData.Dungeons()
     if dungeonNames then return dungeonNames end
@@ -423,7 +391,6 @@ function QuestData.Dungeons()
     return out
 end
 
----A dungeon's entrances as { [uiMapId] = { x1, y1, ... } } (0-100), or nil when unknown.
 function QuestData.DungeonEntrances(areaId)
     if not QuestData.ready then return nil end
     local en = {}
@@ -434,7 +401,6 @@ function QuestData.DungeonEntrances(areaId)
     return next(en) and en or nil
 end
 
----The dungeon (area id) of a game instance id, from Questie's ZoneDB.instanceIdToAreaId, or nil.
 function QuestData.DungeonOfInstance(instanceID)
     if not (QuestData.ready and instanceID) then return nil end
     local map = ZoneDB and ZoneDB.instanceIdToAreaId
@@ -443,20 +409,17 @@ function QuestData.DungeonOfInstance(instanceID)
     return (type(area) == "number" and dungeons) and dungeonOf(area, dungeons) or nil
 end
 
----The quests whose zone is this dungeon, or nil while the background scan is still running.
+---nil while the background scan is still running.
 function QuestData.DungeonQuests(areaId)
     if not dungeonQuests then return nil end
     return dungeonQuests[areaId] or {}
 end
 
----True once QuestData.DungeonQuests can answer.
 function QuestData.DungeonQuestsReady()
     return dungeonQuests ~= nil
 end
 
----Whether Questie thinks the player can take a quest now (race, class, earlier quests,
----reputation, professions, exclusive quests, quests Questie hides), or nil when this Questie has
----no such check. It doesn't look at the player's level.
+---Questie's check (race, class, chain, reputation, ...; not level), or nil when it has none.
 function QuestData.IsDoable(questId)
     if not (QuestData.ready and QuestieDBModule) then return nil end
     local ok, v = pcall(QuestieDBModule.IsDoable, questId)
@@ -464,7 +427,6 @@ function QuestData.IsDoable(questId)
     return v and true or false
 end
 
----True when Questie's own "can the player take it" check is there to use.
 function QuestData.HasDoableCheck()
     return QuestieDBModule ~= nil
 end
@@ -552,7 +514,6 @@ local function incompatible(why)
         (why and (": " .. tostring(why)) or ".") .. " Update Questie and QuestRunner.")
 end
 
----Checks Questie and QuestieDB and waits for Questie to finish loading. Called once at login.
 function QuestData.Start()
     local modern = GetLibQuestieDB ~= nil
     if modern then
@@ -576,7 +537,6 @@ function QuestData.Start()
     Questie.API.RegisterOnReady(ns.Safe(onQuestieReady))
 end
 
----One line describing where the data comes from, for /qr status.
 function QuestData.Describe()
     local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
     local base = ("Questie %s, QuestieDB %s"):format(tostring(getMeta("Questie", "Version")),
