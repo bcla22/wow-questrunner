@@ -5,7 +5,8 @@
 Each test runtime counts executed lines with a debug.sethook line hook (in every coroutine too,
 since the planner solves in one). Which lines can run at all is read from the compiled chunks: every
 line that has a bytecode instruction, found by parsing string.dump's Lua 5.1 bytecode (all nested
-functions included), leaving out each function's implicit closing `return` at its `end`.
+functions included), leaving out each function's implicit closing `return` at its `end` and the
+instructions the interpreter never runs on their own (see Reader.function).
 
 Writes build/coverage/report.txt (per-file percentages and the never-run lines) and
 build/coverage/src/<file>.txt (each source line marked: `>` ran, `!` never ran, blank: no code).
@@ -136,11 +137,13 @@ class Reader:
         return self.take(n) if n else None
 
     def function(self, lines):
+        """Reads one function (and those nested in it) into lines; returns its upvalue count."""
         self.string()                      # source
-        self.int(); last_defined = self.int()  # noqa: E702  linedefined, lastlinedefined
-        self.take(4)                       # nups, numparams, is_vararg, maxstacksize
-        ncode = self.int()
-        self.take(ncode * self.instr)
+        self.int()                         # linedefined
+        last_defined = self.int()
+        nups = self.take(4)[0]             # nups, numparams, is_vararg, maxstacksize
+        order = "little" if self.e == "<" else "big"
+        code = [int.from_bytes(self.take(self.instr), order) for _ in range(self.int())]
         for _ in range(self.int()):        # constants
             t = self.take(1)[0]
             if t == 1:
@@ -149,17 +152,37 @@ class Reader:
                 self.take(self.num)
             elif t == 4:
                 self.string()
-        for _ in range(self.int()):        # nested functions
-            self.function(lines)
+        protos = [self.function(lines) for _ in range(self.int())]
         info = [self.int() for _ in range(self.int())]
         for _ in range(self.int()):        # locals
-            self.string(); self.int(); self.int()  # noqa: E702
+            self.string()
+            self.int()
+            self.int()
         for _ in range(self.int()):        # upvalue names
             self.string()
+
+        # Instructions the interpreter never runs on their own, so the line hook never sees them:
+        # the jump after a test or a generic for's loop (done inside that instruction), a closure's
+        # upvalue list and a SETLIST's extra operand.
+        skip = set()
+        for i, ins in enumerate(code):
+            op = ins & 0x3F
+            if op in INLINE_JUMP:
+                skip.add(i + 1)
+            elif op == OP_CLOSURE:
+                skip.update(range(i + 1, i + 1 + protos[ins >> 14]))
+            elif op == OP_SETLIST and (ins >> 14) & 0x1FF == 0:
+                skip.add(i + 1)
         # The last instruction is the implicit `return` at the closing `end`; it only runs when a
         # function falls off its end, so it isn't counted unless other code shares that line.
-        body = info[:-1] if info and (last_defined == 0 or info[-1] == last_defined) else info
-        lines.update(body)
+        last = len(info) - 1 if info and (last_defined == 0 or info[-1] == last_defined) else len(info)
+        lines.update(line for i, line in enumerate(info) if i < last and i not in skip)
+        return nups
+
+
+# Lua 5.1 opcodes (lopcodes.h): EQ, LT, LE, TEST, TESTSET and TFORLOOP run the JMP after them.
+INLINE_JUMP = {23, 24, 25, 26, 27, 33}
+OP_SETLIST, OP_CLOSURE = 34, 36
 
 
 def executable_lines(rt, src, name):
