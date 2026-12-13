@@ -147,11 +147,6 @@ These come from what the game lets an addon see.
 > [!NOTE]
 > **Inside instances** there's no map position, so nothing is planned there.
 
-## FAQ
-
-Common questions, such as whether QuestRunner picks up quests or works in a group, are answered
-in the [FAQ](faq.md).
-
 ## Reporting a problem
 
 Type `/qr report`: a window opens with your versions and everything `/qr debug` prints, already

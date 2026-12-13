@@ -16,8 +16,9 @@ in chat and plans nothing. A bonus: updating Questie also updates QuestRunner's 
 ### Does the CurseForge app install Questie for me?
 
 Yes. Installing QuestRunner with the CurseForge app also installs Questie and its QuestieDB
-database, and the app keeps all of them up to date. If chat still says "Questie is not loaded, and QuestRunner reads its quest data from
-Questie", install or enable Questie from CurseForge too, then `/reload`. See
+database, and the app keeps all of them up to date. If chat still says "Questie is not loaded,
+and QuestRunner reads its quest data from Questie", install or enable Questie from CurseForge
+too, then `/reload`. See
 [Installation](installation.md#with-the-curseforge-app).
 
 ### Does it work alongside Questie's own tracker and map icons?
@@ -216,11 +217,8 @@ inside an instance or on a flight, and there's something to route (try `/qr obje
 ### How do I report a bug?
 
 Open an issue on [GitHub](https://github.com/bcla22/wow-questrunner/issues/new/choose) and pick
-**Bug report**. Say what you expected and what happened, the quest or place and your faction, your
-QuestRunner version, and your Questie version (the `data:` line of `/qr debug`). For routing
-problems, paste the whole `/qr debug` output. A wrong NPC position, spawn or quest finisher comes
-from Questie's data, so report those to
-[Questie](https://github.com/Questie/Questie/issues). See
+**Bug report**. A wrong NPC position, spawn or quest finisher comes from Questie's data, so report
+those to [Questie](https://github.com/Questie/Questie/issues). What to include is in
 [Troubleshooting: reporting a problem](troubleshooting.md#reporting-a-problem).
 
 ## See also

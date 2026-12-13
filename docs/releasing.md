@@ -69,8 +69,8 @@ CurseForge's upload API. It takes the zip, title (`QuestRunner X.Y.Z`) and notes
 Release it just created, sets the release type to "release", posts the notes as Markdown and
 asks for the file to go public as soon as CurseForge approves it (`isMarkedForManualRelease:
 false`, the API's side of the upload form's "make public after approval" box).
-It also attaches the file's dependencies, Questie and QuestieDB (required) and Shortest Path Forever
-(optional): CurseForge gives an API upload none of its own, so they are listed in the script's
+It also attaches the file's dependencies, Questie and QuestieDB (required) and Shortest Path
+Forever (optional): CurseForge gives an API upload none of its own, so they are listed in the script's
 `RELATIONS`. Change that list when the `.toc`'s dependencies change.
 
 It needs, under **Settings → Secrets and variables → Actions** (or in a `curseforge`
