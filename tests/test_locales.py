@@ -11,10 +11,14 @@ import build_locales  # noqa: E402
 
 class Placeholders(unittest.TestCase):
     def test_counts_kinds(self):
-        self.assertEqual(build_locales.placeholders("%s at %d, %.1f%%"), {"s": 1, "d": 1, "f": 1})
+        self.assertEqual(build_locales.placeholders("%s at %d, %.1f%%"), {1: "s", 2: "d", 3: "f"})
 
     def test_positional_counts_by_kind(self):
         self.assertEqual(build_locales.placeholders("%2$s an %1$s"), build_locales.placeholders("%s to %s"))
+
+    def test_order_matters(self):
+        self.assertNotEqual(build_locales.placeholders("%d von %s"), build_locales.placeholders("%s, %d"))
+        self.assertEqual(build_locales.placeholders("%2$d von %1$s"), build_locales.placeholders("%s, %d"))
 
 
 class Translations(unittest.TestCase):

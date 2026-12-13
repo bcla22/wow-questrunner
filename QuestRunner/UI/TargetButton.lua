@@ -98,6 +98,7 @@ button:SetScript("PostClick", function(_, _, down)
         ns.Print(L["target key updates after combat."])
         return
     end
+    if not currentName then return end
     if targetIsCurrent() then
         if ns.Settings:Get("targetNotify") then ns.Print(L["targeted %s"]:format(currentName)) end
     elseif ns.Settings:Get("targetNotify") then
