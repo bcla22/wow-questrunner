@@ -240,8 +240,8 @@ real client:
 A fallback the code feature-detects on purpose for a client that has it
 (`GetItemInfo or C_Item.GetItemInfo`) goes in
 [`tests/api_fallbacks.txt`](../tests/api_fallbacks.txt) with the reason. The check also reports
-entries there that the client now has or the code no longer reads. Until `tests/forever_api.txt`
-exists the check is skipped. Capture it again after a client update.
+entries there that the client now has or the code no longer reads. Capture the list again after a
+client update.
 
 ## Code style
 

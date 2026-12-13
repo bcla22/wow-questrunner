@@ -82,7 +82,7 @@ tests/test_changelog.py   tools/changelog.py (release notes) tests, run by make 
 tests/test_curseforge.py  tools/curseforge.py (CurseForge upload) tests, run by make test
 tests/test_locales.py     tools/build_locales.py (locale files) tests, run by make test
 tests/test_api_tools.py   tools/build_api.py, check_api.py and translations.py tests, run by make test
-tests/forever_api.txt     the names WoW Forever's client has, captured in game (make api); absent until then
+tests/forever_api.txt     the names WoW Forever's client has, captured in game (make api)
 tests/api_fallbacks.txt   globals the addon reads on purpose that Forever lacks (feature-detected fallbacks)
 tests/wow_mock.lua        a mock WoW client: widgets, events, timers, quest log, HBD stand-in
 tests/test_addon.lua      loads the whole addon into the mock and plays a session end to end
@@ -258,7 +258,7 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
   to check in game, because the syntax check and solver tests can't see API behaviour.
 - Target Lua 5.1 as WoW runs it. No `goto`, no integer division `//`, no `utf8` library. Use the
   WoW globals (`strjoin`, `tostringall`, `wipe`, `C_Timer`, ...) only outside the solver.
-- Once `tests/forever_api.txt` exists, `make check` fails on a global or `C_*` function the client
+- `make check` fails on a global or `C_*` function the client
   doesn't have (`tools/check_api.py`). Use what the client has; a deliberate, feature-detected
   fallback for other clients goes in `tests/api_fallbacks.txt` with the reason.
 - Don't edit `Data/*.lua` by hand, and don't commit a regenerated `Data/` unless asked to refresh
