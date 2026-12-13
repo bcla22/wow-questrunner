@@ -61,6 +61,7 @@ class Upload(unittest.TestCase):
                                 "changelogType": "markdown", "gameVersions": [101, 102],
                                 "releaseType": "release", "isMarkedForManualRelease": False,
                                 "relations": {"projects": [
+                                    {"slug": "questie", "type": "requiredDependency"},
                                     {"slug": "questiedb", "type": "requiredDependency"},
                                     {"slug": "shortest-path-forever", "type": "optionalDependency"}]}})
 

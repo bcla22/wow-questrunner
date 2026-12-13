@@ -32,6 +32,7 @@ TIMEOUT = 120
 # curseforge.com/wow/addons/<slug>). Keep in step with ## Dependencies / ## OptionalDeps in
 # QuestRunner.toc and the requirements in docs/installation.md.
 RELATIONS = [
+    {"slug": "questie", "type": "requiredDependency"},
     {"slug": "questiedb", "type": "requiredDependency"},
     {"slug": "shortest-path-forever", "type": "optionalDependency"},
 ]

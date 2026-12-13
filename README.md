@@ -1,57 +1,54 @@
 <p align="center">
-  <img src="docs/questrunner.jpg" alt="QuestRunner" width="240">
+  <img src="docs/questrunner.jpg" alt="QuestRunner" width="200">
 </p>
 
 <h1 align="center">QuestRunner</h1>
 
 <p align="center"><b>Finish quests faster: one optimized route for every objective and turn-in.</b></p>
 
-A World of Warcraft addon for **WoW Forever** that plans the fastest route through your quest
-log: the objectives of quests you still have open and the quests you're ready to turn in. It
-counts flight paths, boats, zeppelins and your hearthstone, draws the route on your maps, guides
-you stop by stop and turns quests in when you reach the NPC.
+<p align="center">
+  <a href="https://github.com/bcla22/wow-questrunner/actions/workflows/ci.yml"><img src="https://github.com/bcla22/wow-questrunner/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><img src="https://img.shields.io/github/v/release/bcla22/wow-questrunner" alt="Latest release"></a>
+  <a href="https://www.curseforge.com/projects/1839136"><img src="https://img.shields.io/curseforge/dt/1839136?logo=curseforge&label=CurseForge%20downloads" alt="CurseForge downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
+</p>
 
-**[Download from CurseForge](https://www.curseforge.com/projects/1839136)** (or install it with the CurseForge app, see
-[Installation](#installation)).
+<p align="center"><b><a href="https://www.curseforge.com/projects/1839136">Install from CurseForge</a></b> · <a href="docs/README.md">Documentation</a> · <a href="https://github.com/bcla22/wow-questrunner/issues">Report a problem</a></p>
 
-**[Read the full documentation](docs/README.md)**: every feature, every setting, troubleshooting,
-and how it works inside.
+A World of Warcraft addon for **WoW Forever**. It reads your quest log and plans the fastest
+route through it: the objectives of the quests you still have open and the quests you're ready
+to turn in. It counts flight paths, boats, zeppelins and your hearthstone, draws the route on
+your maps, guides you stop by stop, and turns the quests in when you reach the NPC.
 
-## Features
+## What it does
 
-- **Route planning.** Every stop goes into one route ordered for the shortest total travel time:
-  the kills, items, objects and explore spots your open quests need, and the NPCs or objects that
-  finish your ready quests. Each quest's turn-in comes after its objectives. By default
-  objectives join when they add only a few minutes of travel; you can also route every open
-  quest, or turn-ins only. The planner counts flight paths, boats, zeppelins and your hearthstone.
-- **Dungeon prep.** Pick one or more dungeons and the route also takes you to pick up every quest
-  for them you can take, does the quests that lead to them, and ends at their entrances, in the
-  order you picked them or the fastest one.
-- **Map drawing.** Numbered pins and a route line appear on the world map, including OpenMap's
-  stitched map, and on the minimap. The planned flight is highlighted on the flight master's map.
-- **Guidance.** A resizable tracker lists the stops in order with travel times (or distances)
-  and each quest's XP and money, with a line under the title that says what to do next ("Fly
-  Stormwind to Lakeshire", "Kill Murloc Forager 4/10"). An arrow points to the next stop (TomTom's
-  arrow when installed), and key bindings target the next NPC and use the next stop's quest item.
-- **Alerts.** A message and a sound when you reach a stop or its flight master, finish an
-  objective, or the next stop changes after a re-plan, and a summary when the route is done
-  (quests, XP, money, time taken against the plan).
-- **On the map and in the world.** Flights and boats are drawn dashed, later legs fade, and the
-  next objective's spawn points show as dots on the world map and minimap. Unit tooltips and
-  nameplates mark the next turn-in NPC and the mobs your objectives need.
-- **Menus.** Right-click the tracker's title, a stop or a map pin to skip a stop for now, go
-  there next, show it on the map, switch the objectives mode or compact mode, or announce the
-  route to your group. A minimap button (and a data broker entry, when one is installed) shows
-  progress and the time left.
-- **Auto turn-in.** When you talk to a finisher, QuestRunner completes the route's quests and
-  picks a reward: highest sell price, an item-level upgrade, or your own choice.
+- **Plans one route for your whole quest log.** Kills, items, objects, places to explore and
+  turn-ins go into one order with the least total travel time, starting where you stand. By
+  default open quests join when they're on the way (adding at most 3 minutes each); you can also
+  route every open quest, or turn-ins only. It re-plans as you go: when a quest becomes ready, you
+  accept one, you land from a flight, and so on.
+- **Counts every way to travel.** Each leg is priced in seconds: running, flight paths (several
+  hops if needed), boats and zeppelins, and your hearthstone when it saves time. With
+  [Shortest Path Forever](https://www.curseforge.com/projects/1708599) installed, walks are
+  measured around mountains and walls instead of in straight lines.
+- **Shows you the way.** Numbered pins and a route line on the world map (OpenMap's stitched map
+  too) and the minimap, the planned flight highlighted on the flight master's map, an arrow to
+  the next stop (TomTom's, when installed), and a tracker that says what to do next: "Fly
+  Stormwind to Lakeshire", "Kill Murloc Forager 4/10".
+- **Turns quests in for you.** Talk to the finisher and the route's quests are completed and a
+  reward picked: highest sell price, an item-level upgrade, or your own choice. Hold Shift to do
+  it yourself.
+- **Prepares you for dungeons.** Pick one or more dungeons and the route also picks up every quest
+  for them you can take, does the quests that lead to them, and ends at their entrances.
 
-Every feature can be switched off on its own in `/qr config`. See
-[Configuration](docs/configuration.md) and the [settings reference](docs/settings-reference.md).
+Every feature can be switched off on its own in `/qr config`. The
+[full documentation](docs/README.md) covers each one: [route planning](docs/route-planning.md),
+[travel](docs/travel.md), the [tracker](docs/tracker.md), [maps and minimap](docs/maps.md),
+[guidance](docs/guidance.md), [alerts](docs/alerts.md) and [auto turn-in](docs/auto-turn-in.md).
 
 ## Requirements
 
-- **WoW Forever** (interface 16001).
+- **WoW Forever** (interface 16001). Other Classic and Retail clients are not supported.
 - **[Questie](https://www.curseforge.com/wow/addons/questie)**, with the QuestieDB database it
   comes with. QuestRunner reads its quest, NPC and objective data from Questie while you play, so
   updating Questie also updates QuestRunner's data. Without Questie, QuestRunner tells you so in
@@ -59,117 +56,124 @@ Every feature can be switched off on its own in `/qr config`. See
 - **Optional:** [TomTom](https://www.curseforge.com/wow/addons/tomtom) for its arrow. OpenMap
   for its stitched map and the flight points it has recorded for your character.
   [Shortest Path Forever](https://www.curseforge.com/projects/1708599) for real walking distances
-  and paths around mountains (a setting turns it off).
+  and paths around mountains.
+
+QuestRunner's own text is in English only.
 
 ## Installation
 
-**With the CurseForge app:** open [QuestRunner on CurseForge](https://www.curseforge.com/projects/1839136) and click Install, or
-search for QuestRunner under World of Warcraft (WoW Forever) in the app and install it. The app installs Questie for you too, and keeps both up to date.
+**With the CurseForge app:** open [QuestRunner on CurseForge](https://www.curseforge.com/projects/1839136)
+and click Install, or search for QuestRunner under World of Warcraft (WoW Forever) in the app.
+The app installs [Questie](https://www.curseforge.com/wow/addons/questie), which QuestRunner
+needs, along with it, and keeps both up to date.
 
-**By hand:**
+**By hand:** download the latest `QuestRunner-X.Y.Z.zip` from
+[CurseForge](https://www.curseforge.com/projects/1839136) or the
+[Releases](https://github.com/bcla22/wow-questrunner/releases) page, and copy the `QuestRunner`
+folder into `World of Warcraft/_forever_/Interface/AddOns/`.
 
-1. Download the latest `QuestRunner-X.Y.Z.zip` from [CurseForge](https://www.curseforge.com/projects/1839136) (Files tab) or from the
-   [Releases](https://github.com/bcla22/wow-questrunner/releases) page.
-2. Extract it and copy the `QuestRunner` folder into
-   `World of Warcraft/_forever_/Interface/AddOns/`. Install Questie the same way if you don't
-   have it.
-3. Start the game, or `/reload` if it's running, and check that QuestRunner is enabled in the
-   AddOns list.
+Then, once per character: **open any flight master on each continent** (the game only tells an
+addon your flight points while a flight map is open) and **bind your hearthstone or use it once**
+(QuestRunner never guesses where it goes). After that the route uses both whenever they save time.
 
-Your settings are kept in the game's `WTF` folder, so updating never resets them. More in
-[Installation](docs/installation.md).
+More in [Installation](docs/installation.md) and [Getting started](docs/getting-started.md).
 
-## Usage
+## Using it
 
-The route plans itself from your quest log and updates as you make progress. Follow the arrow or
-the tracker, complete each objective, talk to each finisher, and the quests are turned in for you.
+The route plans itself from your quest log. Follow the arrow or the tracker, do each objective,
+talk to each finisher. A few commands worth knowing:
 
 | Command | What it does |
 |---|---|
-| `/qr`, `/qr on`, `/qr off` | Toggle the addon, or turn it on or off |
-| `/qr plan` | Re-plan the route now |
-| `/qr list` | Show or hide the tracker |
-| `/qr dungeon [name\|remove name\|off]` | Prepare for dungeons: list them, add one, take one off, or stop |
-| `/qr objectives [off\|along\|all]` | Choose whether open quest objectives join the route |
-| `/qr config [page]` | Open the settings (Options > AddOns > QuestRunner). Pages: `route`, `tracker`, `map`, `guidance`, `alerts`, `turnin` |
-| `/qr set <key> <value>`, `/qr get [key\|page]` | Change or list settings from chat |
-| `/qr reset` | Restore the default settings |
-| `/qr debug` | Print the route, the travel plan and why anything was left out |
-| `/qr tips` | Show the getting-started tips again |
-| `/qr unskip` | Bring back the quests you skipped from a menu |
-| `/qr announce` | Post the route to party or raid chat |
+| `/qr` | Turn QuestRunner on or off |
+| `/qr objectives [off\|along\|all]` | Turn-ins only, open quests on the way (the default), or every open quest |
+| `/qr dungeon <name>` | Prepare for a dungeon |
+| `/qr config` | Open the settings |
+| `/qr debug` | Print the route and why anything was left out |
 
-**Key bindings** (Key Bindings > AddOns > QuestRunner): target the next turn-in NPC, use the quest
-item for the next stop, re-plan the route, show or hide the tracker.
-
-**Tracker:** drag the title to move it and click it to collapse. Click a stop to go there next,
-right-click it or the title for a menu, and hover a stop to see why the route goes that way. Drag
-the corner grip to resize, and right-click the grip to reset the size. Compact mode (in the menu)
-shows only the next three stops.
-
-Hover a quest for its objectives and progress, its quest text, who takes it and its rewards; click
-it to open it in the quest log, or right-click to skip just that quest. The notes at the bottom
-explain quests the route had to leave out (unticked, not in the data, unreachable) and clicking one
-offers the fix, such as ticking the quest again.
-
-**Skipping a quest:** untick it in the world map's quest list to leave it out of the route until
-you tick it again, or right-click its stop and choose Skip to leave it out until you restore it
-(or `/reload`).
-
-**Skipping auto turn-in:** hold Shift (configurable) while opening an NPC.
-
-The [user guide](docs/README.md#using-questrunner) covers each of these in detail, and
-[Commands and key bindings](docs/commands.md) lists every shortcut.
-
-## Known limitations
-
-These come from what the game lets an addon see.
-
-- **Flight points.** The game only reveals which flight points you know while a flight master's
-  map is open, and only for that continent. Open any flight master once per continent and the
-  route uses your flight points from then on. OpenMap's records are imported at login.
-- **Hearthstone.** Your hearth location is learned when you bind at an innkeeper or arrive by
-  hearthstone. It is never guessed.
-- **Ground travel.** Distances are straight lines. The "Ground path factor" setting (default 1.3)
-  makes up for paths that wind around mountains. With Shortest Path Forever installed, walks are
-  measured along its walking maps instead, and the map line and arrow follow the way round.
-
-If something isn't working, see [Troubleshooting](docs/troubleshooting.md).
+Right-click the tracker's title, a stop or a map pin for menus (go here next, skip, announce the
+route to your group). [Commands and key bindings](docs/commands.md) lists every shortcut, and
+[Troubleshooting](docs/troubleshooting.md) helps when no route appears or a quest is missing.
 
 ## How it works
 
-Each leg of the route is priced in seconds, by any mix of running, flights, boats and zeppelins,
-and the hearthstone. Short routes are ordered exactly with Held–Karp, and longer ones with
-nearest-neighbour starts improved by 2-opt and relocate moves, spread over frames so the game
-never stalls. See [How it works](docs/how-it-works.md) and
-[How the solver works](docs/route-solver.md).
-
-## Development
-
-```sh
-git clone https://github.com/bcla22/wow-questrunner.git
-cd wow-questrunner
-python3 -m venv .venv && .venv/bin/pip install lupa    # only needed for make test and make docs
-
-make deploy     # copy the addon folder into the game's AddOns folder, then /reload in game
-make test       # syntax check, solver and Util tests, end-to-end run in a mock client, docs check
-make help       # every target
+```mermaid
+flowchart LR
+    QL["Quest log<br>ready and open quests"] --> SO["Stops and objectives<br>finishers, spawn areas"]
+    QD[("Questie's data<br>read at runtime")] -.-> SO
+    SO --> SV["Solver<br>visiting order"]
+    TR["Travel costs<br>flights, boats, hearth,<br>walking"] --> SV
+    SV --> RO["Route"]
+    RO --> UI["World map, minimap,<br>tracker, arrow, alerts"]
+    RO --> TI["Auto turn-in"]
 ```
 
-[Development](docs/development.md) covers setup, the tests and deploying.
-[Where the quest data comes from](docs/quest-data.md) explains why QuestRunner ships no quest
-data and reads it from Questie instead. [Releasing](docs/releasing.md) covers cutting a release.
-Coding agents and new contributors should read [AGENTS.md](AGENTS.md).
+1. **Quest log → stops.** Each ready quest becomes a stop at its finisher; each unfinished
+   objective becomes a stop at the areas where it can be done (spawns grouped into areas, up to
+   five per objective). Every stop keeps several **candidate positions**, and choosing between
+   them is part of the problem. QuestRunner ships no quest data: it reads Questie's database in
+   game ([why](docs/quest-data.md)).
+2. **Travel costs.** A cost function prices any leg in seconds: walking straight there, or walking
+   to one of the 6 nearest flight points or docks, travelling the network, and walking on. The
+   fastest time between every pair of network nodes is precomputed once (all-pairs shortest
+   paths over flights, boats and zeppelins). The hearthstone is a one-time jump with a fixed
+   cost. With Shortest Path Forever installed, measured walking distances replace the straight
+   lines and the route is refined in the background.
+3. **Solver.** The problem is an asymmetric travelling-salesman *path* with a choice of location
+   per stop (a generalised TSP), an optional one-time hearthstone jump, and precedence
+   constraints (each quest's turn-in after its objectives). It's NP-hard, so
+   [`Core/Solver.lua`](QuestRunner/Core/Solver.lua) picks between two methods:
+   - **Exact, Held-Karp** dynamic programming over (visited set, current candidate, hearth
+     used), for up to 16 stops while the work stays under 2 million relaxations, keeping each
+     stop's 4 candidates nearest the player.
+   - **Heuristic** for bigger routes: nearest-neighbour starts, improved by 2-opt and relocate
+     moves. Every order is scored *exactly* for candidate choice and hearth placement by a small
+     dynamic program along it, and a move only re-scores the part of the order it changed.
+4. **Route.** The solver runs in a coroutine with an 8 ms per-frame budget, so a big solve
+   spreads over frames and never freezes the game. The finished route is published as one
+   message; the tracker, maps, arrow, alerts and auto turn-in each listen for it and never reach
+   into the planner.
+
+The solver is pure Lua with no game API calls, so it's tested outside the game.
+[How it works](docs/how-it-works.md), [How the solver works](docs/route-solver.md) and
+[Architecture](docs/architecture.md) go into the details.
+
+### How it's tested
+
+| Layer | What it checks |
+|---|---|
+| **Solver tests** ([`tests/test_solver.lua`](tests/test_solver.lua)) | The exact solver against brute force on random small inputs (with candidates, hearth, fixed first stop, precedence), and the heuristic against the exact optimum. On 30 seeded random 9-stop inputs the heuristic's worst route is 1.087× the optimum (the test fails above 1.15); on 40 small inputs with random precedence it matches brute force. |
+| **Util tests** ([`tests/test_util.lua`](tests/test_util.lua)) | Text formatting, next-action sentences, route change detection, dashed-line geometry |
+| **End to end** ([`tests/test_addon.lua`](tests/test_addon.lua), [`tests/wow_mock.lua`](tests/wow_mock.lua)) | Loads every addon file in `.toc` order into a mock WoW client with a fake Questie and invented data, and plays a whole session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, turn-ins and the summary. The mock errors on any widget method it doesn't know. |
+| **Lint and docs** | luacheck over the addon and tests; the [settings reference](docs/settings-reference.md) is generated from the code, and every link and anchor in the docs is checked. |
+
+CI runs all of it on every push to `main` and every pull request, and `main` requires it to pass.
+Releases are automated: a Release workflow opens a version-bump pull request, and merging it tags
+the release, builds and verifies the zip, writes the release notes from
+[Conventional Commits](https://www.conventionalcommits.org/), and publishes to GitHub Releases
+and CurseForge. See [Development](docs/development.md) and [Releasing](docs/releasing.md).
+
+The tests can't show real game behaviour, textures or layout, so every change is also checked in
+game.
 
 ## Contributing
 
 Bug reports and pull requests are welcome on
 [GitHub](https://github.com/bcla22/wow-questrunner/issues). For a wrong or missing quest, NPC or
-flight point, say which quest or place it is, your faction and your Questie version. Quest, NPC
-and spawn data comes from Questie, so a wrong spawn or finisher usually belongs in
-[Questie's issues](https://github.com/Questie/Questie/issues). Run `make test` before opening a pull
-request, and say what you checked in game: the tests run in a mock client and can't show real API
-behaviour.
+flight point, say which quest or place it is, your faction, your Questie version, and include
+`/qr debug`. A wrong spawn or finisher usually comes from Questie's data and belongs in
+[Questie's issues](https://github.com/Questie/Questie/issues).
+
+```sh
+git clone https://github.com/bcla22/wow-questrunner.git
+cd wow-questrunner
+python3 -m venv .venv && .venv/bin/pip install lupa    # for make test and make docs
+make test       # syntax, solver and Util tests, end-to-end run in a mock client, docs check
+make deploy     # copy the addon into the game's AddOns folder, then /reload in game
+```
+
+[Development](docs/development.md) covers setup, the tests and deploying. Coding agents and new
+contributors should read [AGENTS.md](AGENTS.md).
 
 ## Credits
 
