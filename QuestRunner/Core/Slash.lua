@@ -87,7 +87,7 @@ local function dumpRoute()
     local r = ns.Route.current
     if not r then
         ns.Print(ns.Route.waitingForPosition and L["no route. (waiting for a position outside instances)"] or L["no route."])
-        ns.Print("data: " .. ns.QuestData.Describe())
+        ns.Print("data: QuestRunner " .. ns.version .. ", " .. ns.QuestData.Describe())
         return
     end
     ns.Print(("route: %d stops, ~%d min, solver %s, planned for: %s"):format(#r.legs, (r.total or 0) / 60 + 0.5, r.method or "?", r.reason or "?"))
@@ -139,7 +139,7 @@ local function dumpRoute()
         ns.Print("objective not in route:", l.quest.title, "[" .. l.quest.questID .. "]",
             l.text ~= l.quest.title and ("(" .. l.text .. ")") or "", "-", l.reason)
     end
-    ns.Print("data: " .. ns.QuestData.Describe())
+    ns.Print("data: QuestRunner " .. ns.version .. ", " .. ns.QuestData.Describe())
 end
 
 

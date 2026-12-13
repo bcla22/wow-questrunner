@@ -2357,7 +2357,7 @@ do
     check(ns.QuestData.ready and Route.current, "the route comes back once Questie is usable")
     check(ns.Data.flightMasters[300], "flight masters come from the cache")
     G.SlashCmdList.QUESTRUNNER("debug")
-    check(H.Printed("data: Questie"), "/qr debug says where the data comes from")
+    check(H.Printed("data: QuestRunner [^,]+, Questie"), "/qr debug says the QuestRunner version and where the data comes from")
 end
 noErrors("Questie missing or incompatible")
 
