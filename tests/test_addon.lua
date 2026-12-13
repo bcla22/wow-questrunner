@@ -1595,6 +1595,26 @@ do
             check(not hijack and wp and wp.map == map and wp.x == mx and wp.y == my,
                 "at the stop TomTom's arrow is handed back, pointing at the stop")
         end
+        -- Dead, the arrow is left to whatever guides you to your corpse, through any route refresh.
+        H.player = was
+        S:Set("arrowSource", "tomtom")
+        H.Advance(0.6)
+        check(wp and hijack, "back on the path, QuestRunner has TomTom's arrow")
+        H.dead = true
+        H.Fire("PLAYER_DEAD")
+        check(not wp and not hijack, "dying gives TomTom's arrow up")
+        local corpse = {}
+        targetChanged("ArrowTargetChanged", corpse)
+        ns.Fire("ROUTE_UPDATED", Route.current)
+        H.Fire("PLAYER_ALIVE")
+        H.Advance(1)
+        check(not wp and not hijack, "and a ghost's route refreshes don't take it back")
+        S:Set("arrowSource", "builtin")
+        check(not (G.QuestRunnerArrow and G.QuestRunnerArrow:IsShown()), "the built-in arrow hides too")
+        S:Set("arrowSource", "tomtom")
+        H.dead = false
+        H.Fire("PLAYER_UNGHOST")
+        check(wp, "back alive, the arrow returns to the next stop")
         S:Set("arrowSource", "builtin")
         G.TomTom = nil
         H.player = { x = was.x - 3, y = was.y - 5, inst = 0 }

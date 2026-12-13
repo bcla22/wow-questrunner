@@ -11,6 +11,10 @@ Settings are on the **Guidance** page (`/qr config guidance`). See the
 An arrow points to where you should head next: the next stop, or the flight master or dock if the
 next leg is a flight, boat or zeppelin. While you're flying, it points to where you'll land.
 
+While you're dead the arrow steps aside, so that whatever guides you to your corpse (TomTom's
+corpse arrow, Shortest Path Forever's corpse run) has it to itself. It returns when you're alive
+again.
+
 | Setting | Choices |
 |---|---|
 | **Arrow to the next stop** (`arrow`) | On or off |

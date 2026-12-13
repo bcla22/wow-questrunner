@@ -2,7 +2,8 @@
 -- path, TomTom's arrow is taken over through its HijackCrazyArrow API, since it would otherwise
 -- count straight-line yards to its waypoint. Without that API, or when another addon holds the
 -- arrow, the waypoint goes on the next bend with the yards left in its title. A waypoint of the
--- player's own keeps the arrow until the route moves to another stop.
+-- player's own keeps the arrow until the route moves to another stop. While you're dead there is no
+-- arrow: the way back to your corpse belongs to the addons that guide it.
 local _, ns = ...
 local L = ns.L
 
@@ -283,7 +284,7 @@ end
 function Nav.Refresh()
     local S = ns.Settings
     local leg = ns.Route.Next()
-    local wanted = leg and S:On("arrow")
+    local wanted = leg and S:On("arrow") and not UnitIsDeadOrGhost("player")
     if wanted and useTomTom() then
         if arrowFrame then arrowFrame:Hide() end
         setTomTom(leg)
@@ -327,6 +328,9 @@ ns.On("LOGIN", function()
         if leg and ns.Settings:On("arrow") then setTomTom(leg) end
     end)
 end)
+ns.RegisterEvent("PLAYER_DEAD", Nav.Refresh)
+ns.RegisterEvent("PLAYER_ALIVE", Nav.Refresh) -- also fires on releasing, still a ghost
+ns.RegisterEvent("PLAYER_UNGHOST", Nav.Refresh)
 ns.On("FLIGHT_STARTED", Nav.Refresh)
 ns.On("FLIGHT_LANDED", Nav.Refresh)
 ns.On("ROUTE_UPDATED", Nav.Refresh)
