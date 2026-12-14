@@ -1,4 +1,5 @@
-# Publishes a GitHub Release, then uploads it to CurseForge, when main carries a version with no tag.
+# Publishes a GitHub Release, then uploads it to CurseForge and deploys the documentation site, when
+# main carries a version with no tag.
 # A failure before the tag is safe to re-run. If only CurseForge fails, use "Re-run failed jobs":
 # a new run sees the tag and stops. Secrets and variables: docs/releasing.md#curseforge.
 name: Publish
@@ -102,3 +103,13 @@ jobs:
         run: |
           python3 tools/curseforge.py "$RUNNER_TEMP/release/QuestRunner-$VERSION.zip" \
             --name "$RELEASE_NAME" --changelog "$RUNNER_TEMP/release/notes.md"
+
+  docs:
+    name: Documentation site
+    needs: publish
+    if: needs.publish.outputs.publish == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

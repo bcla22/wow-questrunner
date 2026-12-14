@@ -1,0 +1,21 @@
+[book]
+title = "QuestRunner"
+description = "The guide to QuestRunner, a quest route planner for WoW Forever."
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "build/book"
+create-missing = false
+
+[preprocessor.repo-links]
+command = "python3 tools/book.py preprocess"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+additional-css = ["theme/wow.css"]
+additional-js = ["theme/mermaid-init.js"]
+git-repository-url = "https://github.com/bcla22/wow-questrunner"
+edit-url-template = "https://github.com/bcla22/wow-questrunner/edit/main/{path}"
+site-url = "/wow-questrunner/"

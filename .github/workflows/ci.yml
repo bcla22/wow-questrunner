@@ -37,3 +37,5 @@ jobs:
         run: python3 tools/check_api.py
       - name: make test
         run: make test
+      - name: The documentation site
+        run: tools/get_mdbook.sh && make book

@@ -202,8 +202,9 @@ make docs       # regenerate docs/settings-reference.md from Core/Settings.lua a
 make locales    # regenerate Locales/enUS.lua from the L["..."] keys and Core/Settings.lua, check translations
 make translations / make translations-upload   # fetch translations from CurseForge into Locales/ / send it the texts
 make api        # tests/forever_api.txt from an in-game /qr apidump (the client's API names)
+make book       # build the documentation site (mdBook over docs/) into build/book/ and check its links
 make lint       # luacheck over the addon and tests (config in .luacheckrc; needs luacheck)
-make check      # exactly what CI runs: luacheck, the client API check, then make test (tools/check.sh)
+make check      # exactly what CI runs: luacheck, the client API check, make test, make book (tools/check.sh)
 make hooks      # turn on the pre-commit hook (.githooks/pre-commit runs make check on the staged tree)
 make deploy     # rsync QuestRunner/ into $WOW_DIR/Interface/AddOns
 make flights    # regenerate Data/Flights.lua and Data/Transports.lua from OpenMap
@@ -278,6 +279,8 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
 - Comment sparingly: say why (a client quirk, a unit, a constraint, heavy math, a data shape), not
   what the code already says. A file header is a line or two, and a function needs no doc comment
   unless its contract isn't clear from its name and signature. Behaviour is documented in `docs/`.
+- `docs/` is also the documentation site (`book.toml`, `theme/`, `tools/book.py`), deployed to
+  GitHub Pages with each release. A new page needs a line in `docs/SUMMARY.md`.
 - Keep `docs/` current. A new or changed setting needs `make docs` and `make locales` (`make test`
   fails until the settings reference and `Locales/enUS.lua` match `Core/Settings.lua`). A change players can see updates its page in
   `docs/` (the index is `docs/README.md`), and an internal change updates the developer pages

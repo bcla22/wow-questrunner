@@ -148,6 +148,24 @@ CI: use it to find what the tests never reach. `build/` is not tracked.
 - **Changed how something works inside?** Update [How it works](how-it-works.md) or the
   relevant developer page. Keep code comments short and about why, not what.
 
+## The documentation site
+
+<https://bcla22.github.io/wow-questrunner/> is these pages built with
+[mdBook](https://rust-lang.github.io/mdBook/). Write them as before, as Markdown that reads well on
+GitHub. A new page also needs a line in [SUMMARY.md](SUMMARY.md), the site's table of contents
+(`make test` fails without it).
+
+```sh
+tools/get_mdbook.sh   # once: the pinned mdBook, into build/mdbook/ (Linux or WSL, x86_64)
+make book             # build into build/book/ and check every internal link and anchor
+make book-serve       # preview at http://localhost:3000
+```
+
+[`book.toml`](../book.toml) points mdBook at `docs/`, and [`theme/`](../theme/) holds the styling
+and the script that draws Mermaid diagrams. Links that leave `docs/` are turned into GitHub links
+as the book is built ([`tools/book.py`](../tools/book.py)). The site is deployed
+[with each release](releasing.md#documentation-site).
+
 ## Translating
 
 QuestRunner's own text goes through a translation table, `ns.L`

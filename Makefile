@@ -5,6 +5,7 @@ PYTHON  ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 WOW_DIR ?= /mnt/c/Program Files (x86)/World of Warcraft/_forever_
 OUT     ?=
 LUACHECK ?= luacheck
+MDBOOK ?= $(if $(wildcard build/mdbook/mdbook),$(CURDIR)/build/mdbook/mdbook,mdbook)
 export WOW_DIR
 
 ADDONS_DIR = $(WOW_DIR)/Interface/AddOns
@@ -12,7 +13,7 @@ DEPLOY     = QuestRunner
 PKG_ARGS   = $(if $(OUT),--out "$(OUT)")
 
 .DEFAULT_GOAL := help
-.PHONY: help deploy test coverage lint check hooks docs locales translations translations-upload api changelog flights textures package package-minor package-major package-dry clean
+.PHONY: help deploy test coverage lint check hooks docs book book-serve locales translations translations-upload api changelog flights textures package package-minor package-major package-dry clean
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -47,6 +48,14 @@ hooks: ## Turn on the git pre-commit hook, which runs make check on what is stag
 
 docs: ## Regenerate the settings reference in docs/ and check every docs link (needs lupa)
 	$(PYTHON) tools/build_docs.py
+
+book: ## Build the documentation site into build/book/ and check its links (needs mdBook: tools/get_mdbook.sh)
+	@command -v "$(MDBOOK)" >/dev/null || { echo "mdbook not found (run tools/get_mdbook.sh, or set MDBOOK=path)"; exit 1; }
+	"$(MDBOOK)" build
+	$(PYTHON) tools/book.py check
+
+book-serve: ## Preview the documentation site at http://localhost:3000, rebuilding on changes
+	"$(MDBOOK)" serve --open
 
 locales: ## Regenerate Locales/enUS.lua (every text to translate) and check the translations (needs lupa)
 	$(PYTHON) tools/build_locales.py
