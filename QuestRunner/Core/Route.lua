@@ -239,14 +239,23 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
     }
 end
 
--- The open quests the route looks at: every one, or with objectives "off" only the dungeon
--- goal's (force), so progress in other quests doesn't plan again.
-local function routedOpen(mode, force)
-    if mode ~= "off" then return QL.GetOpen(force) end
-    if not next(force) then return {}, {} end
+-- The dungeonOnly setting, once a dungeon goal's quests are known.
+local function onlyGoal(goalState)
+    return S:Get("dungeonOnly") and goalState ~= nil and not goalState.loading
+end
+
+local function goalOnly(list, force)
     local out = {}
-    for _, q in ipairs((QL.GetOpen(force))) do if force[q.questID] then out[#out + 1] = q end end
-    return out, {}
+    for _, q in ipairs(list) do if force[q.questID] then out[#out + 1] = q end end
+    return out
+end
+
+-- The open quests the route looks at: every one, or with objectives "off" (or dungeonOnly) only
+-- the dungeon goal's (force), so progress in other quests doesn't plan again.
+local function routedOpen(mode, force, only)
+    if mode ~= "off" and not only then return QL.GetOpen(force) end
+    if not next(force) then return {}, {} end
+    return goalOnly((QL.GetOpen(force)), force), {}
 end
 
 function Route.Plan(reason, fixedFirstKey)
@@ -287,7 +296,8 @@ function Route.Plan(reason, fixedFirstKey)
     Route.waitingForPosition = false
 
     local mode = S:Get("objectives")
-    local open, openHidden = routedOpen(mode, force)
+    local only = onlyGoal(goalState)
+    local open, openHidden = routedOpen(mode, force, only)
     lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
     lastProgressSig = QL.ProgressSignature(open)
 
@@ -300,6 +310,7 @@ function Route.Plan(reason, fixedFirstKey)
         end
         ready, open = keep(allReady), keep(open)
     end
+    if only then ready = goalOnly(ready, force) end
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
     for _, st in ipairs(goalStops) do stops[#stops + 1] = st end
     -- The entrances come after every other stop; in the order the dungeons were picked, unless
@@ -341,7 +352,7 @@ function Route.Plan(reason, fixedFirstKey)
     cancelSolve()
     local function finish(inp, legs, total, method, objLeft)
         local result = buildResult(inp, legs, total, method, unknown, skipped, reason)
-        result.hidden = hidden
+        result.hidden = only and {} or hidden
         result.mode = mode
         result.objLeft = objLeft or {}
         result.openHidden = openHidden
@@ -651,7 +662,7 @@ local function onQuestsChanged()
     -- Open quest objectives: finishing one (or adding, dropping, ticking a quest) re-plans; a kill
     -- that only moves a count refreshes the displays.
     if S:Get("objectives") ~= "off" or lastGoalActive then
-        local open, openHidden = routedOpen(S:Get("objectives"), force)
+        local open, openHidden = routedOpen(S:Get("objectives"), force, onlyGoal(ns.Goal.state))
         local openSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
         local progressSig = QL.ProgressSignature(open)
         if openSig ~= lastOpenSig then
@@ -704,7 +715,7 @@ local REPLAN_KEYS = {
     useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
     walkingPaths = true,
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
-    dungeonOrder = true,
+    dungeonOrder = true, dungeonOnly = true,
 }
 
 ns.On("INIT", function()

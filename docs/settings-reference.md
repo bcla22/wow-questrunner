@@ -75,6 +75,7 @@ Which quests go into the route, and how travel between them is priced. In game: 
 
 | Setting | Key | Default | Values | What it does |
 |---|---|---|---|---|
+| Only dungeon quests while preparing | `dungeonOnly` | off | on, off | While you prepare for a dungeon, the route leaves out your other turn-ins and objectives. They come back when you stop preparing or the dungeon is off the list. |
 | Order of the dungeons you prepare for | `dungeonOrder` | `picked` | `picked`: The order you picked them<br>`fastest`: Whichever is fastest | When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel. |
 
 ### Route planning: Travel

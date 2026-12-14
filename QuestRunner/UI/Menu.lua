@@ -71,8 +71,11 @@ function Menu.DungeonItems()
             end
         end
     end
+    items[#items + 1] = { divider = true }
+    items[#items + 1] = { text = L["Only dungeon quests"],
+        checked = function() return S:Get("dungeonOnly") end,
+        func = function() S:Set("dungeonOnly", not S:Get("dungeonOnly")) end }
     if g then
-        items[#items + 1] = { divider = true }
         if #g.list > 1 then
             items[#items + 1] = { text = L["Order of the entrances"], sub = {
                 { text = L["The order you picked them"], radio = true,

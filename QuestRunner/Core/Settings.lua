@@ -78,6 +78,8 @@ def({ key = "objectiveSeconds", type = "number", default = 30, min = 5, max = 12
     tip = "Used to estimate how long objectives take." })
 def({ key = "objectiveSkipGroup", type = "bool", default = true, parent = "objectives", label = "Skip elite and group quests" })
 section("Dungeon prep")
+def({ key = "dungeonOnly", type = "bool", default = false, label = "Only dungeon quests while preparing",
+    tip = "While you prepare for a dungeon, the route leaves out your other turn-ins and objectives. They come back when you stop preparing or the dungeon is off the list." })
 def({ key = "dungeonOrder", type = "choice", default = "picked", label = "Order of the dungeons you prepare for",
     choices = choices("picked", "The order you picked them", "fastest", "Whichever is fastest"),
     tip = "When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel." })

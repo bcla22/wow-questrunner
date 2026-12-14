@@ -824,6 +824,9 @@ function Tracker.GoalNote()
         tip = { (many and L["The route picks up the quests for these dungeons you can take, and does the quests that lead to them, on top of your other quests. Their entrances are the last stops."]
             or L["The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."]):format(name) }
     end
+    if st and not st.loading and not st.ready and S():Get("dungeonOnly") then
+        tip = { L["The route does only dungeon quests: the pickups, the quests that lead to them and the entrances. Your other quests come back when you stop preparing."] }
+    end
     if many then
         for _, d in ipairs(st.dungeons) do
             tip[#tip + 1] = L["%s: %d of %s"]:format(d.name, d.have, U.Plural(d.total, "quest"))
