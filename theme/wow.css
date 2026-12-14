@@ -1,11 +1,7 @@
-/* A fantasy-guidebook look over mdBook's themes: "obsidian" (navy, coal, ayu; the default) and
-   "parchment" (light, rust). Colours and fonts only; no game art. */
-
 :root {
     --wow-serif: "Palatino Linotype", "Book Antiqua", Palatino, "Iowan Old Style", Georgia, serif;
 }
 
-/* Obsidian */
 html.navy, html.coal, html.ayu {
     color-scheme: dark;
     --bg: #0d0f15;
@@ -52,7 +48,6 @@ html.navy, html.coal, html.ayu {
     --hl-builtin: #c9a6e4;
 }
 
-/* Parchment */
 html.light, html.rust {
     color-scheme: light;
     --bg: #f4ead2;
@@ -116,11 +111,9 @@ html.light, html.rust {
 .sidebar .part-title { font-family: var(--wow-serif); color: var(--heading); }
 #mdbook-menu-bar { border-bottom-color: var(--sidebar-spacer); }
 
-/* Tables: the settings reference is wide. */
 .content table { border: 1px solid var(--table-border-color); }
 .content table th { color: var(--heading); }
 
-/* Code, over whichever highlight.js stylesheet the theme switcher turned on. */
 .content pre {
     background: var(--code-bg);
     border: 1px solid var(--code-border);

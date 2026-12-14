@@ -43,7 +43,6 @@ if [ "${1:-}" = "--staged" ]; then
     unset $(git rev-parse --local-env-vars)
 fi
 
-# This checkout's mdBook, else the main checkout's (as for .venv), else the one on PATH.
 if [ -z "${MDBOOK:-}" ]; then
     common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
     for cand in "$REPO/build/mdbook/mdbook" "${common:+$(dirname "$common")/build/mdbook/mdbook}"; do

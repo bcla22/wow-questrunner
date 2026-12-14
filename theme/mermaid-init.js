@@ -1,5 +1,3 @@
-// Draws the ```mermaid blocks GitHub draws itself. Mermaid is only fetched on a page that has one,
-// pinned to one version and checked against its hash.
 (function () {
     "use strict";
     var blocks = document.querySelectorAll("code.language-mermaid");
@@ -17,7 +15,6 @@
             code.parentNode.replaceWith(node);
             return node;
         });
-        // Its own colours in both themes: the diagram sits on a dark panel (wow.css).
         window.mermaid.initialize({
             startOnLoad: false,
             theme: "base",
@@ -31,7 +28,7 @@
                 fontFamily: '"Open Sans", sans-serif'
             }
         });
-        // Boxes are sized from their text, so measure it in the loaded font.
+        // Boxes are sized from their text: without the font loaded, labels get clipped.
         document.fonts.load('16px "Open Sans"').then(function () {
             window.mermaid.run({ nodes: nodes });
         });

@@ -1,6 +1,3 @@
-# The documentation site (https://bcla22.github.io/wow-questrunner/), built from docs/ by
-# `make book`. See docs/development.md#the-documentation-site.
-
 [book]
 title = "QuestRunner"
 description = "The guide to QuestRunner, a quest route planner for WoW Forever."
@@ -8,17 +5,17 @@ language = "en"
 src = "docs"
 
 [build]
-build-dir = "build/book"   # build/ is gitignored
-create-missing = false     # a SUMMARY.md entry with no page is an error, not a new empty file
+build-dir = "build/book"
+create-missing = false
 
 [preprocessor.repo-links]
 command = "python3 tools/book.py preprocess"
 
 [output.html]
-default-theme = "navy"         # theme/wow.css turns navy into "obsidian" and light into "parchment"
+default-theme = "navy"
 preferred-dark-theme = "navy"
 additional-css = ["theme/wow.css"]
 additional-js = ["theme/mermaid-init.js"]
 git-repository-url = "https://github.com/bcla22/wow-questrunner"
 edit-url-template = "https://github.com/bcla22/wow-questrunner/edit/main/{path}"
-site-url = "/wow-questrunner/"   # for the 404 page on GitHub Pages
+site-url = "/wow-questrunner/"

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the pinned mdBook into build/mdbook/ (Linux and WSL, x86_64), checking its hash.
-# `make book` uses it from there. To move to a new release, change both values.
+# Pinned mdBook for Linux x86_64. Change both values together.
 set -eu
 
 VERSION=0.5.4

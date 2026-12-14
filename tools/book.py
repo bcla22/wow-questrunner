@@ -23,18 +23,15 @@ DOCS = "docs"
 BOOK = REPO / "build" / "book"
 GITHUB = "https://github.com/bcla22/wow-questrunner"
 
-# A code span (left alone), or the start of a link or image target.
 TARGET = re.compile(r"""(`[^`]*`)|(\]\(\s*<?|<(?:a|img)\b[^>]*?\b(?:href|src)=["'])([^)\s>"']+)""")
 FENCE = re.compile(r"^\s*(```|~~~)")
 
 
 def rewrite_target(target, page_dir, ref):
-    """The target to use in the book for `target`, written in a page in docs/<page_dir>."""
     if target.startswith("#") or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I):
         return target
     path, sep, anchor = target.partition("#")
     full = posixpath.normpath(posixpath.join(DOCS, page_dir, path))
-    # SUMMARY.md is the table of contents, not a page of the book.
     if not full.startswith(DOCS + "/") or full == f"{DOCS}/SUMMARY.md":
         kind = "tree" if (REPO / full).is_dir() else "blob"
         return f"{GITHUB}/{kind}/{ref}/{'' if full == '.' else full}{sep}{anchor}"
@@ -88,7 +85,6 @@ class Page(HTMLParser):
 
 
 def check(book=BOOK):
-    """Problems as a list of strings, and the number of pages checked."""
     # 404.html resolves its links against site-url, so they only work on the server.
     pages = {p.resolve(): Page(p) for p in sorted(book.rglob("*.html")) if p.name != "404.html"}
     problems = []
