@@ -9,7 +9,8 @@ your quest log. It covers the objectives of quests you have open and the quests 
 turn in. It counts flight paths, boats, zeppelins and your hearthstone, draws the route on your
 maps, guides you stop by stop, and turns quests in when you reach the NPC.
 
-This is the full guide. The [project README](../README.md) has the short version.
+This is the full guide, also readable with search at
+[bcla22.github.io/wow-questrunner](https://bcla22.github.io/wow-questrunner/). The [project README](../README.md) has the short version.
 
 ## Start here
 

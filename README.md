@@ -10,10 +10,11 @@
   <a href="https://github.com/bcla22/wow-questrunner/actions/workflows/ci.yml"><img src="https://github.com/bcla22/wow-questrunner/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><img src="https://img.shields.io/github/v/release/bcla22/wow-questrunner" alt="Latest release"></a>
   <a href="https://www.curseforge.com/projects/1839136"><img src="https://img.shields.io/curseforge/dt/1839136?logo=curseforge&label=CurseForge%20downloads" alt="CurseForge downloads"></a>
+  <a href="https://bcla22.github.io/wow-questrunner/"><img src="https://img.shields.io/badge/docs-online-blue" alt="Documentation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
 </p>
 
-<p align="center"><b><a href="https://www.curseforge.com/projects/1839136">Install from CurseForge</a></b> · <a href="docs/README.md">Documentation</a> · <a href="https://github.com/bcla22/wow-questrunner/issues">Report a problem</a></p>
+<p align="center"><b><a href="https://www.curseforge.com/projects/1839136">Install from CurseForge</a></b> · <a href="https://bcla22.github.io/wow-questrunner/">Documentation</a> · <a href="https://github.com/bcla22/wow-questrunner/issues">Report a problem</a></p>
 
 A World of Warcraft addon for **WoW Forever**. It reads your quest log and plans the fastest
 route through it: the objectives of the quests you still have open and the quests you're ready
@@ -42,7 +43,7 @@ your maps, guides you stop by stop, and turns the quests in when you reach the N
   for them you can take, does the quests that lead to them, and ends at their entrances.
 
 Every feature can be switched off on its own in `/qr config`. The
-[full documentation](docs/README.md) covers each one: [route planning](docs/route-planning.md),
+[full documentation](https://bcla22.github.io/wow-questrunner/) covers each one: [route planning](docs/route-planning.md),
 [travel](docs/travel.md), the [tracker](docs/tracker.md), [maps and minimap](docs/maps.md),
 [guidance](docs/guidance.md), [alerts](docs/alerts.md) and [auto turn-in](docs/auto-turn-in.md).
 
@@ -76,7 +77,7 @@ Then, once per character: **open any flight master on each continent** (the game
 addon your flight points while a flight map is open) and **bind your hearthstone or use it once**
 (QuestRunner never guesses where it goes). After that the route uses both whenever they save time.
 
-More in [Installation](docs/installation.md) and [Getting started](docs/getting-started.md).
+More in [Installation](https://bcla22.github.io/wow-questrunner/installation.html) and [Getting started](https://bcla22.github.io/wow-questrunner/getting-started.html).
 
 ## Using it
 

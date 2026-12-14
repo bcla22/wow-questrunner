@@ -61,7 +61,8 @@ tag. Only changes players notice are listed, newest first:
 that doesn't follow the format. An empty heading is dropped, and a release with nothing to list
 says so. A scope is shown in bold (`**tracker:** add an objectives switch`). A squash-merged pull
 request links to the pull request, and a commit pushed straight to `main` links to the commit.
-The notes end with a "Full Changelog" link to every commit since the previous release (for the
+The notes end with a link to the [documentation site](https://bcla22.github.io/wow-questrunner/)
+and a "Full Changelog" link to every commit since the previous release (for the
 first release, to every commit).
 
 So the summary of a `feat`, `fix` or `perf` commit is what players read: say what changed for
