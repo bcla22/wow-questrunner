@@ -124,6 +124,14 @@ itself doesn't change. It still only calls `cost(a, b)`.
   `Walks.Steer(target)` returns the next such bend at least 12 yd ahead and the yards left along
   the path. The arrow, the minimap line and the first leg's time use it.
 
+## Holding the first stop
+
+`input.prefer` names a stop, one of its candidates and a slack. Every order that starts elsewhere
+is scored that much higher, so the preferred one wins unless another saves more than the slack. The
+returned costs don't include it. The planner uses it for the objective area the player is working
+in, see
+[Holding the area you're working in](how-it-works.md#holding-the-area-youre-working-in).
+
 ## Never freezing the game
 
 Route runs `Solver.Solve` inside a coroutine on an `OnUpdate` frame. Route sets `Solver.Yield` to

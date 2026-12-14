@@ -132,6 +132,9 @@ QuestRunner plans:
 
 A kill that only moves a counter (4/10 → 5/10) updates the tracker without re-planning.
 
+While you're in an objective's area that you have started (or that is already your next stop), it
+stays first, unless another order would save more than 45 seconds.
+
 With **Plan automatically** off, nothing is planned until you ask. Turn-ins still remove
 finished stops.
 

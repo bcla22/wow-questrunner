@@ -1799,6 +1799,65 @@ do
 end
 noErrors("ticking and skipping quests")
 
+-- The objective area you're working in stays first ---------------------------------------------
+do
+    local wasQuests, wasPlayer = H.quests, H.player
+    local hearth, flights, slack = S:Get("useHearth"), S:Get("useFlights"), Route.HOLD_SLACK
+    -- Two overlapping areas 60 yd apart (world yards are map percent times ten), both south of the
+    -- shared turn-in: the best order from between them starts at the north one.
+    FQ.npcs[104] = { name = "Watcher Test", friendlyToFaction = "A", spawns = { [12] = { { 40, 60 } } } }
+    FQ.npcs[202] = { name = "North Poacher", spawns = { [12] = { { 40, 40 }, { 34, 40 }, { 46, 40 } } } }
+    FQ.npcs[203] = { name = "South Lion", spawns = { [12] = { { 40, 46 }, { 34, 46 }, { 46, 46 }, { 80, 46 } } } }
+    FQ.quests[50] = { finishedBy = { { 104 } }, objectives = { { { 202, "North Poacher slain" } } } }
+    FQ.quests[51] = { finishedBy = { { 104 } }, objectives = { { { 203, "South Lion slain" } } } }
+    local function quest(id, title, goal)
+        return { questID = id, title = title, complete = false, xp = 100,
+            objectives = { { text = goal .. ": 0/8", have = 0, need = 8 } } }
+    end
+    local north, south = quest(50, "Poachers", "North Poacher slain"), quest(51, "Lions", "South Lion slain")
+    H.quests = { north, south }
+    H.player = { x = 400, y = 430, inst = 0 }
+    S:Set("useHearth", false)
+    S:Set("useFlights", false)
+    local function first()
+        H.Advance(1)
+        local leg = Route.Next()
+        return leg and leg.stop.key
+    end
+    local function plan() Route.Plan("test"); return first() end
+    local function fresh() Route.Clear(); return plan() end
+
+    check(fresh() == "o50.1", "unstarted areas are taken in the best order: " .. tostring(first()))
+    south.objectives[1].have = 5
+    check(plan() == "o51.1", "the started area you're in goes first: " .. tostring(first()))
+    local held = Route.Next()
+    check(#held.stop.cands == 2 and held.cand.x < 500,
+        "the held stop keeps all its areas: " .. #held.stop.cands)
+    check(fresh() == "o51.1", "also with no route yet, as at login: " .. tostring(first()))
+    Route.HOLD_SLACK = 0
+    check(plan() == "o50.1", "unless the other order saves more than the slack: " .. tostring(first()))
+    Route.HOLD_SLACK = slack
+    check(plan() == "o51.1", "started beats the current first stop: " .. tostring(first()))
+    south.objectives[1].have = 0
+    check(plan() == "o51.1", "the current first stop stays while you're in its area: " .. tostring(first()))
+    Route.SetNext("o50.1")
+    check(first() == "o50.1", "go here next wins over the held area: " .. tostring(first()))
+    south.objectives[1].have = 5
+    -- A "go here next" stop that is gone by the next re-plan for walking costs holds nothing back.
+    Route.SetNext("o99.1")
+    H.Advance(1)
+    Route.Refine()
+    check(first() == "o51.1", "a gone go-here-next stop doesn't turn holding off: " .. tostring(first()))
+    H.player = { x = 400, y = 200, inst = 0 }
+    check(fresh() == "o50.1", "outside the areas the best order is used: " .. tostring(first()))
+
+    H.quests, H.player = wasQuests, wasPlayer
+    S:Set("useHearth", hearth)
+    S:Set("useFlights", flights)
+    fresh()
+end
+noErrors("held objective area")
+
 -- Tips ---------------------------------------------------------------------------------------
 check(H.Printed("getting started"), "tips shown on first login")
 check(H.Printed("Bind your hearthstone"), "tips mention the hearthstone when it isn't known")

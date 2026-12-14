@@ -246,16 +246,43 @@ for trial = 1, 24 do
         for s = 3, n, 3 do input.stops[s].after = { s - 2, s - 1 } end
     end
     if trial % 5 == 0 then input.fixedFirst = 2 end
+    if trial % 6 == 1 then input.prefer = { stop = 4, cand = 1, slack = 200 } end
     local ok, legs, total = pcall(Solver.SolveHeuristic, input)
     check(ok, ("trial %d: partial scores match full ones (%s)"):format(trial, ok and "" or tostring(legs)))
     if ok then
         check(validLegs(input, legs) and respects(input, legs), ("trial %d: partial scoring gives a valid route"):format(trial))
         local order = {}
         for i, l in ipairs(legs) do order[i] = l.stop end
-        check(math.abs(total - Solver.EvalOrder(input, order)) < 1e-6, ("trial %d: total matches the order's score"):format(trial))
+        local slack = input.prefer and (legs[1].stop ~= 4 or legs[1].cand ~= 1) and 200 or 0
+        check(math.abs(total + slack - Solver.EvalOrder(input, order)) < 1e-6, ("trial %d: total matches the order's score"):format(trial))
     end
 end
 Solver.CheckScores = false
+
+-- A preferred first stop (the planner's held area): taken unless starting elsewhere saves more than
+-- the slack, which is never part of the total. Exact and heuristic.
+do
+    local function cand(x) return { x = x, y = 0, inst = 0 } end
+    for _, solve in ipairs({ Solver.Solve, Solver.SolveHeuristic }) do
+        local input = { start = cand(0), stops = { { cands = { cand(10) } }, { cands = { cand(-20), cand(-500) } } } }
+        input.prefer = { stop = 2, cand = 1, slack = 45 }
+        local legs, total = solve(input)
+        check(legs[1].stop == 2 and legs[1].cand == 1 and total == 50, "preferred stop goes first: " .. total)
+        input.prefer.slack = 5
+        legs, total = solve(input)
+        check(legs[1].stop == 1 and total == 40, "unless that costs more than the slack: " .. total)
+    end
+    seed = 4242
+    for trial = 1, 12 do
+        local input = randomInput(6 + trial, 3, trial % 2 == 0, false)
+        local want = #input.stops[3].cands
+        input.prefer = { stop = 3, cand = want, slack = 1e9 }
+        local legs, total = Solver.Solve(input)
+        check(validLegs(input, legs) and legs[1].stop == 3 and legs[1].cand == want,
+            ("trial %d: the preferred candidate is first"):format(trial))
+        check(total < 1e9, ("trial %d: the slack is not in the total"):format(trial))
+    end
+end
 
 local BENCH_STOPS, BENCH_LIMIT = 30, 800
 -- Speed, counted in work steps (Solver.Yield's calls) so the result is the same on every machine
