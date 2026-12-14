@@ -30,6 +30,20 @@ To cancel, close the pull request. If Publish fails before the tag, nothing is t
 re-running it tries again. If only the CurseForge upload fails, the GitHub Release is already out:
 open the run and use **Re-run failed jobs**, which retries just the upload.
 
+## Documentation site
+
+The Publish workflow's `docs` job runs [`docs.yml`](../.github/workflows/docs.yml), which builds
+the [documentation site](development.md#the-documentation-site) from the released commit and
+deploys it to GitHub Pages. Docs merged between releases appear with the next one. To publish
+`main`'s docs sooner:
+
+```sh
+gh workflow run docs.yml
+```
+
+Once, before the first deployment: **Settings → Pages → Build and deployment → Source: GitHub
+Actions**.
+
 ## Release notes
 
 [`tools/changelog.py`](../tools/changelog.py) writes the notes from the
@@ -116,7 +130,7 @@ make package-major    # same, bumping the major version
 version is put back. Only run it when you mean to cut a release locally. More options, such as
 `--set 1.4.2` and `--current`, are in [tools/README.md](../tools/README.md#packaging-a-release-to-share).
 
-`docs/` is not in the zip: it's for GitHub readers, not the game.
+`docs/` is not in the zip: it's for readers on GitHub and the documentation site, not the game.
 
 ## See also
 

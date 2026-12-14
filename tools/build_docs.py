@@ -174,13 +174,20 @@ def doc_files():
     return [REPO / "README.md"] + sorted(DOCS.glob("*.md"))
 
 
+def check_summary():
+    """docs/SUMMARY.md is the site's table of contents: a page it leaves out isn't published."""
+    listed = set(LINK.findall((DOCS / "SUMMARY.md").read_text(encoding="utf-8")))
+    return [f"docs/SUMMARY.md: {p.name} is not listed"
+            for p in sorted(DOCS.glob("*.md")) if p.name != "SUMMARY.md" and p.name not in listed]
+
+
 def check(pages=None):
     """Problems as a list of strings; empty when the docs are current and every link resolves."""
     problems = []
     text = REFERENCE.read_text(encoding="utf-8")
     if updated_reference(text, pages or load_settings()) != text:
         problems.append(f"{REFERENCE.relative_to(REPO)} is out of date with Core/Settings.lua: run make docs")
-    return problems + check_links(doc_files())
+    return problems + check_links(doc_files()) + check_summary()
 
 
 def main():
