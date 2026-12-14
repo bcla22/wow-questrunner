@@ -129,6 +129,14 @@ A 2-second ticker also re-plans after changing continent, at the far end of a bo
 crossing, and on leaving an objective area unfinished (more than 250 yards past its edge). Each
 plan records a reason (`r.reason`) that `/qr debug` prints.
 
+### Holding the area you're working in
+
+Overlapping objective areas score nearly the same, so a small change in costs could swap the next
+stop and send you off half-done kills. When you're inside an objective's area (up to 20 yards past
+its edge), `Route.Plan` tells the solver to prefer that stop and area: it goes first unless another
+order saves more than 45 seconds (`Route.HOLD_SLACK`). A started objective is held before an unstarted one; an unstarted one is held
+only if it was already the first stop. A stop chosen with **Go here next** wins.
+
 ## See also
 
 - [Architecture](architecture.md)

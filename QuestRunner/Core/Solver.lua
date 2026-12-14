@@ -43,6 +43,13 @@ local function costFn(input)
 end
 Solver.CostFn = costFn
 
+-- What starting at this candidate of this stop costs on top, for input.prefer.
+local function penalty(input, s, c)
+    local p = input.prefer
+    if not p or (p.stop == s and p.cand == c) then return 0 end
+    return p.slack
+end
+
 ---@class SolverInput
 ---@field start table {x, y, inst}
 ---@field stops table[] each { cands = { {x, y, inst}, ... } }
@@ -51,6 +58,8 @@ Solver.CostFn = costFn
 ---@field continentCost number? cost of a leg between continents without `cost` (default 2500)
 ---@field cost function? cost(a, b) of travelling between two points (default: straight-line yards)
 ---@field fixedFirst number? stop index that must be visited first
+---@field prefer table? { stop, cand, slack }: go to that stop's candidate first unless starting
+---elsewhere saves more than `slack`. The slack is not part of the returned costs.
 ---Each stop may also list `after = { stop indices }`: stops that must be visited before it (a quest's
 ---objectives before its turn-in). The lists must not form a cycle.
 
@@ -83,6 +92,12 @@ function Solver.Solve(input)
         table.sort(list, function(a, b) return a.d < b.d end)
         local keep = {}
         for i = 1, math.min(#list, Solver.EXACT_CANDIDATES) do keep[i] = list[i].c end
+        local p = input.prefer
+        if p and p.stop == s then
+            local kept = false
+            for _, c in ipairs(keep) do kept = kept or c == p.cand end
+            if not kept then keep[#keep] = p.cand end
+        end
         pruned[s] = keep
         nodes = nodes + #keep
     end
@@ -149,10 +164,10 @@ function Solver.SolveExact(input, allowed)
     for _, s in ipairs(firstStops) do
         for _, v in ipairs(stopNodes[s]) do
             local idx = pow[s] * N + v
-            local c = D(start, nodePt[v])
-            dp[0][idx] = c
+            local pen = penalty(input, s, nodeCand[v])
+            dp[0][idx] = D(start, nodePt[v]) + pen
             if hearth then
-                local ch = fromHearth[v]
+                local ch = fromHearth[v] + pen
                 dp[1][idx] = ch
                 viaH[1][idx] = true
             end
@@ -226,8 +241,7 @@ function Solver.SolveExact(input, allowed)
     end
     local legs = {}
     for i = #rev, 1, -1 do legs[#legs + 1] = rev[i] end
-    Solver.FillCosts(input, legs)
-    return legs, best
+    return legs, Solver.FillCosts(input, legs)
 end
 
 function Solver.FillCosts(input, legs)
@@ -306,6 +320,16 @@ local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
     end
 end
 
+-- Adds input.prefer's slack to the first layer of an order that starts at stop s.
+local function penalise(input, s, n0, n1)
+    if not input.prefer then return end
+    for c = 1, #input.stops[s].cands do
+        local pen = penalty(input, s, c)
+        n0[c] = n0[c] + pen
+        if n1 then n1[c] = n1[c] + pen end
+    end
+end
+
 ---Best candidates and hearth placement for a fixed order; exact, and huge when infeasible.
 ---@return number cost, number[]? cands, number? hearthAt (leg index the hearth precedes)
 local function evalOrder(input, order, wantPath)
@@ -324,6 +348,7 @@ local function evalOrder(input, order, wantPath)
         local cur = { [0] = {}, [1] = hearth and {} or nil }
         local bk = wantPath and { [0] = {}, [1] = {} } or nil
         layer(D, hearth, hearthCost, prevPts, prevCost[0], prevCost[1], cands, cur[0], cur[1], bk)
+        if i == 1 then penalise(input, order[1], cur[0], cur[1]) end
         prevPts, prevCost = cands, cur
         if back then back[i] = bk end
     end
@@ -404,6 +429,7 @@ function Solver.SolveHeuristic(input)
                 local cands = stops[order[valid + 1]].cands
                 local n0, n1 = {}, hearth and {} or false
                 layer(D, hearth, hearthCost, pts[valid], c0[valid], c1[valid], cands, n0, n1)
+                if valid == 0 then penalise(input, order[1], n0, n1) end
                 valid = valid + 1
                 pts[valid], c0[valid], c1[valid] = cands, n0, n1
             end
@@ -416,6 +442,7 @@ function Solver.SolveHeuristic(input)
             for i = from, n do
                 local cands = stops[order[i]].cands
                 layer(D, hearth, hearthCost, p, s0, s1, cands, w0, w1)
+                if i == 1 then penalise(input, order[1], w0, w1) end
                 p, s0, s1 = cands, w0, w1
                 w0, w1, o0, o1 = o0, o1, w0, w1
             end
@@ -488,6 +515,7 @@ function Solver.SolveHeuristic(input)
         end
         table.sort(byDist, function(a, b) return a.d < b.d end)
         for i = 1, math.min(#byDist, n <= 20 and 5 or 2) do seeds[#seeds + 1] = byDist[i].s end
+        if input.prefer then seeds[#seeds + 1] = input.prefer.stop end
     end
 
     local bestOrder, bestCost = nil, huge

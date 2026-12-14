@@ -9,6 +9,9 @@ ns.Route = Route
 -- Costs are seconds. A boat or zeppelin trip includes the wait and getting to the dock.
 Route.HEARTH_COST = 20
 Route.CONTINENT_COST = 300
+-- The objective area you're working in stays first unless another order saves more than this.
+Route.HOLD_SLACK = 45
+local AREA_SLACK = 20 -- yd past an area's radius that still count as in it
 local FRAME_BUDGET_MS = 8
 
 local S, QL = nil, nil
@@ -153,6 +156,45 @@ end
 function Route.Clear()
     cancelSolve()
     if Route.current then publish(nil) end
+end
+
+local function insideArea(cand, x, y, inst, slack)
+    if not cand.area or cand.inst ~= inst then return false end
+    local dx, dy = cand.x - x, cand.y - y
+    return dx * dx + dy * dy <= ((cand.radius or 0) + slack) ^ 2
+end
+
+-- The stop's area you're in, as a candidate index; areas can overlap, so the nearest middle.
+local function areaAt(st, p)
+    local best, near
+    for k, c in ipairs(st.cands) do
+        if insideArea(c, p.x, p.y, p.inst, AREA_SLACK) then
+            local d = (c.x - p.x) ^ 2 + (c.y - p.y) ^ 2
+            if not near or d < near then best, near = k, d end
+        end
+    end
+    return best
+end
+
+-- Overlapping areas score nearly the same, so a small change in costs would send you off half-done
+-- work: the solver's `prefer` for the objective you're in, one you have started, else the route's
+-- current first stop. Nil when you're in neither.
+local function heldStop(input)
+    local current = Route.Next()
+    local held, heldRank
+    for i, st in ipairs(input.stops) do
+        local k = st.kind == "objective" and areaAt(st, input.start)
+        if k then
+            local first = current ~= nil and current.stop.key == st.key
+            local done = (st.have or 0) / (st.need or 1)
+            local rank
+            if done > 0 then rank = first and 3 or 1 + done elseif first then rank = 0 end
+            if rank and (not heldRank or rank > heldRank) then
+                held, heldRank = { stop = i, cand = k, slack = Route.HOLD_SLACK }, rank
+            end
+        end
+    end
+    return held
 end
 
 local function walkTime(a, b)
@@ -401,6 +443,7 @@ function Route.Plan(reason, fixedFirstKey)
         for k, v in pairs(input) do input2[k] = v end
         input2.stops = withEntrance(all)
         fixFirst(input2)
+        if not input2.fixedFirst then input2.prefer = heldStop(input2) end
         legs, total, method = ns.Solver.Solve(input2)
         return input2, legs, total, method, objLeft
     end)
@@ -554,11 +597,7 @@ local function legTime(leg, index)
             end
         end
         -- Inside an objective area there is nothing left to travel.
-        local cand = leg.cand
-        if cand.area and px and pinst == cand.inst then
-            local dx, dy = cand.x - px, cand.y - py
-            if dx * dx + dy * dy <= (cand.radius or 0) ^ 2 then travel = 0 end
-        end
+        if px and insideArea(leg.cand, px, py, pinst, 0) then travel = 0 end
     end
     return travel + Route.WorkTime(leg)
 end
@@ -771,7 +810,7 @@ local function checkProgress()
         local dx, dy = c.x - px, c.y - py
         local d = math.sqrt(dx * dx + dy * dy)
         local radius = c.radius or 0
-        if d <= radius + 20 then
+        if d <= radius + AREA_SLACK then
             leg.entered = true
         elseif leg.entered and d > radius + 250 then
             leg.entered = false
