@@ -3,6 +3,9 @@ contact_links:
   - name: Wrong quest, NPC or object data
     url: https://github.com/Questie/Questie/issues
     about: QuestRunner reads quest data from Questie as it is. Report wrong positions, spawns or finishers there.
+  - name: Documentation
+    url: https://bcla22.github.io/wow-questrunner/
+    about: The full guide for players and contributors.
   - name: Troubleshooting guide
-    url: https://github.com/bcla22/wow-questrunner/blob/main/docs/troubleshooting.md
+    url: https://bcla22.github.io/wow-questrunner/troubleshooting.html
     about: Common problems and how to read /qr debug.

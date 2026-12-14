@@ -62,6 +62,7 @@ class Render(unittest.TestCase):
             "- c ([0123456](https://github.com/owner/repo/commit/" + SHA + "))\n\n"
             "## Performance\n\n"
             "- faster ([0123456](https://github.com/owner/repo/commit/" + SHA + "))\n\n"
+            "**Documentation**: " + changelog.DOCS_URL + "\n\n"
             "**Full Changelog**: https://github.com/owner/repo/compare/v1.0.0...v1.1.0\n"))
 
     def test_breaking_note(self):
@@ -71,7 +72,8 @@ class Render(unittest.TestCase):
 
     def test_nothing(self):
         self.assertEqual(changelog.render([], REPO, "link"),
-                         changelog.NOTHING + "\n\n**Full Changelog**: link\n")
+                         changelog.NOTHING + "\n\n**Documentation**: " + changelog.DOCS_URL
+                         + "\n\n**Full Changelog**: link\n")
 
 
 class FromGit(unittest.TestCase):
@@ -135,7 +137,7 @@ class FromGit(unittest.TestCase):
         self.commit("chore: tidy")
         head = self.git("rev-parse", "HEAD").strip()
         out = self.notes()
-        self.assertEqual(out, changelog.NOTHING + "\n\n**Full Changelog**: "
+        self.assertEqual(out, changelog.NOTHING + "\n\n**Documentation**: " + changelog.DOCS_URL + "\n\n**Full Changelog**: "
                          f"https://github.com/owner/repo/compare/v1.0.0...{head}\n")
 
     def test_a_tagged_release(self):

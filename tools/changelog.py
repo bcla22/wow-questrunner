@@ -13,7 +13,7 @@ out):
   Performance        perf
 
 docs, chore, ci, refactor, test, release and messages that don't follow the format are left out;
-the "Full Changelog" link at the bottom shows every commit. A subject ending in "(#N)", as a
+the "Full Changelog" link at the bottom shows every commit, under a link to the documentation site. A subject ending in "(#N)", as a
 squash-merged pull request's does, links that pull request; any other links its commit.
 
 The Release workflow puts this in the release PR's body, as a preview of the notes at the time the
@@ -35,6 +35,7 @@ SECTIONS = (
     ("perf", "Performance"),
 )
 NOTHING = "No new features or fixes in this release."
+DOCS_URL = "https://bcla22.github.io/wow-questrunner/"
 
 SUBJECT_RE = re.compile(r"^(?P<type>[A-Za-z]+)(?:\((?P<scope>[^()]*)\))?(?P<bang>!)?:\s*(?P<desc>\S.*)$")
 PR_RE = re.compile(r"\s*\(#(\d+)\)$")
@@ -82,12 +83,13 @@ def entry_line(e, repo):
 
 
 def render(entries, repo, full_changelog):
-    """Markdown notes for parsed entries (newest first), ending with the Full Changelog link."""
+    """Markdown notes for parsed entries (newest first), ending with the docs and Full Changelog links."""
     blocks = [] if entries else [NOTHING]
     for key, title in SECTIONS:
         lines = [entry_line(e, repo) for e in entries if e["section"] == key]
         if lines:
             blocks.append(f"## {title}\n\n" + "\n".join(lines))
+    blocks.append(f"**Documentation**: {DOCS_URL}")
     blocks.append(f"**Full Changelog**: {full_changelog}")
     return "\n\n".join(blocks) + "\n"
 
