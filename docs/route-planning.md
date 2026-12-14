@@ -90,6 +90,11 @@ quests, so you can prepare once and then run them back to back:
   objectives and turn-in are always in the route, whatever **Objectives of open quests** says and
   even if it's unticked. Handing it in brings the next quest of the chain into the route. The
   dungeons' entrances are the last stops.
+- **Only dungeon quests:** tick **Only dungeon quests** at the bottom of the dungeon menu (or
+  turn on **Only dungeon quests while preparing**, `dungeonOnly`, off by default) and the route
+  leaves out your other turn-ins and objectives. What's left is the dungeons' pickups, their
+  quests and the quests that lead to them (turn-ins included), and the entrances. Your other
+  quests come back when you stop preparing or reach the last dungeon.
 - **Order of the entrances:** with several dungeons, **Order of the dungeons you prepare for**
   (`dungeonOrder`) chooses between the order you picked them (the default) and whichever order
   is fastest. It's also in the dungeon menu once two are picked. The tracker shows the order:

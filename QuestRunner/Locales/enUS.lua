@@ -261,6 +261,8 @@ L["Off: alerts go to chat only."] = true
 L["Off: only flight points this character has learned (seen at a flight master, or recorded by OpenMap)."] = true
 L["Off: plan only with /qr plan or the Re-plan key."] = true
 L["On: the whole remaining route is re-planned from where you stand. Off: finished stops are dropped and the order is kept."] = true
+L["Only dungeon quests"] = true
+L["Only dungeon quests while preparing"] = true
 L["Only quests in the route"] = true
 L["Only quests ready to turn in."] = true
 L["Only the next three stops, what to do next and the objectives switch, without quest names or finished stops."] = true
@@ -381,6 +383,7 @@ L["The last stop while you prepare for this dungeon. Reach it once everything is
 L["The movable list of stops. Right-click its title in game for quick options."] = true
 L["The next leg is drawn thicker and later ones fade the further along the route they are."] = true
 L["The order you picked them"] = true
+L["The route does only dungeon quests: the pickups, the quests that lead to them and the entrances. Your other quests come back when you stop preparing."] = true
 L["The route is done"] = true
 L["The route picks up the quests for %s you can take, and does the quests that lead to them, on top of your other quests. The entrance is the last stop."] = true
 L["The route picks up the quests for these dungeons you can take, and does the quests that lead to them, on top of your other quests. Their entrances are the last stops."] = true
@@ -431,6 +434,7 @@ L["When you prepare for several dungeons: the route goes to their entrances in t
 L["Which quests"] = true
 L["Which quests go into the route, and how travel between them is priced."] = true
 L["Whichever is fastest"] = true
+L["While you prepare for a dungeon, the route leaves out your other turn-ins and objectives. They come back when you stop preparing or the dungeon is off the list."] = true
 L["White"] = true
 L["With nothing to turn in, Along the way can leave every open quest out as too far, and the route is empty. The tracker then stays up to say so, lists what was left out, and offers a click to route them all (switching to All). Off: it hides until there is a route."] = true
 L["Without walking paths, distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines."] = true

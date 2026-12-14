@@ -2217,6 +2217,39 @@ do
     H.Advance(1)
     check(#G.QuestRunnerCharDB.goal.list == 2, "ticking it again adds it back")
 
+    -- Only dungeon quests: other turn-ins and objectives leave the route, and come back.
+    local function others()
+        local count, goal = 0, Route.current.goal
+        for _, leg in ipairs(Route.current.legs) do
+            for _, q in ipairs(leg.stop.quest and { leg.stop.quest } or leg.stop.quests) do
+                if not (goal.force[q.questID] or goal.dungeonSet[q.questID]) then count = count + 1 end
+            end
+        end
+        return count
+    end
+    local errand = { questID = 1, title = "Report to Dughan", complete = true, objectives = {} }
+    table.insert(H.quests, errand)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    local before = others()
+    check(before > 0, "other quests are in the route beside the dungeon's: " .. kinds())
+    local onlyItem = prepM and findItem(prepM, "Only dungeon quests")
+    check(onlyItem and onlyItem.kind == "checkbox" and not onlyItem.a(), "the dungeon menu offers only dungeon quests")
+    if onlyItem then onlyItem.b() end
+    H.Advance(1)
+    noErrors("only dungeon quests")
+    check(S:Get("dungeonOnly") and others() == 0, "ticking it leaves the others out: " .. kinds())
+    check(picksUp(42) and picksUp(47) and #entranceLegs() == 2, "the pickups and entrances stay: " .. kinds())
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(others() == 0, "a quest log update doesn't bring them back")
+    if onlyItem then onlyItem.b() end
+    H.Advance(1)
+    check(others() == before, "unticking brings them back: " .. kinds())
+    for i = #H.quests, 1, -1 do if H.quests[i] == errand then table.remove(H.quests, i) end end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+
     -- Ready for both: only the entrances are left; each ends at its entrance or inside it.
     H.completed[40] = true
     H.banners = {}
