@@ -1576,6 +1576,16 @@ do
         if hijack then hijack(nil, 0.1) end
         H.Advance(0.3)
         noErrors("secret speed and facing")
+        -- A speed that is barely above zero is standing still, not an ETA too big for %d.
+        G.GetUnitSpeed = function() return 1e-10 end
+        G.GetPlayerFacing = function() return 0 end
+        H.player = { x = H.player.x + 3, y = H.player.y + 5, inst = 0 }
+        H.Advance(0.6)
+        if hijack then hijack(nil, 0.1) end
+        local _, along3 = ns.Walks.Steer(target)
+        local eta = along3 and math.floor(along3 / ns.Flights.GroundSpeed())
+        check(eta and shown.tta == ("%d:%02d"):format(math.floor(eta / 60), eta % 60),
+            "a near-zero speed times the arrow at your ground speed: " .. tostring(shown.tta))
         G.GetUnitSpeed, G.GetPlayerFacing = nil, function() return 0 end
         -- The player's own waypoint (/way) takes the arrow: QuestRunner lets go and leaves it be.
         local ours = wp

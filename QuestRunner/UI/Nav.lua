@@ -121,6 +121,7 @@ local function arrowColor(rel)
     return r1 + (r2 - r1) * perc, g1 + (g2 - g1) * perc, b1 + (b2 - b1) * perc
 end
 
+local MIN_SPEED = 1 -- yd/s; walking is 2.5
 -- The held arrow lets go when there is no bend ahead or another waypoint has it.
 local hijackElapsed, shownTitle, shownYards, shownEta = 0, nil, nil, nil
 local function hijackUpdate(_, dt)
@@ -145,7 +146,8 @@ local function hijackUpdate(_, dt)
     end
     -- The time left at the speed you're moving, or your usual ground speed while standing still.
     local speed = GetUnitSpeed and ns.Plain(GetUnitSpeed("player"))
-    if not speed or speed <= 0 then speed = ns.Flights.GroundSpeed() end
+    -- The client can report a tiny non-zero speed, which makes an ETA too big for %d.
+    if not speed or speed < MIN_SPEED then speed = ns.Flights.GroundSpeed() end
     local yards, eta = floor(along), floor(along / speed)
     if yards == shownYards and eta == shownEta and tomtomTitle == shownTitle then return end
     shownTitle, shownYards, shownEta = tomtomTitle, yards, eta
