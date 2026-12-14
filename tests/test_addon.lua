@@ -481,6 +481,19 @@ end
 noErrors("tooltips")
 
 -- Header tooltip and menus.
+do
+    local replan, plan, reason = tracker.replan, Route.Plan, nil
+    replan._scripts.OnEnter(replan)
+    check(table.concat(G.GameTooltip._lines, "\n"):find("Re-plan the route now", 1, true), "the refresh icon explains itself")
+    Route.Plan = function(why) reason = why; return plan(why) end
+    replan._scripts.OnClick(replan, "LeftButton")
+    Route.Plan = plan
+    H.Advance(2)
+    check(reason == "tracker", "clicking the refresh icon re-plans")
+    H.banners = {}
+    noErrors("tracker refresh icon")
+end
+
 local header = tracker.header
 header._scripts.OnEnter(header)
 check(table.concat(tt._lines, "\n"):find("Rewards ready to collect"), "title tooltip shows the route's rewards")

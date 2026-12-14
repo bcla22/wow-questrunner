@@ -16,6 +16,7 @@ From top to bottom:
 | Part | What it is |
 |---|---|
 | **Title** | "Turn-ins", then what the route has left: quests to turn in (`4 quests`), objectives in orange when there are any (`3 obj`), and the estimated time (`~12 min`). Hover it for what this run has done. |
+| **Refresh icon** | At the right end of the title, after the time. Click it to re-plan the route now. |
 | **Objectives switch** | Three small buttons under the title: **Turn-ins**, **Along the way** and **All**. The lit one is the current [Objectives of open quests](route-planning.md#open-quest-objectives) setting; click another to switch and re-plan. Hover a button for what it includes. Setting: **Show the objectives switch**. |
 | **What to do next** | One line saying what the next step is: "Fly Stormwind to Lakeshire", "Kill Murloc Forager 4/10", "Talk to Marshal Dughan to turn in 3 quests", "Hearth to Goldshire, then ...", "Take the boat at Auberdine docks to Menethil Harbor". Setting: **Show what to do next**. |
 | **Goal line** | While you [prepare for dungeons](route-planning.md#preparing-for-a-dungeon): "Preparing: The Deadmines, then Wailing Caverns, 2 of 9 quests", or "Ready for The Deadmines: 4 quests" once everything is picked up. Hover it for each dungeon's progress and the quests left out and why; click it to stop preparing for all of them. |
@@ -53,6 +54,7 @@ hide until there is a route.
 | Click | the title | collapse or expand it |
 | Right-click | the title | open the [route menu](#menus) |
 | Hover | the title | see rewards ready to collect, and the quests, objectives, XP and money done this run |
+| Click | the refresh icon | re-plan the route now |
 | Click | a button under the title | switch objectives between turn-ins only, along the way and all open quests |
 | Click | a stop | go there next (the route is planned again with it first) |
 | Right-click | a stop | open the [stop menu](#menus) |
