@@ -19,6 +19,10 @@ local sqrt, floor, huge = math.sqrt, math.floor, math.huge
 Solver.EXACT_BUDGET = 2e6
 -- Candidates per stop considered by the exact solver (nearest to the player first).
 Solver.EXACT_CANDIDATES = 4
+-- Above this many stops, the heuristic only tries moves that put a stop next to one of its
+-- NEIGHBOURS nearest stops, so a round costs about n^2 instead of n^3.
+Solver.FULL_SEARCH_STOPS = 40
+Solver.NEIGHBOURS = 8
 
 -- Called regularly during long solves; the planner yields its coroutine here to avoid freezing.
 Solver.Yield = nil
@@ -60,6 +64,12 @@ end
 ---@field fixedFirst number? stop index that must be visited first
 ---@field prefer table? { stop, cand, slack }: go to that stop's candidate first unless starting
 ---elsewhere saves more than `slack`. The slack is not part of the returned costs.
+---@field seed number[]? a previous order of stop indices (some may be missing, and are put in where
+---they add least): the heuristic starts from it
+---@field seedSlack number? another order replaces the seed's only when it saves more than this
+---@field clock function? milliseconds now; with timeLimit, the heuristic stops improving after that
+---many milliseconds and returns the best order found so far
+---@field timeLimit number?
 ---Each stop may also list `after = { stop indices }`: stops that must be visited before it (a quest's
 ---objectives before its turn-in). The lists must not form a cycle.
 
@@ -102,12 +112,16 @@ function Solver.Solve(input)
         nodes = nodes + #keep
     end
 
+    local legs, total, method
     if n <= 16 and (2 ^ n) * nodes * nodes * 2 <= Solver.EXACT_BUDGET then
-        local legs, total = Solver.SolveExact(input, pruned)
-        return legs, total, "exact"
+        legs, total = Solver.SolveExact(input, pruned)
+        method = "exact"
+    else
+        legs, total = Solver.SolveHeuristic(input)
+        method = "heuristic"
     end
-    local legs, total = Solver.SolveHeuristic(input)
-    return legs, total, "heuristic"
+    legs, total = Solver.KeepSeed(input, legs, total)
+    return legs, total, method
 end
 
 ---@param input SolverInput
@@ -371,6 +385,88 @@ local function evalOrder(input, order, wantPath)
 end
 Solver.EvalOrder = evalOrder
 
+local function nearestCand(D, stop, from)
+    local best, bp = huge, nil
+    for _, p in ipairs(stop.cands) do
+        local d = D(from, p)
+        if d < best then best, bp = d, p end
+    end
+    return bp
+end
+
+-- Whether every stop this one waits for is in `used`.
+local function ready(stop, used)
+    for _, r in ipairs(stop.after or {}) do if not used[r] then return false end end
+    return true
+end
+
+-- input.seed, the previous order, with the stops it lacks put in where they add least. Nil if it can't
+-- be kept in order (a stop that must wait for one placed after it).
+local function seedOrder(input)
+    local stops, n, start = input.stops, #input.stops, input.start
+    local D, fixed = costFn(input), input.fixedFirst
+    local lo = fixed and 2 or 1
+    local order, used = {}, {}
+    if fixed then order[1], used[fixed] = fixed, true end
+    for _, s in ipairs(input.seed) do
+        if stops[s] and not used[s] then order[#order + 1], used[s] = s, true end
+    end
+    if not feasible(stops, order) then return nil end
+    local rep = {}
+    for s = 1, n do rep[s] = nearestCand(D, stops[s], start) end
+    local function point(k) return k == 0 and start or rep[order[k]] end
+    while #order < n do
+        local placed = false
+        for s = 1, n do
+            if not used[s] and ready(stops[s], used) then
+                maybeYield()
+                local pos = {}
+                for k = 1, #order do pos[order[k]] = k end
+                local from, hi = lo, #order + 1
+                for _, r in ipairs(stops[s].after or {}) do from = math.max(from, pos[r] + 1) end
+                for k = 1, #order do
+                    for _, r in ipairs(stops[order[k]].after or {}) do
+                        if r == s and k < hi then hi = k end
+                    end
+                end
+                if from > hi then return nil end
+                local bestK, bestD = from, huge
+                for k = from, hi do
+                    local a, b = point(k - 1), (k <= #order) and point(k) or nil
+                    local d = D(a, rep[s]) + (b and (D(rep[s], b) - D(a, b)) or 0)
+                    if d < bestD then bestK, bestD = k, d end
+                end
+                table.insert(order, bestK, s)
+                used[s], placed = true, true
+            end
+        end
+        if not placed then return nil end
+    end
+    return order
+end
+
+local function legsOf(input, order)
+    local _, chosen, hearthAt = evalOrder(input, order, true)
+    local legs = {}
+    for i, s in ipairs(order) do
+        legs[i] = { stop = s, cand = chosen[i], viaHearth = i == hearthAt, cost = 0 }
+    end
+    return legs, Solver.FillCosts(input, legs)
+end
+
+-- The solved legs and total, or the seed's when they save no more than seedSlack over it.
+-- input.prefer's slack isn't added to seedSlack: an order that left the preferred stop for a better
+-- one has beaten that slack already, and one that goes there isn't given up for the seed.
+function Solver.KeepSeed(input, legs, total)
+    local order = input.seed and (input.seedSlack or 0) > 0 and seedOrder(input)
+    if not order then return legs, total end
+    local p = input.prefer
+    if p and legs[1].stop == p.stop and order[1] ~= p.stop then return legs, total end
+    local kept, cost = legsOf(input, order)
+    if cost - total > input.seedSlack then return legs, total end
+    return kept, cost
+end
+
 function Solver.SolveHeuristic(input)
     local stops = input.stops
     local n = #stops
@@ -379,44 +475,72 @@ function Solver.SolveHeuristic(input)
     local fixed = input.fixedFirst
     local lo = fixed and 2 or 1
 
-    local function nearestCand(s, from)
-        local best, bp = huge, nil
-        for _, p in ipairs(stops[s].cands) do
-            local d = D(from, p)
-            if d < best then best, bp = d, p end
-        end
-        return bp
-    end
-
-    local function ready(s, used)
-        local a = stops[s].after
-        if a then
-            for _, r in ipairs(a) do if not used[r] then return false end end
-        end
-        return true
-    end
-
     local function nearestNeighbour(first)
         local order, used = {}, {}
         local cur = start
-        if first then order[1] = first; used[first] = true; cur = nearestCand(first, start) end
+        if first then order[1] = first; used[first] = true; cur = nearestCand(D, stops[first], start) end
         while #order < n do
             local best, bs = huge, nil
             for s = 1, n do
-                if not used[s] and ready(s, used) then
-                    local d = D(cur, nearestCand(s, cur))
+                if not used[s] and ready(stops[s], used) then
+                    local d = D(cur, nearestCand(D, stops[s], cur))
                     if d < best then best, bs = d, s end
                 end
             end
             order[#order + 1] = bs
             used[bs] = true
-            cur = nearestCand(bs, cur)
+            cur = nearestCand(D, stops[bs], cur)
         end
         return order
     end
 
+    -- near[s][t]: t is among s's nearest stops, straight line between their nearest candidates.
+    -- Each pair is measured once, and each stop keeps only its K nearest, by insertion.
+    local near
+    if n > Solver.FULL_SEARCH_STOPS then
+        local K = Solver.NEIGHBOURS
+        local cc = input.continentCost or 2500
+        local bestT, bestD = {}, {}
+        for s = 1, n do bestT[s], bestD[s] = {}, {} end
+        local function keep(s, t, d)
+            local ts, ds = bestT[s], bestD[s]
+            local m = #ts
+            if m == K and d >= ds[m] then return end
+            local k = (m < K) and m + 1 or m
+            while k > 1 and ds[k - 1] > d do
+                ts[k], ds[k] = ts[k - 1], ds[k - 1]
+                k = k - 1
+            end
+            ts[k], ds[k] = t, d
+        end
+        for s = 1, n do
+            maybeYield()
+            for t = s + 1, n do
+                local d = huge
+                for _, a in ipairs(stops[s].cands) do
+                    for _, b in ipairs(stops[t].cands) do
+                        local x = dist(a, b, cc)
+                        if x < d then d = x end
+                    end
+                end
+                keep(s, t, d)
+                keep(t, s, d)
+            end
+        end
+        near = {}
+        for s = 1, n do
+            local set = {}
+            for _, t in ipairs(bestT[s]) do set[t] = true end
+            near[s] = set
+        end
+    end
+    local function close(a, b) return near[a][b] or near[b][a] end
+
     local hearth = input.hearth
     local hearthCost = input.hearthCost or 150
+    local clock, deadline = input.clock, nil
+    if clock and input.timeLimit then deadline = clock() + input.timeLimit end
+    local function late() return deadline ~= nil and clock() > deadline end
 
     -- A move only changes the order from some position on, so the layers before it are kept
     -- (pts/c0/c1[k]: state after k stops, valid up to `valid`) and only the rest is rescored.
@@ -466,29 +590,37 @@ function Solver.SolveHeuristic(input)
 
         local best = score(1)
         local improved, rounds = true, 0
-        while improved and rounds < 30 do
+        -- Out of time: stop between moves, so the order is always a whole one.
+        local stopped = false
+        while improved and rounds < 30 and not stopped do
             improved, rounds = false, rounds + 1
             for i = lo, n - 1 do
                 maybeYield()
+                if late() then stopped = true; break end
                 for j = i + 1, n do
-                    local a, b = i, j
-                    while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
-                    local c = score(i)
-                    if c < best - 1e-6 then
-                        best, improved = c, true
-                        changedFrom(i)
-                    else
-                        a, b = i, j
+                    -- Reversing i..j joins order[i - 1] to order[j] and order[i] to order[j + 1].
+                    if not near or i == lo or close(order[i - 1], order[j]) or (j < n and close(order[i], order[j + 1])) then
+                        local a, b = i, j
                         while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
+                        local c = score(i)
+                        if c < best - 1e-6 then
+                            best, improved = c, true
+                            changedFrom(i)
+                        else
+                            a, b = i, j
+                            while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
+                        end
                     end
                 end
             end
             for i = lo, n do
                 maybeYield()
+                if stopped or late() then stopped = true; break end
                 local t = table.remove(order, i)
                 local bestJ, bestC = nil, best - 1e-6
                 for j = lo, n do
-                    if j ~= i then
+                    -- At j, t sits between order[j - 1] and order[j] (the order without t).
+                    if j ~= i and (not near or j == lo or close(t, order[j - 1]) or (order[j] and close(t, order[j]))) then
                         table.insert(order, j, t)
                         local c = score(math.min(i, j))
                         if c < bestC then bestC, bestJ = c, j end
@@ -505,13 +637,15 @@ function Solver.SolveHeuristic(input)
         return order, best
     end
 
-    -- Starts: nearest neighbour from the player, plus nearest neighbour seeded with each of the
-    -- stops nearest to the player (bounded so large inputs stay fast).
+    -- Starts: the previous order when given, nearest neighbour from the player, plus nearest
+    -- neighbour seeded with each of the stops nearest to the player (bounded so large inputs stay
+    -- fast). Past the time limit no further start is tried.
+    local seeded = input.seed and seedOrder(input)
     local seeds = { false }
     if not fixed then
         local byDist = {}
         for s = 1, n do
-            if ready(s, {}) then byDist[#byDist + 1] = { s = s, d = D(start, nearestCand(s, start)) } end
+            if ready(stops[s], {}) then byDist[#byDist + 1] = { s = s, d = D(start, nearestCand(D, stops[s], start)) } end
         end
         table.sort(byDist, function(a, b) return a.d < b.d end)
         for i = 1, math.min(#byDist, n <= 20 and 5 or 2) do seeds[#seeds + 1] = byDist[i].s end
@@ -519,7 +653,9 @@ function Solver.SolveHeuristic(input)
     end
 
     local bestOrder, bestCost = nil, huge
+    if seeded then bestOrder, bestCost = localSearch(seeded) end
     for _, seed in ipairs(seeds) do
+        if bestOrder and late() then break end
         local o = nearestNeighbour(fixed or seed or nil)
         local res, c = localSearch(o)
         if c < bestCost then
@@ -529,13 +665,7 @@ function Solver.SolveHeuristic(input)
         end
     end
 
-    local _, chosen, hearthAt = evalOrder(input, bestOrder, true)
-    local legs = {}
-    for i = 1, n do
-        legs[i] = { stop = bestOrder[i], cand = chosen[i], viaHearth = (i == hearthAt), cost = 0 }
-    end
-    local total = Solver.FillCosts(input, legs)
-    return legs, total
+    return legsOf(input, bestOrder)
 end
 
 return Solver

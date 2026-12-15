@@ -191,7 +191,7 @@ local function buildPage(p, isMain)
 
     y = y - 14
     if isMain then
-        local plan = button(content, L["Re-plan route now"], 160, function() ns.Route.Plan("settings panel") end)
+        local plan = button(content, L["Re-plan route now"], 160, function() ns.Route.Replan("settings panel") end)
         plan:SetPoint("TOPLEFT", 16, y)
         local tips = button(content, L["Show tips in chat"], 160, function() SlashCmdList.QUESTRUNNER("tips") end)
         tips:SetPoint("LEFT", plan, "RIGHT", 10, 0)

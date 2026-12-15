@@ -58,7 +58,8 @@ QuestRunner/              the addon; this folder is what ships
                           from Questie), Settings, Util (pure text/geometry helpers), Solver,
                           QuestLog, Stops, Objectives, Hearth, Flights (travel network + costs),
                           Walks (Shortest Path Forever's walking distances and paths, optional),
-                          Goal (dungeon prep: pickups, chains, entrance), Route (planner),
+                          Goal (dungeon prep: pickups, chains, entrance), Zone (questing in a
+                          zone: its pickups in a level range), Route (planner),
                           Slash (/qr, first-login tips)
   UI/                     Common (shared stop tooltip, next-action text, alerts output), Menu
                           (right-click menus), MapLines (world map), Minimap, Nav (arrow),
@@ -108,7 +109,7 @@ dist/  .venv/            local, untracked
   `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
   walking paths, or a new bend for the arrow), `DATA_READY` (the
   quest data can be read), `GOAL_CHANGED` (event `"changed"|"cleared"|"ready"`, state; the dungeon
-  goal) and `DUNGEONS_READY` (quests are indexed by dungeon). UI modules listen for `ROUTE_UPDATED`
+  goal or the zone goal) and `DUNGEONS_READY` (quests are indexed by dungeon and by zone). UI modules listen for `ROUTE_UPDATED`
   and never call the planner's internals.
 - **Errors are contained.** Event handlers and message listeners run under `pcall`, and errors
   are reported once per message to chat and to `geterrorhandler()`. Keep new handlers going
@@ -131,9 +132,11 @@ dist/  .venv/            local, untracked
   finisher or objective target, looked up in QuestData, which reads Questie's database, with candidate positions for every spawn) → Flights (cost
   function over the travel network) → Solver (ordering) → Route publishes `ROUTE_UPDATED`.
   A dungeon goal (`Core/Goal.lua`) adds pickup stops, forces its quests' objectives, and adds the
-  entrance as a stop after every other one.
+  entrance as a stop after every other one. A zone goal (`Core/Zone.lua`) adds pickup stops for a
+  zone's quests in a level range and forces its quests' objectives.
   Route runs the solver in a coroutine on an `OnUpdate` frame with a per-frame time budget
-  (`Solver.Yield`), so a big solve never freezes the client.
+  (`Solver.Yield`), so a big solve never freezes the client, and a time limit per solve
+  (`Route.SOLVE_LIMIT_MS`). Each solve starts from the last route's order (`seed`).
 - **The solver is pure Lua.** `Core/Solver.lua` (and `Core/Util.lua`) must not call any game
   API. That is what lets `tests/test_solver.lua` and `tests/test_util.lua` run them under plain
   Lua 5.1. Keep game-specific logic out of it and

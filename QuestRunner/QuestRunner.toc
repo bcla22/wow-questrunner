@@ -31,6 +31,7 @@ Core\QuestLog.lua
 Core\Stops.lua
 Core\Objectives.lua
 Core\Goal.lua
+Core\Zone.lua
 Core\Hearth.lua
 Core\Flights.lua
 Core\Walks.lua

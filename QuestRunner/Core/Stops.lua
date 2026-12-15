@@ -13,6 +13,9 @@ local function friendly(fac, mine)
     return (not fac) or fac == "AH" or fac == mine
 end
 
+---Whether an NPC of this faction code ("A", "H", "AH" or nil) deals with the player.
+function Stops.Friendly(fac) return friendly(fac, ns.PlayerFactionCode()) end
+
 local function addCandidates(out, points, kind, id, name, dungeon)
     local HBD = ns.HBD
     for map, coords in pairs(points or {}) do

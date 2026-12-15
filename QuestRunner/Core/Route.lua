@@ -11,6 +11,11 @@ Route.HEARTH_COST = 20
 Route.CONTINENT_COST = 300
 -- The objective area you're working in stays first unless another order saves more than this.
 Route.HOLD_SLACK = 45
+-- A re-plan keeps the previous order unless another saves more than this, so the route doesn't
+-- reshuffle over a few seconds.
+Route.SEED_SLACK = 20
+-- CPU milliseconds one solve may spend improving its order (spread over frames).
+Route.SOLVE_LIMIT_MS = 1000
 local AREA_SLACK = 20 -- yd past an area's radius that still count as in it
 local FRAME_BUDGET_MS = 8
 
@@ -39,6 +44,8 @@ Route.progress = { done = {}, doneKeys = {}, turnedIn = 0, objectives = 0, xp = 
 
 -- Quests skipped until /reload or "Restore skipped stops": questID -> title.
 Route.userSkipped = {}
+-- Pickups their quest giver didn't offer when you talked to it, until /reload: questID -> true.
+Route.notOffered = {}
 
 local function legCount(r) return r and #r.legs or 0 end
 
@@ -48,8 +55,11 @@ local function stopKeys(r)
     return keys
 end
 
+local running = false -- a run is on: see Route.progress
+
 local warnedContinent = {}
-local function publish(route)
+-- `unsettled`: a plan follows (a conversation is open), so an empty route doesn't end the run yet.
+local function publish(route, unsettled)
     for _, c in ipairs(route and route.flightsUnknownOn or {}) do
         if not warnedContinent[c] then
             warnedContinent[c] = true
@@ -58,7 +68,7 @@ local function publish(route)
     end
     local P = Route.progress
     local old = Route.current
-    local starting = legCount(old) == 0 and legCount(route) > 0
+    local starting = not running and legCount(route) > 0
     if starting then
         wipe(P.done)
         wipe(P.doneKeys)
@@ -72,7 +82,8 @@ local function publish(route)
         ch.at = GetTime()
         route.change = ch
     end
-    local finished = route and legCount(route) == 0 and legCount(old) > 0 and P.turnedIn + P.objectives > 0
+    local finished = running and route and legCount(route) == 0 and not unsettled and P.turnedIn + P.objectives > 0
+    if legCount(route) > 0 then running = true elseif not unsettled then running = false end
     Route.current = route
     if starting then P.planned = Route.RemainingTime() end
     if route and route.change then route.change.newTime = Route.RemainingTime() end
@@ -103,7 +114,7 @@ end
 -- finished run's totals stay as its summary said.
 local function recordTurnIn(questID, xp, money)
     local r = Route.current
-    if not questID or legCount(r) == 0 then return end
+    if not (questID and running) then return end
     local P = Route.progress
     local cx, cm = QL.Rewards(questID)
     P.turnedIn = P.turnedIn + 1
@@ -248,6 +259,7 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
             end
             merged.goal = merged.goal or stop.goal
             merged.goalAreas = merged.goalAreas or stop.goalAreas
+            merged.zoneGoal = merged.zoneGoal or stop.zoneGoal
             if last.stop.kind == "pickup" or (stop.kind ~= "pending" and stop.kind ~= "pickup") then
                 merged.key = stop.key
             end
@@ -281,9 +293,29 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
     }
 end
 
--- The dungeonOnly setting, once a dungeon goal's quests are known.
-local function onlyGoal(goalState)
-    return S:Get("dungeonOnly") and goalState ~= nil and not goalState.loading
+-- The dungeonOnly or zoneOnly setting, once that goal's quests are known.
+local function onlyGoal()
+    local g, z = ns.Goal.state, ns.Zone.state
+    return (S:Get("dungeonOnly") and g ~= nil and not g.loading) or (S:Get("zoneOnly") and z ~= nil and not z.loading) or false
+end
+
+-- The quests the goals always route: { [questId] = true }, their quests in the log. Set by each plan.
+local lastForce = {}
+local function goalForce()
+    local g, z = ns.Goal.state, ns.Zone.state
+    local gf, zf = g and g.force, z and z.force
+    if not (zf and next(zf)) then return gf or {} end
+    if not (gf and next(gf)) then return zf end
+    local both = {}
+    for id in pairs(gf) do both[id] = true end
+    for id in pairs(zf) do both[id] = true end
+    return both
+end
+
+-- With a goal, the quest log's size matters too: it decides how many pickups fit.
+local function goalSignature(inLog, count)
+    if not inLog then inLog, count = QL.InLogSet() end
+    return ns.Goal.Signature(inLog) .. "|" .. ns.Zone.Signature(inLog) .. "|" .. count
 end
 
 local function goalOnly(list, force)
@@ -300,7 +332,43 @@ local function routedOpen(mode, force, only)
     return goalOnly((QL.GetOpen(force)), force), {}
 end
 
-function Route.Plan(reason, fixedFirstKey)
+-- The previous route's order as stop indices of a new input, for the solver's seed.
+local function seedFrom(old, stops)
+    if not old or #old.legs == 0 then return nil end
+    local index = {}
+    for i, st in ipairs(stops) do index[st.key] = i end
+    local seed = {}
+    for _, leg in ipairs(old.legs) do
+        local i = index[leg.stop.key]
+        if i then seed[#seed + 1] = i end
+    end
+    return #seed > 0 and seed or nil
+end
+
+-- Pickups at an NPC you also turn quests in to (or pick others up from) are one stop for the
+-- solver, not several.
+local function mergePickups(stops, pickups)
+    local byKey = {}
+    for _, st in ipairs(stops) do if st.fkey then byKey[st.fkey] = st end end
+    for _, p in ipairs(pickups) do
+        local st = byKey[p.fkey]
+        if st then
+            st.pickups = st.pickups or {}
+            for _, q in ipairs(p.pickups) do st.pickups[#st.pickups + 1] = q end
+            st.goal, st.goalAreas, st.zoneGoal = st.goal or p.goal, st.goalAreas or p.goalAreas, st.zoneGoal or p.zoneGoal
+        else
+            stops[#stops + 1] = p
+            byKey[p.fkey] = p
+        end
+    end
+end
+
+---A plan the player asked for: the best order from scratch, not one kept close to the last.
+function Route.Replan(reason)
+    Route.Plan(reason, nil, true)
+end
+
+function Route.Plan(reason, fixedFirstKey, fresh)
     if not S:Get("enabled") then Route.Clear(); return end
     if ns.Flights.OnTaxi() then
         -- Mid-flight positions are not useful; plan again on landing.
@@ -317,10 +385,15 @@ function Route.Plan(reason, fixedFirstKey)
 
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
 
-    local goalState, goalStops, entrances = ns.Goal.Build(pinst)
-    local force = goalState and goalState.force or {}
-    lastGoalSig = ns.Goal.Signature(goalState and goalState.inLog)
-    lastGoalActive = goalState ~= nil
+    local player = ns.Goal.NewPlayer()
+    local goalState, goalStops, entrances = ns.Goal.Build(pinst, player)
+    local used = 0
+    for _, st in ipairs(goalStops) do used = used + #st.pickups end
+    local zoneState, zoneStops = ns.Zone.Build(px, py, pinst, player, goalState and goalState.questFor, used)
+    local force = goalForce()
+    lastForce = force
+    lastGoalSig = goalSignature(player.inLog, player.count)
+    lastGoalActive = goalState ~= nil or zoneState ~= nil
 
     local ready, _, hidden = QL.GetReady(force)
     local allReady = ready
@@ -338,7 +411,7 @@ function Route.Plan(reason, fixedFirstKey)
     Route.waitingForPosition = false
 
     local mode = S:Get("objectives")
-    local only = onlyGoal(goalState)
+    local only = onlyGoal()
     local open, openHidden = routedOpen(mode, force, only)
     lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
     lastProgressSig = QL.ProgressSignature(open)
@@ -354,7 +427,8 @@ function Route.Plan(reason, fixedFirstKey)
     end
     if only then ready = goalOnly(ready, force) end
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
-    for _, st in ipairs(goalStops) do stops[#stops + 1] = st end
+    mergePickups(stops, goalStops)
+    mergePickups(stops, zoneStops)
     -- The entrances come after every other stop; in the order the dungeons were picked, unless
     -- the dungeonOrder setting lets the solver choose.
     local picked = S:Get("dungeonOrder") ~= "fastest"
@@ -377,17 +451,24 @@ function Route.Plan(reason, fixedFirstKey)
     local hearth, hearthWhy = ns.Hearth.GetUsable()
     local cost, explain = ns.Flights.MakeCost(Route.CONTINENT_COST)
     Route.costFn = cost
+    -- The solver's clock: only the time spent in the solve itself, not the frames in between.
+    -- (Never negative: another addon can reset the profile timer.)
+    local spent, frameStart = 0, nil
+    local function solveClock() return spent + math.max(0, debugprofilestop() - frameStart) end
     local input = {
         start = { x = px, y = py, inst = pinst }, stops = withEntrance(stops),
         hearth = hearth, hearthWhy = hearthWhy,
         hearthCost = Route.HEARTH_COST, continentCost = Route.CONTINENT_COST,
         cost = cost, explain = explain,
+        clock = solveClock, timeLimit = Route.SOLVE_LIMIT_MS, seedSlack = Route.SEED_SLACK,
     }
+    local old = not fresh and Route.current or nil
     local function fixFirst(inp)
         inp.fixedFirst = nil
         if fixedFirstKey then
             for i, st in ipairs(inp.stops) do if st.key == fixedFirstKey then inp.fixedFirst = i end end
         end
+        inp.seed = seedFrom(old, inp.stops)
     end
     fixFirst(input)
 
@@ -400,9 +481,11 @@ function Route.Plan(reason, fixedFirstKey)
         result.openHidden = openHidden
         result.fixedFirstKey = fixedFirstKey
         result.goal = goalState
+        result.zone = zoneState
         ns.Debug(("planned (%s): %d stops, %ds, %s"):format(reason or "?", #legs, total, method))
         publish(result)
         ns.Goal.AfterPlan(goalState)
+        ns.Zone.AfterPlan(zoneState)
     end
     if #input.stops == 0 and #open == 0 then
         finish(input, {}, 0, "empty")
@@ -413,6 +496,8 @@ function Route.Plan(reason, fixedFirstKey)
         local groups, objLeft = {}, {}
         if #open > 0 then groups, objLeft = ns.Objectives.Build(open, pinst, force) end
         local legs, total, method = {}, 0, "empty"
+        -- The first solve only helps choose objectives: a quarter of the time.
+        if #groups > 0 then input.timeLimit = Route.SOLVE_LIMIT_MS / 4 end
         if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
         if #groups == 0 then return input, legs, total, method, objLeft end
 
@@ -431,9 +516,13 @@ function Route.Plan(reason, fixedFirstKey)
                 copy.detour = c.detour
                 copy.chosenBy = c.forced and "goal" or mode
                 if c.forced then
-                    local area = goalState.questFor[c.group.quest.questID]
-                    copy.goal = goalState.names[area] or goalState.name
-                    copy.goalAreas = { area }
+                    local area = goalState and goalState.questFor[c.group.quest.questID]
+                    if area then
+                        copy.goal = goalState.names[area] or goalState.name
+                        copy.goalAreas = { area }
+                    elseif zoneState then
+                        copy.zoneGoal = zoneState.name
+                    end
                 end
                 all[#all + 1] = copy
                 if st.kind == "pending" then copy.after = objIdx else objIdx[#objIdx + 1] = #all end
@@ -442,12 +531,12 @@ function Route.Plan(reason, fixedFirstKey)
         local input2 = {}
         for k, v in pairs(input) do input2[k] = v end
         input2.stops = withEntrance(all)
+        input2.timeLimit = Route.SOLVE_LIMIT_MS
         fixFirst(input2)
         if not input2.fixedFirst then input2.prefer = heldStop(input2) end
         legs, total, method = ns.Solver.Solve(input2)
         return input2, legs, total, method, objLeft
     end)
-    local frameStart
     local function yieldHook()
         if debugprofilestop() - frameStart > FRAME_BUDGET_MS then coroutine.yield() end
     end
@@ -455,6 +544,7 @@ function Route.Plan(reason, fixedFirstKey)
         frameStart = debugprofilestop()
         ns.Solver.Yield = yieldHook
         local ok, inp, legs, total, method, objLeft = coroutine.resume(co)
+        spent = solveClock()
         ns.Solver.Yield = nil
         if not ok then
             cancelSolve()
@@ -509,7 +599,7 @@ function Route.Prune(readySet)
         end
     end
     r.legs = legs
-    publish(r)
+    publish(r, Route.Talking())
 end
 
 function Route.Next()
@@ -680,16 +770,32 @@ end
 
 -- Change detection -----------------------------------------------------------------------
 
+---True while a conversation window (gossip, quest, Immersion's) is open.
+function Route.Talking()
+    local function open(f) return f and f:IsVisible() end
+    return open(GossipFrame) or open(QuestFrame) or open(ImmersionFrame) or false
+end
+
+-- Talking to an NPC, quests are taken and handed in in bursts: the route only drops what's done,
+-- and plans once the window closes. `pending`: a reason to plan then, or true to look again.
+local pending
+
 local function onQuestsChanged()
     if not S:Get("enabled") then return end
-    local force = ns.Goal.state and ns.Goal.state.force or {}
+    local force = lastForce
     local ready, set, hidden = QL.GetReady(force)
+    if Route.Talking() then
+        pending = pending or true
+        recordObjectives() -- before the prune drops them
+        Route.Prune(set)
+        return
+    end
     local sig = QL.Signature(ready)
     local hiddenSig = QL.Signature(hidden)
 
-    -- The dungeon goal: taking, finishing or handing in one of its quests plans again.
+    -- The goals: taking, finishing or handing in one of their quests plans again.
     if lastGoalActive then
-        local goalSig = ns.Goal.Signature()
+        local goalSig = goalSignature()
         if goalSig ~= lastGoalSig then
             lastGoalSig = goalSig
             recordObjectives()
@@ -701,7 +807,7 @@ local function onQuestsChanged()
     -- Open quest objectives: finishing one (or adding, dropping, ticking a quest) re-plans; a kill
     -- that only moves a count refreshes the displays.
     if S:Get("objectives") ~= "off" or lastGoalActive then
-        local open, openHidden = routedOpen(S:Get("objectives"), force, onlyGoal(ns.Goal.state))
+        local open, openHidden = routedOpen(S:Get("objectives"), force, onlyGoal())
         local openSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
         local progressSig = QL.ProgressSignature(open)
         if openSig ~= lastOpenSig then
@@ -748,13 +854,27 @@ local function onQuestsChanged()
 end
 local throttledQuestsChanged = ns.Throttle(0.5, onQuestsChanged)
 
+---Plans once the conversation window closes (now, if none is open).
+function Route.PlanAfterTalk(reason)
+    if Route.Talking() then pending = reason else Route.Plan(reason) end
+end
+
+local function onTalkClosed()
+    ns.After(1, function()
+        if Route.Talking() or not pending then return end
+        local why = pending
+        pending = nil
+        if why == true then onQuestsChanged() else Route.Plan(why) end
+    end)
+end
+
 -- Settings that change what the route contains or how legs are priced.
 local REPLAN_KEYS = {
     ["*"] = true, enabled = true, respectTracking = true, crossContinent = true, includeDungeons = true,
     useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
     walkingPaths = true,
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
-    dungeonOrder = true, dungeonOnly = true,
+    dungeonOrder = true, dungeonOnly = true, zoneAbove = true, zoneBelow = true, zoneOnly = true,
 }
 
 ns.On("INIT", function()
@@ -768,11 +888,11 @@ ns.On("LOGIN", function()
         recordTurnIn(questID, xp, money)
         throttledQuestsChanged()
     end)
-    -- A level gained can make a dungeon goal's quest available: plan again (UnitLevel catches up
+    -- A level gained can make a goal's quest available: plan again (UnitLevel catches up
     -- a moment after the event).
     ns.RegisterEvent("PLAYER_LEVEL_UP", function()
         ns.After(1, function()
-            if S:Get("enabled") and ns.Goal.Get() then Route.Plan("level up") end
+            if S:Get("enabled") and (ns.Goal.Get() or ns.Zone.Get()) then Route.Plan("level up") end
         end)
     end)
     ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
@@ -783,6 +903,8 @@ ns.On("LOGIN", function()
             end
         end)
     end)
+    ns.RegisterEvent("GOSSIP_CLOSED", onTalkClosed)
+    ns.RegisterEvent("QUEST_FINISHED", onTalkClosed)
     ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
         if Route.waitingForPosition and S:Get("enabled") then Route.Plan("zoned") end
     end)
@@ -839,7 +961,7 @@ ns.On("GOAL_CHANGED", function(event)
 end)
 
 ns.On("DUNGEONS_READY", function()
-    if S:Get("enabled") and ns.Goal.Get() then Route.Plan("dungeon quests read") end
+    if S:Get("enabled") and (ns.Goal.Get() or ns.Zone.Get()) then Route.Plan("quest index read") end
 end)
 
 ns.On("FLIGHT_LANDED", function()

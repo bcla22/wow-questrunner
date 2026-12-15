@@ -7,6 +7,7 @@ local HELP = {
     L["/qr list - show/hide the turn-in tracker"],
     L["/qr objectives [off|along|all] - open quest objectives in the route"],
     L["/qr dungeon [name|remove name|off] - prepare for dungeons: list them, add one, take one off, or stop"],
+    L["/qr zone [name|here|off] - quest in a zone: list the zones with quests for you, pick one (or the one you're in), or stop"],
     L["/qr config [page] - open the settings (pages: %s)"],
     L["/qr set <key> <value> - change a setting (/qr get lists keys)"],
     L["/qr get [key|page] - show settings, all or one page"],
@@ -25,18 +26,17 @@ local function pageKeys()
     return table.concat(keys, ", ")
 end
 
-local function findOne(text, message)
-    local found = ns.Goal.Find(text)
+local function findOne(text, found, several, missing)
     if #found == 1 then return found[1] end
     if #found == 0 then
-        ns.Print(L["no dungeon called \"%s\". /qr dungeon lists the ones with quests for you."]:format(text))
+        ns.Print(missing:format(text))
     else
         local names = {}
         for i, f in ipairs(found) do
             if i > 8 then names[#names + 1] = "..."; break end
             names[#names + 1] = f.name
         end
-        ns.Print(message:format(text, table.concat(names, L[", "])))
+        ns.Print(several:format(text, table.concat(names, L[", "])))
     end
     return nil
 end
@@ -54,7 +54,9 @@ local function dungeonCommand(rest)
     end
     local removeWhat = rest:match("^[Rr][Ee][Mm][Oo][Vv][Ee]%s+(.+)$")
     if removeWhat then
-        local d = findOne(removeWhat, L["several dungeons match \"%s\": %s. Type more of the name to take it off."])
+        local d = findOne(removeWhat, Goal.Find(removeWhat),
+            L["several dungeons match \"%s\": %s. Type more of the name to take it off."],
+            L["no dungeon called \"%s\". /qr dungeon lists the ones with quests for you."])
         if d and not Goal.Remove(d.areaId) then ns.Print(L["you are not preparing for %s."]:format(d.name)) end
         return
     end
@@ -79,8 +81,47 @@ local function dungeonCommand(rest)
         end
         return
     end
-    local d = findOne(rest, L["several dungeons match \"%s\": %s. Type more of the name to pick one."])
+    local d = findOne(rest, Goal.Find(rest), L["several dungeons match \"%s\": %s. Type more of the name to pick one."],
+        L["no dungeon called \"%s\". /qr dungeon lists the ones with quests for you."])
     if d and not Goal.Add(d.areaId) then ns.Print(L["already preparing for %s."]:format(d.name)) end
+end
+
+local function zoneCommand(rest)
+    local Zone = ns.Zone
+    local arg = rest:lower()
+    if arg == "off" or arg == "stop" or arg == "none" then
+        if not Zone.Stop() then ns.Print(L["you are not questing in a zone."]) end
+        return
+    end
+    if not ns.QuestData.ready then
+        ns.Print(L["Questie's data isn't ready yet; try again in a moment."])
+        return
+    end
+    if not ns.QuestData.AllZoneQuests() then
+        ns.Print(L["still reading Questie's quests; try again in a moment."])
+        return
+    end
+    if arg == "" then
+        local z = Zone.Get()
+        if z then ns.Print(L["questing in %s (/qr zone off to stop)."]:format(Zone.Name(z.map))) end
+        local list = Zone.List()
+        ns.Print(L["zones with quests in your level range (/qr zone <name>, or /qr zone here):"])
+        for i, e in ipairs(list) do
+            if i > Zone.LIST_MAX + 1 then break end
+            ns.Print((e.here and L["- %s: %s (here)"] or L["- %s: %s"]):format(Zone.Label(e), ns.Util.Plural(e.total, "quest")))
+        end
+        return
+    end
+    local map, name
+    if arg == "here" then
+        map = Zone.Here()
+        name = map and Zone.Name(map)
+    else
+        local z = findOne(rest, Zone.Find(rest), L["several zones match \"%s\": %s. Type more of the name to pick one."],
+            L["no zone called \"%s\" has quests. /qr zone lists the ones with quests for you."])
+        map, name = z and z.map, z and z.name
+    end
+    if map and not Zone.Start(map) then ns.Print(L["already questing in %s."]:format(name)) end
 end
 
 local function dataLine()
@@ -134,6 +175,14 @@ local function dumpRoute()
             ns.Print("goal quest left out:", l.title, "[" .. l.questID .. "]", l.dungeon and ("(" .. l.dungeon .. ")") or "", "-", l.reason)
         end
     end
+    local z = r.zone
+    if z then
+        ns.Print(("zone goal: %s [map %d], levels %s-%d, %d to pick up, %d open%s%s"):format(z.name, z.map,
+            tostring(z.low or "any"), z.high, z.planned or 0, z.have, z.loading and " (reading quests)" or "",
+            z.logFull and " (quest log full)" or ""))
+        for _, l in ipairs(z.left) do ns.Print("zone quest left out:", l.title, "[" .. l.questID .. "] -", l.reason) end
+    end
+    for id in pairs(ns.Route.notOffered) do ns.Print("not offered by its quest giver:", "[" .. id .. "]") end
     for _, q in ipairs(r.unknown or {}) do ns.Print("not in data:", q.title, "[" .. q.questID .. "]") end
     for _, q in ipairs(r.hidden or {}) do ns.Print("unticked in quest log (left out):", q.title, "[" .. q.questID .. "]") end
     for _, s in ipairs(r.skipped or {}) do ns.Print("skipped:", s.quest.title, "[" .. s.quest.questID .. "] -", s.reason) end
@@ -257,7 +306,7 @@ SlashCmdList.QUESTRUNNER = function(msg)
         S:Set("enabled", cmd == "on")
         ns.Print(cmd == "on" and L["enabled."] or L["disabled."])
     elseif cmd == "plan" then
-        ns.Route.Plan("slash command")
+        ns.Route.Replan("slash command")
     elseif cmd == "objectives" or cmd == "obj" then
         local v = rest:lower()
         if v == "" then
@@ -268,6 +317,8 @@ SlashCmdList.QUESTRUNNER = function(msg)
         else ns.Print(L["use /qr objectives off, along or all"]) end
     elseif cmd == "dungeon" or cmd == "dungeons" or cmd == "prepare" then
         dungeonCommand(rest)
+    elseif cmd == "zone" or cmd == "zones" then
+        zoneCommand(rest)
     elseif cmd == "list" or cmd == "tracker" then
         ns.Tracker.Toggle()
     elseif cmd == "config" or cmd == "options" then

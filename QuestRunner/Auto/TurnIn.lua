@@ -185,14 +185,9 @@ end
 
 -- Conversation lifecycle ------------------------------------------------------------------
 
-local function windowsClosed()
-    local function open(f) return f and f:IsVisible() end
-    return not (open(GossipFrame) or open(QuestFrame) or open(ImmersionFrame))
-end
-
 local function onClosed()
     ns.After(0.5, function()
-        if windowsClosed() then
+        if not ns.Route.Talking() then
             wipe(attempted)
             sessionActive = true
         end

@@ -35,6 +35,24 @@ local FQ = {
         [46] = { name = "Forbidden Tome", startedBy = { { 112 } }, requiredLevel = 20, zoneOrSort = 99 },
         -- A lower dungeon (area 98, "Lower Vault"), listed before Test Depths.
         [47] = { name = "Vault Key", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 15, questLevel = 18, zoneOrSort = 98 },
+        -- The zone goal, in Elwynn (the player is level 30, grey below 24): 60 and 61 from one NPC, 66
+        -- after 60; 62 is too high, 63 grey, 64 repeatable, 65 elite, 67's giver won't offer it, 68 is
+        -- the Horde's. Durotar's only quest, 70, is grey. 69's giver stands in a mine inside Elwynn.
+        [60] = { name = "Gnoll Menace", startedBy = { { 120 } }, finishedBy = { { 120 } }, requiredLevel = 26, questLevel = 30,
+            zoneOrSort = 12, objectives = { { { 202, "Gnoll slain" } } } },
+        [61] = { name = "Bandit Camp", startedBy = { { 120 } }, finishedBy = { { 121 } }, requiredLevel = 28, questLevel = 31, zoneOrSort = 40 },
+        [62] = { name = "Ogre Chief", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 30, questLevel = 34, zoneOrSort = 12 },
+        [63] = { name = "Old Errand", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 15, questLevel = 18, zoneOrSort = 12 },
+        [64] = { name = "Daily Hides", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 25, questLevel = 29, zoneOrSort = 12 },
+        [65] = { name = "Gnoll Warlord", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 28, questLevel = 30, zoneOrSort = 12 },
+        [66] = { name = "Gnoll Menace II", startedBy = { { 120 } }, finishedBy = { { 120 } }, requiredLevel = 28, questLevel = 31,
+            preQuestSingle = { 60 }, zoneOrSort = 12 },
+        [67] = { name = "Missing Notice", startedBy = { { 122 } }, finishedBy = { { 122 } }, requiredLevel = 26, questLevel = 29, zoneOrSort = 12 },
+        [68] = { name = "Horde Business", startedBy = { { 123 } }, finishedBy = { { 123 } }, requiredLevel = 26, questLevel = 29, zoneOrSort = 12 },
+        [69] = { name = "Deep Ore", startedBy = { { 124 } }, finishedBy = { { 124 } }, requiredLevel = 26, questLevel = 30, zoneOrSort = 12 },
+        [72] = { name = "Elite Bounty", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 28, questLevel = 40, zoneOrSort = 12 },
+        [71] = { name = "Patrol Errand", startedBy = { { 125 } }, finishedBy = { { 125 } }, requiredLevel = 5, questLevel = 8, zoneOrSort = 14 },
+        [70] = { name = "Durotar Errand", startedBy = { { 103 } }, finishedBy = { { 103 } }, requiredLevel = 5, questLevel = 8, zoneOrSort = 14 },
     },
     npcs = {
         [100] = { name = "Marshal Dughan", friendlyToFaction = "A", spawns = { [12] = { { 50, 50 } } } },
@@ -48,6 +66,13 @@ local FQ = {
         [111] = { name = "Delver Ana", friendlyToFaction = "A", spawns = { [12] = { { 65, 45 } } } },
         [112] = { name = "Relic Seeker", friendlyToFaction = "A", spawns = { [12] = { { 30, 70 } } } },
         [201] = { name = "Crypt Rat", spawns = { [12] = { { 62, 42 }, { 63, 43 } } } },
+        [120] = { name = "Sergeant Gnollbane", friendlyToFaction = "A", spawns = { [12] = { { 40, 60 } } } },
+        [121] = { name = "Hunter Rowe", friendlyToFaction = "A", spawns = { [12] = { { 42, 61 } } } },
+        [122] = { name = "Town Crier", friendlyToFaction = "A", spawns = { [12] = { { 45, 55 } } } },
+        [123] = { name = "Horde Agent", friendlyToFaction = "H", spawns = { [12] = { { 46, 56 } } } },
+        [124] = { name = "Foreman Pick", friendlyToFaction = "A", spawns = { [13] = { { 50, 50 } } } },
+        [125] = { name = "Patroller", friendlyToFaction = "A", waypoints = { [14] = { { { 50, 50 }, { 51, 51 } } } } },
+        [202] = { name = "Gnoll", spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
     },
     objects = {}, items = {},
 }
@@ -91,7 +116,7 @@ local function questieFinishesLoading()
 end
 local modules = {
     ZoneDB = {
-        GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411 })[areaId] end,
+        GetUiMapIdByAreaId = function(_, areaId) return ({ [12] = 1429, [14] = 1411, [13] = 1430 })[areaId] end,
         GetDungeonLocation = function(_, areaId) return ({ [99] = { { 12, 70, 70 } }, [98] = { { 12, 20, 80 } } })[areaId] end,
         GetDungeons = function()
             return { [99] = { "Test Depths", nil, nil, { { 12, 70, 70 } } }, [98] = { "Lower Vault", nil, nil, { { 12, 20, 80 } } } }
@@ -101,7 +126,8 @@ local modules = {
         IsDungeonZone = function(areaId) return areaId == 99 or areaId == 98 end,
         GetParentZoneId = function() return nil end,
     },
-    QuestieDB = { IsDoable = function(id) return id ~= 46 end },
+    QuestieDB = { IsDoable = function(id) return id ~= 46 end,
+        IsRepeatable = function(id) return id == 64 end, IsGroupQuest = function(id) return id == 65 end },
     AutoQuesting = { private = { disallowedNPCs = { [666] = true }, disallowedQuests = { accept = {}, turnIn = { [777] = true } } } },
 }
 G.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
@@ -189,6 +215,26 @@ end
 
 local function legIndex(pred)
     for i, leg in ipairs(Route.current.legs) do if pred(leg) then return i, leg end end
+end
+-- The route as "kind:name, ...", for messages.
+local function kinds()
+    local out = {}
+    for i, leg in ipairs(Route.current.legs) do out[i] = (leg.stop.kind or "turnin") .. ":" .. leg.stop.name end
+    return table.concat(out, ", ")
+end
+-- The leg whose stop lists the quest under `field` ("quests" or "pickups"): index, leg.
+local function legWith(field, id)
+    for i, leg in ipairs(Route.current.legs) do
+        for _, q in ipairs(leg.stop[field] or {}) do if q.questID == id then return i, leg end end
+    end
+end
+local function picksUp(id) return legWith("pickups", id) end
+-- Puts a quest in the log (ready to turn in without objectives), or takes it out.
+local function take(id, title, objectives)
+    table.insert(H.quests, { questID = id, title = title, complete = objectives == nil, objectives = objectives or {} })
+end
+local function drop(id)
+    for i = #H.quests, 1, -1 do if H.quests[i].questID == id then table.remove(H.quests, i) end end
 end
 local function isFlight(l) return l.transit and l.transit.kind == "flight" end
 local function flightLeg() return select(2, legIndex(isFlight)) end
@@ -1857,9 +1903,10 @@ do
     check(#held.stop.cands == 2 and held.cand.x < 500,
         "the held stop keeps all its areas: " .. #held.stop.cands)
     check(fresh() == "o51.1", "also with no route yet, as at login: " .. tostring(first()))
-    Route.HOLD_SLACK = 0
+    local seedSlack = Route.SEED_SLACK
+    Route.HOLD_SLACK, Route.SEED_SLACK = 0, 0
     check(plan() == "o50.1", "unless the other order saves more than the slack: " .. tostring(first()))
-    Route.HOLD_SLACK = slack
+    Route.HOLD_SLACK, Route.SEED_SLACK = slack, seedSlack
     check(plan() == "o51.1", "started beats the current first stop: " .. tostring(first()))
     south.objectives[1].have = 0
     check(plan() == "o51.1", "the current first stop stays while you're in its area: " .. tostring(first()))
@@ -2042,17 +2089,6 @@ end
 -- entrance last; ready once everything is picked up; done at the entrance.
 do
     local Goal = ns.Goal
-    local function legOf(pred) return legIndex(pred) end
-    local function kinds()
-        local out = {}
-        for i, leg in ipairs(Route.current.legs) do out[i] = (leg.stop.kind or "turnin") .. ":" .. leg.stop.name end
-        return table.concat(out, ", ")
-    end
-    local function picksUp(id)
-        return legOf(function(l)
-            for _, q in ipairs(l.stop.pickups or {}) do if q.questID == id then return true end end
-        end)
-    end
     local function leftReason(id)
         for _, l in ipairs(Route.current.goal and Route.current.goal.left or {}) do
             if l.questID == id then return l.reason end
@@ -2062,7 +2098,7 @@ do
     S:Set("objectives", "off")
     H.Advance(2)
     check(ns.QuestData.DungeonQuestsReady(), "dungeon quests are indexed in the background")
-    check(G.QuestRunnerDB.dungeonQuests and G.QuestRunnerDB.dungeonQuests.list[99], "and cached")
+    check(G.QuestRunnerDB.questIndex and G.QuestRunnerDB.questIndex.dungeons[99], "and cached")
     local dq = ns.QuestData.DungeonQuests(99)
     check(dq and #dq == 5, "the dungeon's quests are found by zone (" .. tostring(dq and #dq) .. ")")
     local info = ns.Data.questInfo[41]
@@ -2111,7 +2147,7 @@ do
     check(H.Printed("dungeon goal: Test Depths") and H.Printed("goal quest left out: Depths Overlord"), "/qr debug shows the goal")
     G.SlashCmdList.QUESTRUNNER("dungeon off")
     H.Advance(1)
-    check(not G.QuestRunnerCharDB.goal and not legOf(function(l) return l.stop.kind == "entrance" or l.stop.pickups end),
+    check(not G.QuestRunnerCharDB.goal and not legIndex(function(l) return l.stop.kind == "entrance" or l.stop.pickups end),
         "/qr dungeon off takes the goal out of the route")
     noErrors("dungeon goal off")
 
@@ -2123,7 +2159,7 @@ do
         objectives = { { text = "Crypt Rat slain: 0/3", have = 0, need = 3 } } })
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    local _, objLeg = legOf(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 40 end)
+    local _, objLeg = legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 40 end)
     check(objLeg and objLeg.stop.chosenBy == "goal",
         "a goal quest's objective is routed with objectives off, unticked and a group quest: " .. kinds())
     if objLeg then
@@ -2132,18 +2168,15 @@ do
         local gt = table.concat(G.GameTooltip._lines, "\n")
         check(gt:find("You may need help with this group quest (3 players)", 1, true), "its tooltip says it's a group quest: " .. gt)
     end
-    check(legOf(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
+    check(legIndex(function(l) return l.stop.kind == "pending" and l.stop.quests[1].questID == 40 end), "and its turn-in after it")
     check(not picksUp(40), "a quest taken is no longer a pickup")
     local q40 = H.QuestByID(40)
     q40.objectives[1].have, q40.objectives[1].text, q40.complete = 3, "Crypt Rat slain: 3/3", true
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    local function turnsIn40()
-        return legOf(function(l) for _, q in ipairs(l.stop.quests) do if q.questID == 40 then return true end end end)
-    end
-    check(turnsIn40(), "the finished goal quest is turned in on the route: " .. kinds())
+    check(legWith("quests", 40), "the finished goal quest is turned in on the route: " .. kinds())
     Route.Prune(select(2, ns.QuestLog.GetReady(Goal.state.force)))
-    check(turnsIn40(), "pruning keeps the turn-in of an unticked goal quest")
+    check(legWith("quests", 40), "pruning keeps the turn-in of an unticked goal quest")
     for i, q in ipairs(H.quests) do if q.questID == 40 then table.remove(H.quests, i) break end end
     H.completed[40] = true
     H.Fire("QUEST_TURNED_IN", 40, 0, 0)
@@ -2180,7 +2213,7 @@ do
     H.player = { x = 705, y = 700, inst = 0 }
     H.Advance(2)
     check(not G.QuestRunnerCharDB.goal and H.Printed("at the entrance of Test Depths"), "reaching the entrance ends the goal")
-    check(not legOf(function(l) return l.stop.kind == "entrance" end), "and the entrance leaves the route")
+    check(not legIndex(function(l) return l.stop.kind == "entrance" end), "and the entrance leaves the route")
     noErrors("dungeon goal done")
 
     -- The tracker's goal line stops preparing.
@@ -2242,7 +2275,7 @@ do
     G.UnitLevel = realLevel
     G.SlashCmdList.QUESTRUNNER("dungeon off")
     H.Advance(1)
-    check(G.QuestRunnerDB.dungeonQuests.key:find("|test$"), "the dungeon index is keyed by Questie's version too")
+    check(G.QuestRunnerDB.questIndex.key:find("|test$"), "the dungeon index is keyed by Questie's version too")
 
     -- Several dungeons: both dungeons' pickups, then the entrances, in the order picked.
     H.player = { x = 500, y = 500, inst = 0 }
@@ -2293,7 +2326,7 @@ do
     check(stopOne, "an entrance's menu stops preparing for that dungeon")
     if vaultItem then vaultItem.b() end
     H.Advance(1)
-    check(#G.QuestRunnerCharDB.goal.list == 1 and not legOf(function(l) return l.stop.areaId == 98 end),
+    check(#G.QuestRunnerCharDB.goal.list == 1 and not legIndex(function(l) return l.stop.areaId == 98 end),
         "unticking a dungeon takes it out")
     if vaultItem then vaultItem.b() end
     H.Advance(1)
@@ -2348,7 +2381,7 @@ do
     H.Advance(2)
     check(#G.QuestRunnerCharDB.goal.list == 1 and G.QuestRunnerCharDB.goal.list[1] == 98,
         "reaching the first entrance takes only that dungeon off")
-    check(legOf(function(l) return l.stop.areaId == 98 end) and not legOf(function(l) return l.stop.areaId == 99 end),
+    check(legIndex(function(l) return l.stop.areaId == 98 end) and not legIndex(function(l) return l.stop.areaId == 99 end),
         "the next entrance is left in the route: " .. kinds())
     G.IsInInstance = function() return true end
     G.GetInstanceInfo = function() return "Somewhere", "party", 1, "", 5, 0, false, 3001 end
@@ -2377,6 +2410,345 @@ do
     H.Advance(1)
     noErrors("dungeon goal extras")
     check(Goal.Get() == nil, "no goal left behind")
+end
+
+-- Zone goal: pick a zone, its quests in your level range are picked up and done; one plan per
+-- conversation; a quest the giver doesn't offer is left out; done when nothing is left.
+do
+    local Zone = ns.Zone
+    local function leftReason(id)
+        for _, l in ipairs(Zone.state and Zone.state.left or {}) do if l.questID == id then return l.reason end end
+    end
+    H.player = { x = 500, y = 500, inst = 0 }
+    S:Set("objectives", "off")
+    H.Advance(1)
+
+    local zq = ns.QuestData.ZoneQuests(1429) or {}
+    local inElwynn = {}
+    for _, id in ipairs(zq) do inElwynn[id] = true end
+    check(inElwynn[60] and inElwynn[61] and inElwynn[69] and not inElwynn[70] and not inElwynn[1],
+        "quests are indexed by where their giver stands, a mine's by the zone around it")
+    check(G.QuestRunnerDB.questIndex.zones[1411] and G.QuestRunnerDB.questIndex.levels[60] == 30,
+        "the zone index is cached with each quest's level")
+    check(ns.QuestData.ZoneMap(1430) == 1429, "a mine's map counts as its zone's")
+
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("zone")
+    check(H.Printed("Elwynn Forest %(%d+%-%d+%): %d quests %(here%)"), "/qr zone lists the zone you're in first, with its levels")
+    G.SlashCmdList.QUESTRUNNER("zone nowhere")
+    check(H.Printed("no zone called \"nowhere\""), "an unknown zone name is explained")
+
+    -- From the route menu: the zone you're in, at the top.
+    header._scripts.OnClick(header, "RightButton")
+    local zm = findItem(H.menus[#H.menus], "Quest in a zone")
+    local here = zm and zm.items[1]
+    check(here and here.kind == "checkbox" and here.text:find("^Here: Elwynn Forest") and not here.a(),
+        "the zone menu offers the zone you're in first: " .. tostring(here and here.text))
+    check(zm and findItem(zm, "Only this zone's quests") and findItem(zm, "Up to 2 above yours"), "and the level range")
+    if here then here.b() end
+    H.Advance(1)
+    noErrors("zone goal from the menu")
+    check(G.QuestRunnerCharDB.zone and G.QuestRunnerCharDB.zone.map == 1429, "the zone goal is saved for the character")
+    check(Route.current.zone and Route.current.zone.name == "Elwynn Forest", "the route carries the zone goal")
+    check(picksUp(60) and picksUp(61) and picksUp(67) and picksUp(69), "pickups for the quests in range: " .. kinds())
+    check(not (picksUp(62) or picksUp(63) or picksUp(64) or picksUp(65) or picksUp(66) or picksUp(68)),
+        "none too high, grey, repeatable, elite, waiting on another, or the other faction's: " .. kinds())
+    check(select(1, picksUp(60)) == select(1, picksUp(61)), "two quests from one NPC are one stop")
+    check(trackerTexts():find("Questing in Elwynn Forest: %d+ to pick up, 0 open"), "the tracker says where you quest")
+    local _, pl = picksUp(60)
+    if pl then
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, pl, 1)
+        local ptip = table.concat(G.GameTooltip._lines, "\n")
+        check(ptip:find("Pick up: Gnoll Menace", 1, true) and ptip:find("questing in Elwynn Forest", 1, true)
+            and not ptip:find("preparing for", 1, true), "a zone pickup's tooltip says why it is there: " .. ptip)
+        local items = ns.Menu.StopItems(pl, 1)
+        local stopItem
+        for _, it in ipairs(items) do if it.text == "Stop questing in Elwynn Forest" then stopItem = it end end
+        check(stopItem, "a zone pickup's menu can stop questing there")
+    end
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("zone goal: Elwynn Forest %[map 1429%]"), "/qr debug shows the zone goal")
+
+    -- Talking to Sergeant Gnollbane: taking a quest only drops its pickup; the plan waits for the
+    -- window to close, then routes its objective (objectives are off: the goal's quests go anyway).
+    local plannedAt = Route.current.plannedAt
+    G.GossipFrame:Show()
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/4", have = 0, need = 4 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(Route.current.plannedAt == plannedAt and not picksUp(60) and picksUp(61),
+        "while talking, a quest taken only drops its pickup: " .. kinds())
+    take(61, "Bandit Camp", { { text = "Bandit slain: 0/2", have = 0, need = 2 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(Route.current.plannedAt == plannedAt, "a second quest taken still doesn't plan")
+    G.GossipFrame:Hide()
+    H.Fire("GOSSIP_CLOSED")
+    H.Advance(2)
+    noErrors("zone goal talking")
+    check(Route.current.plannedAt ~= plannedAt, "closing the window plans once")
+    local _, ol = legWith("quests", 60)
+    local _, objLeg = legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 60 end)
+    check(objLeg and objLeg.stop.chosenBy == "goal" and objLeg.stop.zoneGoal == "Elwynn Forest" and ol,
+        "a zone quest taken is routed, objective and turn-in, with objectives off: " .. kinds())
+    if objLeg then
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, objLeg, 1)
+        check(table.concat(G.GameTooltip._lines, "\n"):find("questing in Elwynn Forest", 1, true), "its tooltip says why")
+    end
+    check(trackerTexts():find("Questing in Elwynn Forest: %d+ to pick up, 2 open"), "the tracker counts the quests taken")
+
+    -- Done with 60: its turn-in and nothing else to pick up at that NPC yet; handed in, 66 follows.
+    local q60 = H.QuestByID(60)
+    q60.objectives[1].have, q60.objectives[1].text, q60.complete = 4, "Gnoll slain: 4/4", true
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    drop(60)
+    H.completed[60] = true
+    H.Fire("QUEST_TURNED_IN", 60, 0, 0)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(picksUp(66), "a follow-up quest joins once the one before it is handed in: " .. kinds())
+
+    -- A pickup and a turn-in at the same NPC are one stop for the solver.
+    local q61 = H.QuestByID(61)
+    q61.objectives[1].have, q61.objectives[1].text, q61.complete = 2, "Bandit slain: 2/2", true
+    ns.Data.quests[61][1][1] = 120 -- hand 61 in to Sergeant Gnollbane, who also gives 66
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    local turnIn, pick = legWith("quests", 61), picksUp(66)
+    check(turnIn and turnIn == pick, "a turn-in and a pickup at one NPC are one stop: " .. kinds())
+    ns.Data.quests[61][1][1] = 121
+    drop(61)
+    H.completed[61] = true
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+
+    -- A quest giver that doesn't offer a planned pickup: left out until /reload. A list with a quest
+    -- the client gave no id for, or a grey quest, proves nothing.
+    H.prints = {}
+    H.guid = "Creature-0-0-0-0-122-0"
+    H.units.npc = "Town Crier"
+    H.dialog = { available = { { questID = 67, title = "Missing Notice" } } }
+    G.GossipFrame:Show()
+    H.Fire("GOSSIP_SHOW")
+    check(not Route.notOffered[67] and not H.Printed("doesn't offer"), "a quest offered is left alone")
+    -- Taken and handed in within this conversation, before the route caught up.
+    H.completed[67] = true
+    H.dialog = { available = { { questID = 999, title = "Something Else" } } }
+    H.Fire("GOSSIP_SHOW")
+    check(picksUp(67) and not Route.notOffered[67], "a quest just done isn't called not offered")
+    H.completed[67] = nil
+    H.dialog = { available = { { questID = nil, title = "Something" } } }
+    H.Fire("GOSSIP_SHOW")
+    check(not Route.notOffered[67], "an offer list without ids proves nothing")
+    H.dialog = { available = { { questID = 999, title = "Something Else" } } }
+    H.Fire("QUEST_GREETING")
+    check(Route.notOffered[67] and H.Printed("Town Crier doesn't offer Missing Notice right now"), "a pickup not offered is noticed")
+    G.GossipFrame:Hide()
+    H.dialog = nil
+    H.Fire("GOSSIP_CLOSED")
+    H.Advance(2)
+    check(not picksUp(67) and (leftReason(67) or ""):find("didn't offer", 1, true),
+        "and left out of the route, saying why: " .. kinds())
+    H.guid, H.units.npc = nil, nil
+    noErrors("zone goal not offered")
+
+    -- The level range and only the zone's quests.
+    S:Set("zoneAbove", 4)
+    H.Advance(1)
+    check(picksUp(62), "more levels above yours bring in a higher quest")
+    S:Set("zoneBelow", "all")
+    H.Advance(1)
+    check(picksUp(63), "any level brings in a grey quest")
+    S:Set("zoneAbove", 2)
+    S:Set("zoneBelow", "green")
+    H.Advance(1)
+    check(not picksUp(62) and not picksUp(63), "and back")
+    local function others()
+        local count = 0
+        for _, leg in ipairs(Route.current.legs) do
+            if not leg.stop.zoneGoal and leg.stop.kind ~= "entrance" then count = count + 1 end
+        end
+        return count
+    end
+    local hadThomas = H.QuestByID(3) ~= nil
+    if not hadThomas then take(3, "Thomas's Request") end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(others() > 0, "other turn-ins are in the route beside the zone's: " .. kinds())
+    S:Set("zoneOnly", true)
+    H.Advance(1)
+    check(others() == 0 and picksUp(66), "only the zone's quests leaves the others out: " .. kinds())
+    S:Set("zoneOnly", false)
+    if not hadThomas then drop(3) end
+    H.Advance(1)
+
+    -- The tracker's line stops it.
+    local zoneRow = noteRow("Questing in Elwynn Forest")
+    check(zoneRow, "the zone line is in the tracker")
+    if zoneRow then
+        zoneRow._scripts.OnEnter(zoneRow)
+        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
+        check(tip:find("Quest levels 24 to 32.", 1, true) and tip:find("Missing Notice", 1, true)
+            and tip:find("Click: stop questing in Elwynn Forest", 1, true), "its tooltip has the levels, what's left out and how to stop: " .. tip)
+        zoneRow._scripts.OnClick(zoneRow, "LeftButton")
+    end
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.zone and not picksUp(66), "clicking it stops questing there")
+    noErrors("zone goal stopped")
+
+    -- A zone with nothing for you: stopped at once, with the next zone suggested.
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("zone durotar")
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.zone and H.Printed("nothing left to do in Durotar in your level range")
+        and H.Printed("Elwynn Forest has %d+ quests? for you"), "a zone with nothing left stops and suggests the next")
+    H.mapID = 1430
+    G.SlashCmdList.QUESTRUNNER("zone here")
+    H.Advance(1)
+    H.mapID = nil
+    check(G.QuestRunnerCharDB.zone and G.QuestRunnerCharDB.zone.map == 1429, "/qr zone here in a mine quests in the zone around it")
+    -- A full quest log: nothing to pick up, but the goal stays and says why.
+    local filler = {}
+    for i = 1, ns.Goal.MAX_LOG do
+        filler[i] = 9000 + i
+        take(9000 + i, "Filler " .. i, { { text = "x: 0/1", have = 0, need = 1 } })
+        H.QuestByID(9000 + i).tracked = false
+    end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(G.QuestRunnerCharDB.zone and not picksUp(66) and Zone.state.logFull, "a full quest log leaves the pickups out, the goal stays")
+    local fullRow = noteRow("Questing in Elwynn Forest")
+    if fullRow then
+        fullRow._scripts.OnEnter(fullRow)
+        check(table.concat(G.GameTooltip._lines or {}, "\n"):find("quest log is full", 1, true), "and its line says the log is full")
+    end
+    for _, id in ipairs(filler) do drop(id) end
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(picksUp(66), "room in the log brings them back")
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("zone here")
+    check(H.Printed("already questing in Elwynn Forest"), "twice says so")
+    G.SlashCmdList.QUESTRUNNER("zone off")
+    H.Advance(1)
+    check(not G.QuestRunnerCharDB.zone and H.Printed("stopped questing in Elwynn Forest"), "/qr zone off stops")
+    G.SlashCmdList.QUESTRUNNER("zone off")
+    check(H.Printed("you are not questing in a zone"), "and says so when there's nothing to stop")
+
+    -- The zone list follows your level with no plan in between.
+    local function highest(map)
+        for _, e in ipairs(Zone.List()) do if e.map == map then return e.levelHigh end end
+    end
+    local before, unitLevel = highest(1429), G.UnitLevel
+    G.UnitLevel = function() return 32 end
+    check(before == 31 and highest(1429) == 34, "a level gained updates the zone list: " .. tostring(before) .. ", " .. tostring(highest(1429)))
+    G.UnitLevel = unitLevel
+    check(ns.QuestData.ZoneQuests(1411)[1] == 70 and #ns.QuestData.ZoneQuests(1411) == 2,
+        "a quest giver that only patrols is indexed too")
+
+    -- Every pickup left in the zone is the dungeon goal's: the zone goal stays.
+    H.player = { x = 500, y = 500, inst = 0 }
+    G.QuestRunnerCharDB.zone = { map = 1429 }
+    local taken = {}
+    for _, id in ipairs(ns.QuestData.ZoneQuests(1429)) do taken[id] = true end
+    local left = Route.notOffered[67]
+    Route.notOffered[67] = nil
+    local built = Zone.Build(500, 500, 0, ns.Goal.NewPlayer(), taken, 0)
+    check(built.planned == 0 and built.have == 0 and not built.nothing, "pickups the dungeon goal has don't end the zone goal")
+    Route.notOffered[67] = left
+
+    -- A quest's tag can't be read until the client has loaded it: asked for, then planned again.
+    do
+        local QDB = G.QuestieLoader:ImportModule("QuestieDB")
+        local wasGroup, loaded, asked = QDB.IsGroupQuest, false, 0
+        G.UnitLevel = function() return 38 end -- the only level range 72 is in, so it hasn't been looked at yet
+        G.HaveQuestData = function(id) return id ~= 72 or loaded end
+        G.C_QuestLog.RequestLoadQuestByID = function(id) if id == 72 then asked = asked + 1; loaded = true end end
+        QDB.IsGroupQuest = function(id) return wasGroup(id) or (id == 72 and loaded) end
+        G.QuestRunnerCharDB.zone = nil
+        Zone.Start(1429)
+        check(picksUp(72), "a quest with an unknown tag is planned at first: " .. kinds())
+        H.Advance(3)
+        check(asked == 1 and not picksUp(72), "and left out once its tag says it's elite: " .. kinds())
+        H.Advance(3)
+        check(asked == 1, "asked for once")
+        QDB.IsGroupQuest, G.HaveQuestData, G.C_QuestLog.RequestLoadQuestByID = wasGroup, nil, nil
+        G.UnitLevel = unitLevel
+    end
+
+    -- Another zone picked in flight: the old one's state isn't shown for it.
+    H.onTaxi = true
+    Zone.Start(1411)
+    check(trackerTexts():find("Questing in Durotar", 1, true), "a zone picked in flight is named at once")
+    G.QuestRunnerCharDB.zone, Zone.state = nil, nil
+    H.onTaxi = false
+    H.Advance(3)
+    for _, id in ipairs({ 61, 62, 63, 66, 67, 69 }) do drop(id) end
+    H.completed = {}
+    for id in pairs(Route.notOffered) do Route.notOffered[id] = nil end
+    S:Set("objectives", "along")
+    H.Advance(1)
+    noErrors("zone goal done")
+end
+
+-- A run goes on through a conversation that empties the route for a moment: handing in the last quest
+-- and taking the next one, or finishing an objective by talking, loses nothing from its totals.
+do
+    local function handIn(id)
+        drop(id)
+        H.Fire("QUEST_TURNED_IN", id, 100, 0)
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(1)
+    end
+    local function closeTalk()
+        G.GossipFrame:Hide()
+        H.Fire("GOSSIP_CLOSED")
+        H.Advance(2)
+    end
+    local wasQuests = H.quests
+    H.quests = {}
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    take(61, "Bandit Camp")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(legWith("quests", 61) and Route.progress.turnedIn == 0, "a new run starts")
+    H.prints = {}
+    G.GossipFrame:Show()
+    handIn(61)
+    check(#Route.current.legs == 0 and not H.Printed("run summary"), "the run isn't over while the window is open")
+    take(62, "Ogre Chief")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    closeTalk()
+    check(legWith("quests", 62) and Route.progress.turnedIn == 1, "the next quest goes on with the same run: " .. Route.progress.turnedIn)
+    G.GossipFrame:Show()
+    handIn(62)
+    closeTalk()
+    check(Route.progress.turnedIn == 2 and H.Printed("run summary: 2 quests"), "closing the window on an empty route ends the run")
+
+    S:Set("objectives", "all")
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(Route.progress.objectives == 0 and #Route.current.legs == 2, "an objective and its turn-in: " .. #Route.current.legs)
+    G.GossipFrame:Show()
+    local q = H.QuestByID(60)
+    q.objectives[1].have, q.objectives[1].text, q.complete = 1, "Gnoll slain: 1/1", true
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(Route.progress.objectives == 1, "an objective finished while talking counts")
+    handIn(60)
+    closeTalk()
+    S:Set("objectives", "along")
+    H.quests = wasQuests
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    noErrors("a run through conversations")
 end
 
 -- Timers and per-frame handlers: an error inside one is reported, not raised, and a broken OnUpdate

@@ -94,10 +94,12 @@ its stop or quest in the tracker (or a map pin) and choose Skip: that lasts unti
 
 ### Does it pick up new quests for me?
 
-Only when you prepare for a dungeon: then the route adds a stop at each quest giver for that
-dungeon's quests you can take, and the quests that lead to them. Otherwise it routes the quests
-already in your log, and Questie shows where to pick up new ones. See
-[Route planning: preparing for a dungeon](route-planning.md#preparing-for-a-dungeon).
+When you quest in a zone or prepare for a dungeon. Questing in a zone (`/qr zone here`, or
+**Quest in a zone** in the route menu) adds a stop at each quest giver there with quests in your
+level range, then does those quests. Preparing for a dungeon adds that dungeon's quests and the
+quests that lead to them. Otherwise it routes the quests already in your log, and Questie shows
+where to pick up new ones. See [Route planning: questing in a zone](route-planning.md#questing-in-a-zone)
+and [preparing for a dungeon](route-planning.md#preparing-for-a-dungeon).
 
 ### Why does the route go somewhere that looks wrong, or skip the closest stop?
 

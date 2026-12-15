@@ -90,6 +90,12 @@ eq(d[2][3] <= 3 and d[2][4] <= 4, true, "dash clipped at the end")
 
 local list = {}
 for i = 1, 100 do list[i] = i end
+local towns = { { name = "Westfall" }, { name = "Duskwood" }, { name = "West" }, { name = "Wetlands" } }
+eq(#Util.FindByName(towns, "west"), 1, "an exact name match alone")
+local wfound = Util.FindByName(towns, "W")
+eq(#wfound, 4, "every name containing the text, any case")
+eq(wfound[1].name, "Duskwood", "sorted by name")
+eq(#Util.FindByName(towns, "ridge"), 0, "nothing matches")
 local t = Util.Thin(list, 10)
 eq(#t, 10, "thin count")
 eq(t[1], 1, "thin keeps the first")

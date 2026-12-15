@@ -8,6 +8,7 @@ local Menu = {}
 ns.Menu = Menu
 
 local dropdown
+local function noop() end
 
 local function chatSend(text, channel)
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
@@ -48,16 +49,27 @@ end
 
 -- Menu contents ---------------------------------------------------------------------------
 
+-- Radio items for a setting's values ({ value, label }).
+local function settingRadios(key, values)
+    local S = ns.Settings
+    local items = {}
+    for _, v in ipairs(values) do
+        items[#items + 1] = { text = v.label, radio = true,
+            checked = function() return S:Get(key) == v.value end, func = function() S:Set(key, v.value) end }
+    end
+    return items
+end
+
 function Menu.DungeonItems()
     local Goal, S = ns.Goal, ns.Settings
     local items = {}
     local g = Goal.Get()
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then
-        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = function() end }
+        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = noop }
     else
         local list = Goal.ListDungeons()
         if #list == 0 then
-            items[#items + 1] = { text = L["No dungeon has quests you can take right now"], disabled = true, func = function() end }
+            items[#items + 1] = { text = L["No dungeon has quests you can take right now"], disabled = true, func = noop }
         end
         for _, e in ipairs(list) do
             local label = e.label
@@ -67,7 +79,7 @@ function Menu.DungeonItems()
                     checked = function() return Goal.Has(areaId) end,
                     func = function() Goal.Toggle(areaId) end }
             else
-                items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = function() end }
+                items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = noop }
             end
         end
     end
@@ -77,17 +89,53 @@ function Menu.DungeonItems()
         func = function() S:Set("dungeonOnly", not S:Get("dungeonOnly")) end }
     if g then
         if #g.list > 1 then
-            items[#items + 1] = { text = L["Order of the entrances"], sub = {
-                { text = L["The order you picked them"], radio = true,
-                    checked = function() return S:Get("dungeonOrder") == "picked" end,
-                    func = function() S:Set("dungeonOrder", "picked") end },
-                { text = L["Whichever is fastest"], radio = true,
-                    checked = function() return S:Get("dungeonOrder") == "fastest" end,
-                    func = function() S:Set("dungeonOrder", "fastest") end },
-            } }
+            items[#items + 1] = { text = L["Order of the entrances"],
+                sub = settingRadios("dungeonOrder", S.byKey.dungeonOrder.choices) }
         end
         items[#items + 1] = { func = function() Goal.Clear() end, text = #g.list > 1 and L["Stop preparing for all of them"]
             or L["Stop preparing for %s"]:format(Goal.Name(g.list[1]) or L["the dungeon"]) }
+    end
+    return items
+end
+
+function Menu.ZoneItems()
+    local Zone, S = ns.Zone, ns.Settings
+    local items = {}
+    local z = Zone.Get()
+    if not (ns.QuestData.ready and ns.QuestData.AllZoneQuests()) then
+        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = noop }
+    else
+        local shown = 0
+        for _, e in ipairs(Zone.List()) do
+            local map = e.map
+            local current = z and z.map == map
+            if e.here or current or shown < Zone.LIST_MAX then
+                if not (e.here or current) then shown = shown + 1 end
+                local text = ("%s: %s"):format(Zone.Label(e), ns.Util.Plural(e.total, "quest"))
+                if e.here then text = L["Here: %s"]:format(text) end
+                if e.total > 0 or current then
+                    items[#items + 1] = { text = text, func = function() Zone.Toggle(map) end,
+                        checked = function() local g = Zone.Get(); return g ~= nil and g.map == map end }
+                else
+                    items[#items + 1] = { text = text, disabled = true, func = noop }
+                end
+            end
+        end
+        if #items == 0 then
+            items[#items + 1] = { text = L["No zone has quests in your level range"], disabled = true, func = noop }
+        end
+    end
+    items[#items + 1] = { divider = true }
+    local above = {}
+    local def = S.byKey.zoneAbove
+    for n = def.min, def.max do above[#above + 1] = { value = n, label = n == 0 and L["Up to your level"] or L["Up to %d above yours"]:format(n) } end
+    items[#items + 1] = { text = L["Quest levels above yours"], sub = settingRadios("zoneAbove", above) }
+    items[#items + 1] = { text = L["Quest levels below yours"], sub = settingRadios("zoneBelow", S.byKey.zoneBelow.choices) }
+    items[#items + 1] = { text = L["Only this zone's quests"],
+        checked = function() return S:Get("zoneOnly") end,
+        func = function() S:Set("zoneOnly", not S:Get("zoneOnly")) end }
+    if z then
+        items[#items + 1] = { text = L["Stop questing in %s"]:format(Zone.Name(z.map)), func = function() Zone.Stop() end }
     end
     return items
 end
@@ -96,15 +144,9 @@ function Menu.RouteItems()
     local S = ns.Settings
     local items = {
         { text = "QuestRunner", title = true },
-        { text = L["Re-plan the route now"], func = function() ns.Route.Plan("menu") end },
-        { text = L["Open quest objectives"], sub = {
-            { text = L["Off (turn-ins only)"], radio = true, checked = function() return S:Get("objectives") == "off" end,
-                func = function() S:Set("objectives", "off") end },
-            { text = L["Along the way"], radio = true, checked = function() return S:Get("objectives") == "along" end,
-                func = function() S:Set("objectives", "along") end },
-            { text = L["All open quests"], radio = true, checked = function() return S:Get("objectives") == "all" end,
-                func = function() S:Set("objectives", "all") end },
-        } },
+        { text = L["Re-plan the route now"], func = function() ns.Route.Replan("menu") end },
+        { text = L["Open quest objectives"], sub = settingRadios("objectives", S.byKey.objectives.choices) },
+        { text = L["Quest in a zone"], sub = Menu.ZoneItems() },
         { text = L["Prepare for a dungeon"], sub = Menu.DungeonItems() },
         { text = L["Compact tracker"], checked = function() return S:Get("trackerCompact") end,
             func = function() S:Set("trackerCompact", not S:Get("trackerCompact")) end },
@@ -144,6 +186,9 @@ function Menu.StopItems(leg, index)
         if name and ns.Goal.Has(area) then
             items[#items + 1] = { text = L["Stop preparing for %s"]:format(name), func = function() ns.Goal.Remove(area) end }
         end
+    end
+    if st.zoneGoal and ns.Zone.Get() then
+        items[#items + 1] = { text = L["Stop questing in %s"]:format(st.zoneGoal), func = function() ns.Zone.Stop() end }
     end
     if leg.cand.map then
         items[#items + 1] = { text = L["Show on the world map"], func = function() Menu.ShowOnMap(leg.cand) end }

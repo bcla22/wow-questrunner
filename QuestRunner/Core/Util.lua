@@ -307,6 +307,20 @@ function Util.ObjectiveName(text)
     return name
 end
 
+---Entries of `list` ({ name, ... }) whose name contains `text`, ignoring case, sorted by name; an
+---exact match alone when there is one.
+function Util.FindByName(list, text)
+    local want = text:lower()
+    local found = {}
+    for _, e in ipairs(list) do
+        local n = e.name:lower()
+        if n == want then return { e } end
+        if n:find(want, 1, true) then found[#found + 1] = e end
+    end
+    table.sort(found, function(a, b) return a.name < b.name end)
+    return found
+end
+
 function Util.Thin(list, n)
     if #list <= n then return list end
     local out = {}

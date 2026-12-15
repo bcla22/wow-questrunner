@@ -63,6 +63,7 @@ local function newPlayer()
     local race, class = playerIds()
     return { inLog = inLog, count = count, level = playerLevel(), race = race, class = class }
 end
+Goal.NewPlayer = newPlayer
 
 local function newContext(player)
     return { inLog = player.inLog, level = player.level, race = player.race, class = player.class,
@@ -88,11 +89,17 @@ local function earlierDone(info)
     return true
 end
 
+---Open to this player now, levels aside: race and class, no exclusive quest taken, earlier quests done.
+function Goal.OpenTo(player, info)
+    return forPlayer(info, player.race, player.class) and not exclusiveTaken(player, info) and earlierDone(info)
+end
+
 -- Reasons -------------------------------------------------------------------------------------
 -- A reason is { code, a, b }: the logic reads the code, never the text made from it, which is in
 -- the player's language.
 
 local function reason(code, a, b) return { code = code, a = a, b = b } end
+Goal.Reason = reason
 
 local REASON_TEXT = {
     nodata = L["not in the quest data"],
@@ -108,6 +115,7 @@ local REASON_TEXT = {
     notavailable = L["not available"],
     giverinside = L["its quest giver is inside the dungeon"],
     logfull = L["quest log full"],
+    notoffered = L["its quest giver didn't offer it"],
     -- needs: a = the earlier quest's name, b = its reason ("needs "%s" first (%s)")
     -- place: a = Stops' code for where its quest giver is (Stops.REASON_TEXT)
 }
@@ -147,6 +155,7 @@ local function resolve(ctx, id, depth)
     if exclusiveTaken(ctx, info) then return nil, reason("exclusive") end
     if earlierDone(info) then
         if ns.Route.userSkipped[id] then return nil, reason("skipped") end
+        if ns.Route.notOffered[id] then return nil, reason("notoffered") end
         if info.level > ctx.level then return nil, reason("level", info.level) end
         if ns.QuestData.IsDoable(id) == false then return nil, reason("unavailable") end
         if #info.npcStarters == 0 and #info.objectStarters == 0 then
@@ -274,13 +283,13 @@ end
 ---dungeons, names = { [areaId] = name }, questFor = { [questId] = areaId }, chainActive (earlier
 ---quests in the log), inLog, ready and nothing.
 ---@return table? state (nil without a goal), table[] pickups, table[] entrance stops
-function Goal.Build(playerInst)
+function Goal.Build(playerInst, player)
     local g = Goal.Get()
     if not (g and ns.QuestData.ready) then
         Goal.state = nil
         return nil, {}, {}
     end
-    local player = newPlayer()
+    player = player or newPlayer()
     local state = { dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, held = 0, pickups = {},
         force = {}, chainActive = 0, left = {}, dungeonSet = {}, inLog = player.inLog }
     local nameList = {}
@@ -409,10 +418,7 @@ function Goal.ListDungeons()
         local st = Goal.Evaluate(areaId, player, name)
         local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0,
             levelLow = st.levelLow, levelHigh = st.levelHigh, label = name }
-        if st.levelLow then
-            entry.label = L["%s (%s)"]:format(name, st.levelLow == st.levelHigh and tostring(st.levelLow)
-                or ("%d-%d"):format(st.levelLow, st.levelHigh))
-        end
+        entry.label = Goal.Label(name, st.levelLow, st.levelHigh)
         if st.total > 0 then
             out[#out + 1] = entry
         elseif st.minLevel and st.minLevel > level and st.minLevel <= level + NEAR_LEVELS then
@@ -431,16 +437,16 @@ function Goal.ListDungeons()
     return out
 end
 
+---"Westfall (10-15)", or the name alone without levels.
+function Goal.Label(name, low, high)
+    if not low then return name end
+    return L["%s (%s)"]:format(name, low == high and tostring(low) or ("%d-%d"):format(low, high))
+end
+
 function Goal.Find(text)
-    local want = text:lower()
-    local found = {}
-    for areaId, name in pairs(ns.QuestData.Dungeons()) do
-        local n = name:lower()
-        if n == want then return { { areaId = areaId, name = name } } end
-        if n:find(want, 1, true) then found[#found + 1] = { areaId = areaId, name = name } end
-    end
-    table.sort(found, function(a, b) return a.name < b.name end)
-    return found
+    local list = {}
+    for areaId, name in pairs(ns.QuestData.Dungeons()) do list[#list + 1] = { areaId = areaId, name = name } end
+    return ns.Util.FindByName(list, text)
 end
 
 -- Starting and ending -----------------------------------------------------------------------
@@ -585,8 +591,8 @@ local function checkArrival()
     end
 end
 
-function Goal.Signature(inLog)
-    local st = Goal.state
+---What a goal state's quests are doing: a change means taken, finished or handed in. Shared with Zone.
+function Goal.SignatureOf(st, inLog)
     if not st then return "" end
     local parts = {}
     inLog = inLog or ns.QuestLog.InLogSet()
@@ -601,6 +607,8 @@ function Goal.Signature(inLog)
     table.sort(parts)
     return table.concat(parts, ",")
 end
+
+function Goal.Signature(inLog) return Goal.SignatureOf(Goal.state, inLog) end
 
 ns.On("LOGIN", function()
     ns.NewTicker(CHECK_EVERY, checkArrival)

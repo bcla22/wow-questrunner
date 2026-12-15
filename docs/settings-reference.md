@@ -78,6 +78,14 @@ Which quests go into the route, and how travel between them is priced. In game: 
 | Only dungeon quests while preparing | `dungeonOnly` | off | on, off | While you prepare for a dungeon, the route leaves out your other turn-ins and objectives. They come back when you stop preparing or the dungeon is off the list. |
 | Order of the dungeons you prepare for | `dungeonOrder` | `picked` | `picked`: The order you picked them<br>`fastest`: Whichever is fastest | When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel. |
 
+### Route planning: Questing in a zone
+
+| Setting | Key | Default | Values | What it does |
+|---|---|---|---|---|
+| Quest levels above yours | `zoneAbove` | 2 | 0 to 10, steps of 1 | While you quest in a zone, the route picks up its quests up to this many levels above yours. |
+| Quest levels below yours | `zoneBelow` | `green` | `green`: Down to grey quests (the game's own line)<br>`3`: Up to 3 levels below<br>`5`: Up to 5 levels below<br>`10`: Up to 10 levels below<br>`all`: Any level, grey quests too | While you quest in a zone, the lowest quests the route still picks up. Grey quests give little experience. |
+| Only that zone's quests while questing in a zone | `zoneOnly` | off | on, off | While you quest in a zone, the route leaves out your other turn-ins and objectives. They come back when you stop. |
+
 ### Route planning: Travel
 
 | Setting | Key | Default | Values | What it does |
