@@ -96,7 +96,7 @@ def check(book=BOOK):
                 continue
             dest = (path.parent / unquote(url.path)).resolve() if url.path else path
             where = f"{path.relative_to(book.resolve())}: {link}"
-            if not dest.exists():
+            if not dest.is_file():
                 problems.append(f"{where} (no such file)")
             elif url.fragment and dest in pages and unquote(url.fragment) not in pages[dest].ids:
                 problems.append(f"{where} (no such anchor)")
