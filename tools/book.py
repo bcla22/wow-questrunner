@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The documentation site: an mdBook preprocessor and a link check of the built pages.
 
-docs/ is written to be read on GitHub, so it links to code outside docs/ and to README.md. The
-preprocessor points those links at GitHub and at the book's index page; the files don't change.
+docs/ is written to be read on GitHub, so it links to code outside docs/, to folders and to README.md.
+The preprocessor points those links at GitHub and at the book's index page; the files don't change.
 BOOK_REF is the branch, tag or commit the GitHub links name (default: main).
 
 Usage: python3 tools/book.py preprocess   run by mdBook (book.toml)
@@ -32,8 +32,9 @@ def rewrite_target(target, page_dir, ref):
         return target
     path, sep, anchor = target.partition("#")
     full = posixpath.normpath(posixpath.join(DOCS, page_dir, path))
-    if not full.startswith(DOCS + "/") or full == f"{DOCS}/SUMMARY.md":
-        kind = "tree" if (REPO / full).is_dir() else "blob"
+    is_dir = (REPO / full).is_dir()  # the site has no folder listings, GitHub does
+    if is_dir or not full.startswith(DOCS + "/") or full == f"{DOCS}/SUMMARY.md":
+        kind = "tree" if is_dir else "blob"
         return f"{GITHUB}/{kind}/{ref}/{'' if full == '.' else full}{sep}{anchor}"
     if posixpath.basename(path) == "README.md":
         path = path[:-len("README.md")] + "index.md"

@@ -279,7 +279,7 @@ make package-dry / make package   # preview / build a release zip into dist/ (bu
 - Comment sparingly: say why (a client quirk, a unit, a constraint, heavy math, a data shape), not
   what the code already says. A file header is a line or two, and a function needs no doc comment
   unless its contract isn't clear from its name and signature. Behaviour is documented in `docs/`.
-- `docs/` is also the documentation site (`book.toml`, `theme/`, `tools/book.py`), deployed to
+- `docs/` is also the documentation site (`book.toml`, `docs/theme/`, `tools/book.py`), deployed to
   GitHub Pages with each release. A new page needs a line in `docs/SUMMARY.md`.
 - Keep `docs/` current. A new or changed setting needs `make docs` and `make locales` (`make test`
   fails until the settings reference and `Locales/enUS.lua` match `Core/Settings.lua`). A change players can see updates its page in
