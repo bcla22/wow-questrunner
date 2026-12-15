@@ -295,7 +295,7 @@ local function create()
     replan:SetNormalTexture("Interface\\Buttons\\UI-RefreshButton")
     replan:SetHighlightTexture("Interface\\Buttons\\UI-RefreshButton", "ADD")
     replan:RegisterForClicks("LeftButtonUp")
-    replan:SetScript("OnClick", ns.Safe(function() ns.Route.Plan("tracker") end))
+    replan:SetScript("OnClick", ns.Safe(function() ns.Route.Replan("tracker") end))
     replan:SetScript("OnEnter", ns.Safe(function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(L["Re-plan the route now"])
@@ -438,7 +438,7 @@ local function shouldShow()
     if not s:On("tracker") then return false end
     local route = ns.Route.current
     if (route and #route.legs > 0) or summary then return true end
-    if ns.Goal.Get() then return true end -- the goal line, with its way to stop
+    if ns.Goal.Get() or ns.Zone.Get() then return true end -- the goal lines, with their way to stop
     if s:Get("trackerDone") and not s:Get("trackerCompact") and #recentDone() > 0 then return true end
     -- Ready quests the route had to leave out (or the player skipped) keep the tracker up, so its
     -- notes explaining them stay reachable.
@@ -519,8 +519,10 @@ function Tracker.Refresh()
         local showQuests = s:Get("trackerQuests") and not compact
         local showRewards = s:Get("trackerRewards")
 
-        local goalNote = Tracker.GoalNote()
-        if goalNote then
+        local goalNotes = {}
+        goalNotes[#goalNotes + 1] = Tracker.GoalNote()
+        goalNotes[#goalNotes + 1] = Tracker.ZoneNote()
+        for _, goalNote in ipairs(goalNotes) do
             local nrow
             local c = goalNote.color
             nrow, y = addRow(y, "note", goalNote.text, c[1], c[2], c[3])
@@ -858,6 +860,34 @@ function Tracker.GoalNote()
         text = text, title = L["Preparing for %s"]:format(name), tip = tip, quests = quests,
         color = C().GOAL_COLOR, click = many and L["Click: stop preparing for all of them"] or L["Click: stop preparing for %s"]:format(name),
         action = stopPreparing,
+    }
+end
+
+local function stopQuesting() ns.Zone.Stop() end
+
+function Tracker.ZoneNote()
+    local Zone = ns.Zone
+    local z = Zone.Get()
+    if not z then return nil end
+    local st = Zone.state
+    local name = st and st.name or Zone.Name(z.map)
+    local text, tip
+    if not st or st.loading then
+        text = L["Questing in %s (reading Questie's quests)"]:format(name)
+        tip = { L["QuestRunner is looking through Questie's quests for each zone's. It takes a few seconds after login."] }
+    else
+        text = L["Questing in %s: %d to pick up, %d open"]:format(name, st.planned, st.have)
+        tip = { S():Get("zoneOnly") and L["The route does only %s's quests: their pickups, objectives and turn-ins. Your other quests come back when you stop."]:format(name)
+            or L["The route picks up %s's quests in your level range and does them, on top of your other quests. Follow-up quests join as you hand in the ones before them."]:format(name) }
+        tip[#tip + 1] = st.low and L["Quest levels %d to %d."]:format(math.max(1, st.low), st.high)
+            or L["Quest levels up to %d."]:format(st.high)
+        if st.logFull then tip[#tip + 1] = L["Your quest log is full: make room and more pickups join the route."] end
+    end
+    local quests = st and st.left or {}
+    if #quests > 0 then tip[#tip + 1] = L["Left out (%d):"]:format(#quests) end
+    return {
+        text = text, title = L["Questing in %s"]:format(name), tip = tip, quests = quests,
+        color = C().GOAL_COLOR, click = L["Click: stop questing in %s"]:format(name), action = stopQuesting,
     }
 end
 

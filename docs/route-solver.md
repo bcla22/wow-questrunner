@@ -33,6 +33,11 @@ Solver.Solve({
     cost   = function(a, b) ... end,         -- seconds; default straight-line yards
     continentCost = 300,                     -- fallback between continents without `cost`
     fixedFirst = stopIndex or nil,
+    prefer = { stop, cand, slack } or nil,   -- see Holding the first stop
+    seed = { stopIndex, ... } or nil,        -- the previous order, see Starting from the last route
+    seedSlack = 20,                          -- seconds another order must save to replace the seed's
+    clock = function() ... end,              -- milliseconds now; with timeLimit, see Time limit
+    timeLimit = 1000,
 })
 --> legs { { stop, cand, viaHearth, cost }, ... }, total, method ("exact" | "heuristic" | "empty")
 ```
@@ -55,11 +60,16 @@ shows `solver exact`.
 
 Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
 
-1. **Starts:** nearest neighbour from the player, plus nearest neighbour seeded with each of the
-   5 stops nearest the player (2 when there are more than 20 stops). Nearest neighbour respects
-   precedence: only stops whose `after` stops are done are eligible.
+1. **Starts:** the previous order when there is one (`seed`, below), nearest neighbour from the
+   player, plus nearest neighbour seeded with each of the 5 stops nearest the player (2 when
+   there are more than 20 stops). Nearest neighbour respects precedence: only stops whose `after`
+   stops are done are eligible.
 2. **Improvement:** 2-opt (reverse a segment) and relocate (move one stop elsewhere), repeated
-   until nothing improves or 30 rounds pass. Orders that break precedence are rejected.
+   until nothing improves or 30 rounds pass. Orders that break precedence are rejected. Above 40
+   stops (`FULL_SEARCH_STOPS`) a move is only tried when it puts a stop next to one of its 8
+   nearest stops (`NEIGHBOURS`, by straight line between their nearest candidates), so a round
+   costs about n² scores instead of n³. On random routes this keeps within a few percent of the
+   full search and is several times faster: 80 stops take about 1.7 seconds of CPU instead of 9.
 3. **Scoring:** every order is scored *exactly* for candidate choice and hearth placement, by a
    small dynamic program along the order. Each move is judged on the best version of that order.
    A move changes the order only from some position on, so the program's layers before that
@@ -67,6 +77,24 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
    compares every such score with a full one).
 
 The best result over all starts wins.
+
+### Starting from the last route
+
+`input.seed` is a previous order of stop indices, some of them possibly gone. The stops it lacks
+are put in where they add least (by their candidate nearest the player), keeping precedence; if
+that can't be done, the seed is dropped. The heuristic improves the seed like any start. Whichever
+solver ran, the seed's own order is returned unless the solved one saves more than `seedSlack`
+(`Solver.KeepSeed`). Route passes the last route's order with a
+20-second slack, so a re-plan keeps the order the player is following unless a clearly better one
+turns up.
+
+### Time limit
+
+With `input.clock` (milliseconds) and `input.timeLimit`, the heuristic stops improving once the
+clock passes the limit, between moves, so the order is always a whole, valid one, and tries no
+further starts. At least one start is always finished. Route gives each solve 1 second of CPU,
+which covers about 60 stops in full; past that, the route is the best found so far (on random
+routes with 120 stops, about 7% longer than a full search, less after a re-plan from it).
 
 ## Pricing a leg
 

@@ -149,7 +149,7 @@ end)
 
 -- Key binding entry points (Bindings.xml).
 function QuestRunner_Replan()
-    ns.Route.Plan("key binding")
+    ns.Route.Replan("key binding")
 end
 
 function QuestRunner_ToggleList()

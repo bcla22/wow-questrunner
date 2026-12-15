@@ -43,7 +43,7 @@ function Broker.Click(owner, mouse)
     if mouse == "RightButton" then
         ns.Menu.OpenRoute(owner)
     elseif IsShiftKeyDown() then
-        ns.Route.Plan("minimap button")
+        ns.Route.Replan("minimap button")
     else
         ns.Tracker.Toggle()
     end

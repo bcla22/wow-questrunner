@@ -83,6 +83,15 @@ def({ key = "dungeonOnly", type = "bool", default = false, label = "Only dungeon
 def({ key = "dungeonOrder", type = "choice", default = "picked", label = "Order of the dungeons you prepare for",
     choices = choices("picked", "The order you picked them", "fastest", "Whichever is fastest"),
     tip = "When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel." })
+section("Questing in a zone")
+def({ key = "zoneAbove", type = "number", default = 2, min = 0, max = 10, step = 1, label = "Quest levels above yours",
+    tip = "While you quest in a zone, the route picks up its quests up to this many levels above yours." })
+def({ key = "zoneBelow", type = "choice", default = "green", label = "Quest levels below yours",
+    choices = choices("green", "Down to grey quests (the game's own line)", "3", "Up to 3 levels below", "5", "Up to 5 levels below",
+        "10", "Up to 10 levels below", "all", "Any level, grey quests too"),
+    tip = "While you quest in a zone, the lowest quests the route still picks up. Grey quests give little experience." })
+def({ key = "zoneOnly", type = "bool", default = false, label = "Only that zone's quests while questing in a zone",
+    tip = "While you quest in a zone, the route leaves out your other turn-ins and objectives. They come back when you stop." })
 section("Travel")
 def({ key = "useHearth", type = "bool", default = true, label = "Use hearthstone when it saves time",
     tip = "Needs your hearth location: it is learned when you bind at an innkeeper or arrive by hearthstone." })

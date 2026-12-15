@@ -39,6 +39,8 @@ your maps, guides you stop by stop, and turns the quests in when you reach the N
 - **Turns quests in for you.** Talk to the finisher and the route's quests are completed and a
   reward picked: highest sell price, an item-level upgrade, or your own choice. Hold Shift to do
   it yourself.
+- **Quests a zone for you.** Pick a zone (or the one you're in) and the route also picks up its
+  quests in your level range, does them and hands them in, follow-ups included.
 - **Prepares you for dungeons.** Pick one or more dungeons and the route also picks up every quest
   for them you can take, does the quests that lead to them, and ends at their entrances.
 
@@ -88,6 +90,7 @@ talk to each finisher. A few commands worth knowing:
 |---|---|
 | `/qr` | Turn QuestRunner on or off |
 | `/qr objectives [off\|along\|all]` | Turn-ins only, open quests on the way (the default), or every open quest |
+| `/qr zone here` | Quest in the zone you're in |
 | `/qr dungeon <name>` | Prepare for a dungeon |
 | `/qr config` | Open the settings |
 | `/qr debug` | Print the route and why anything was left out |

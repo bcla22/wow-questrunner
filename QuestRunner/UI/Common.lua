@@ -6,7 +6,7 @@ local Common = {}
 ns.UICommon = Common
 
 local OBJ_COLOR = { 1, 0.62, 0.25 }
--- Pickups and the entrance of the dungeon goal (Core/Goal.lua).
+-- Pickups and the entrance of the goals (Core/Goal.lua, Core/Zone.lua).
 Common.PICKUP_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12:0:0|t "
 Common.GOAL_COLOR = { 0.55, 0.85, 1 }
 Common.OBJ_COLOR = OBJ_COLOR
@@ -145,7 +145,9 @@ function Common.LegTooltip(tt, leg, index, opts)
         local spawns = U.Plural(c.count or 1, "spawn")
         if where then spawns = L["%s in %s"]:format(spawns, where) end
         add(tt, c.name and L["%s, %s"]:format(c.name, spawns) or spawns, 0.8, 0.8, 0.8)
-        if st.chosenBy == "goal" then
+        if st.chosenBy == "goal" and st.zoneGoal then
+            add(tt, L["In the route because you are questing in %s."]:format(st.zoneGoal), 0.6, 0.8, 0.6)
+        elseif st.chosenBy == "goal" then
             add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
             if st.quest.group then
                 add(tt, L["You may need help with this %s. It's routed anyway because it leads to %s."]:format(
@@ -179,7 +181,10 @@ function Common.LegTooltip(tt, leg, index, opts)
         else
             for _, q in ipairs(st.pickups) do add(tt, Common.PickupLine(q), G[1], G[2], G[3]) end
         end
-        add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
+        if st.goal or not st.zoneGoal then
+            add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
+        end
+        if st.zoneGoal then add(tt, L["In the route because you are questing in %s."]:format(st.zoneGoal), 0.6, 0.8, 0.6) end
     end
     if leg.cand.dungeon then add(tt, L["Inside a dungeon: the route goes to the entrance."], 0.7, 0.7, 0.7) end
     if leg.viaHearth then

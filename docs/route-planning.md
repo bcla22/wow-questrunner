@@ -117,13 +117,56 @@ The dungeons are saved per character, so they survive a `/reload`. Which quests 
 dungeon, and what they need first, comes from Questie's data. Some dungeon quests are filed under
 the zone outside instead of the dungeon, and those aren't found.
 
+## Questing in a zone
+
+Pick a zone and QuestRunner picks up its quests in your level range and does them: the quest
+givers, then each quest's objectives and turn-in, on top of your other quests. Quests that follow
+on join as you hand in the ones before them.
+
+- **Pick a zone:** in the route menu (right-click the tracker title) choose **Quest in a zone**.
+  The zone you're in comes first ("Here: Westfall (10-15): 8 quests"), then the zones with quests
+  for you, lowest level first. Each is a checkbox. In chat, `/qr zone here` quests where you are
+  and `/qr zone <name>` picks a zone (part of the name is enough). `/qr zone` lists them. A cave or
+  a town inside a zone counts as that zone.
+- **Which quests:** those given by an NPC or object standing in the zone, that you can take now
+  and that fit the level range:
+  - **Quest levels above yours** (`zoneAbove`, default 2): how far above your level.
+  - **Quest levels below yours** (`zoneBelow`, default: down to grey quests, the game's own line
+    for quests that give little experience). Also 3, 5 or 10 levels below, or any level.
+
+  Both are in the zone menu too.
+- **Left out:** repeatable, dungeon, raid and PvP quests, elite and group quests while **Skip
+  elite and group quests** is on, quests started by an item, quests Questie says you can't take
+  (race, class, reputation, professions, an earlier quest not done), quests you or Questie hid,
+  and quests that would overfill your quest log (the nearest givers get the room first). Hover the
+  zone line in the tracker for what's left out and why.
+- **Taken quests are always done.** A quest you took in that zone has its objectives and turn-in
+  routed even with objectives set to Turn-ins or Along the way, so nothing you picked up is left
+  behind.
+- **Only that zone's quests:** tick **Only this zone's quests** in the zone menu (or turn on
+  **Only that zone's quests while questing in a zone**, `zoneOnly`) to leave your other turn-ins
+  and objectives out until you stop.
+- **A quest giver that doesn't offer a quest:** Questie's data sometimes lists a quest an NPC
+  doesn't give on WoW Forever. When you talk to a quest giver on the route and it doesn't offer a
+  quest you were sent there for, chat says so and that pickup is left out until you `/reload`.
+  This works for the dungeon goal's pickups too.
+- **Done:** when the zone has nothing left for you, QuestRunner stops questing there and names
+  the zone with the most quests for you next: "Redridge Mountains has 9 quests for you: /qr zone
+  Redridge Mountains, or pick it from the route menu."
+- **Stop:** click the zone line at the top of the tracker, untick the zone in the menu, choose
+  **Stop questing in ...** on one of its stops, or type `/qr zone off`.
+
+The zone is saved per character, so it survives a `/reload`. You can quest in a zone and prepare
+for dungeons at the same time: the dungeons' pickups get the room in your quest log first.
+
 ## When the route is planned
 
 QuestRunner plans:
 
 - a few seconds after login, and again once Questie's data is ready,
 - when a quest becomes ready to turn in, or a new quest is accepted (with **Plan
-  automatically when quests become ready** on),
+  automatically when quests become ready** on). While you talk to an NPC, what you hand in or
+  pick up is only crossed off, and the route is planned once when the window closes,
 - after each turn-in. With **Re-optimise after each turn-in** off, finished stops are dropped
   and the rest keep their order,
 - when an objective is finished, or a quest is ticked, unticked, abandoned or skipped,

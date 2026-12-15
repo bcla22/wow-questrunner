@@ -236,7 +236,14 @@ return function()
     G.RaidNotice_AddMessage = function(_, text) H.banners[#H.banners + 1] = text end
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     G.Enum = { UIMapType = { Continent = 2 }, TooltipDataType = { Unit = 2 } }
-    G.C_Map = { GetMapInfo = function(id) return { name = id == 1411 and "Durotar" or "Elwynn Forest" } end }
+    -- H.mapID is the map the player is on (Elwynn, 1429, unless set); map 1430 is a cave inside it.
+    G.C_Map = {
+        GetMapInfo = function(id)
+            if id == 1430 then return { name = "Jasperlode Mine", parentMapID = 1429, mapType = 5 } end
+            return { name = id == 1411 and "Durotar" or "Elwynn Forest", parentMapID = 1415, mapType = 3 }
+        end,
+        GetBestMapForUnit = function() return H.mapID or 1429 end,
+    }
     G.UnitFactionGroup = function() return "Alliance" end
     G.UnitLevel = function() return 30 end
     G.UnitClass = function() return "Warrior", "WARRIOR" end
@@ -332,6 +339,7 @@ return function()
         end,
         GetQuestWatchType = function(id) local q = byID(id); return (q and q.tracked ~= false) and 0 or nil end,
         IsQuestFlaggedCompleted = function(id) return H.completed[id] and true or false end,
+        GetTrivialRange = function() return 6 end,
     }
     H.completed = {}
     G.C_QuestLog.AddQuestWatch = function(id)
@@ -414,7 +422,18 @@ return function()
             return out
         end,
         SelectActiveQuest = function(id) dlog("select", id) end,
+        -- available: the quests the NPC offers, { questID, title } (questID nil: one the client gave no id)
+        GetAvailableQuests = function()
+            local out = {}
+            for i, q in ipairs(H.dialog and H.dialog.available or {}) do out[i] = { questID = q.questID, title = q.title } end
+            return out
+        end,
     }
+    G.GetNumAvailableQuests = function() return #(H.dialog and H.dialog.available or {}) end
+    G.GetAvailableQuestInfo = function(i)
+        local q = H.dialog.available[i]
+        return false, 0, false, false, q.questID
+    end
     G.GetNumActiveQuests = function() return #(H.dialog and H.dialog.greeting or {}) end
     G.GetActiveTitle = function(i) local q = H.dialog.greeting[i]; return q.title, q.isComplete end
     G.GetActiveQuestID = function(i) return H.dialog.greeting[i].questID end

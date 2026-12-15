@@ -355,12 +355,16 @@ local function scanFlightMasters()
     scanFrame:Show()
 end
 
--- Dungeons ------------------------------------------------------------------------------------
--- Indexing quests by dungeon looks at every quest's zone, so it runs after the flight master scan.
+-- Dungeons and zones ------------------------------------------------------------------------------
+-- Indexing quests by dungeon (their zone) and by where their quest givers stand looks at every
+-- quest, so it runs after the flight master scan. A quest's own zone is not where it is given
+-- often enough (about 6 in 10 quests) to index zones by it.
 
 local dungeonQuests          -- { [dungeon areaId] = { questIds } } once scanned
-local dungeonScanFrame = CreateFrame("Frame")
-dungeonScanFrame:Hide()
+local zoneQuests             -- { [uiMapId] = { questIds given there } } once scanned
+local zoneLevels             -- { [questId] = quest level (else its required level) } for those
+local indexFrame = CreateFrame("Frame")
+indexFrame:Hide()
 
 local function dungeonTable()
     local ok, t = pcall(function() return ZoneDB and ZoneDB.GetDungeons and ZoneDB:GetDungeons() end)
@@ -420,6 +424,57 @@ function QuestData.DungeonQuestsReady()
     return dungeonQuests ~= nil
 end
 
+---Quests given in a zone (by an NPC or object standing there); nil while the scan runs.
+function QuestData.ZoneQuests(uiMapId)
+    if not zoneQuests then return nil end
+    return zoneQuests[uiMapId] or {}
+end
+
+---{ [uiMapId] = { questIds } } of every zone with quests, or nil while the scan runs.
+function QuestData.AllZoneQuests()
+    return zoneQuests
+end
+
+---A zone quest's level from the index (cheap; the quest's own data needs no reading).
+function QuestData.ZoneQuestLevel(questId)
+    return zoneLevels and zoneLevels[questId]
+end
+
+-- Kinds of quest Questie can tell apart, for leaving them out of the zone goal.
+local KIND_CHECKS = { repeatable = "IsRepeatable", group = "IsGroupQuest", dungeon = "IsDungeonQuest",
+    raid = "IsRaidQuest", pvp = "IsPvPQuest" }
+local kindCache = {}
+
+---What Questie says the quest is: { repeatable, group, dungeon, raid, pvp = true }. Second value: false
+---while the client hasn't loaded the quest, when its tag (all but repeatable) can't be read yet.
+function QuestData.QuestKinds(questId)
+    local kinds = kindCache[questId]
+    if kinds then return kinds, true end
+    kinds = {}
+    if not (QuestData.ready and QuestieDBModule) then return kinds, true end
+    for kind, fn in pairs(KIND_CHECKS) do
+        local f = QuestieDBModule[fn]
+        if type(f) == "function" then
+            local ok, v = pcall(f, questId)
+            if ok and v then kinds[kind] = true end
+        end
+    end
+    if HaveQuestData and not HaveQuestData(questId) and not (kinds.group or kinds.dungeon or kinds.raid or kinds.pvp) then
+        return kinds, false
+    end
+    kindCache[questId] = kinds
+    return kinds, true
+end
+
+local requested = {}
+---Asks the client to load a quest, once a session; true when it was asked now.
+function QuestData.RequestQuest(questId)
+    if requested[questId] or not (C_QuestLog and C_QuestLog.RequestLoadQuestByID) then return false end
+    requested[questId] = true
+    C_QuestLog.RequestLoadQuestByID(questId)
+    return true
+end
+
 ---Questie's check (race, class, chain, reputation, ...; not level), or nil when it has none.
 function QuestData.IsDoable(questId)
     if not (QuestData.ready and QuestieDBModule) then return nil end
@@ -432,29 +487,66 @@ function QuestData.HasDoableCheck()
     return QuestieDBModule ~= nil
 end
 
-local function finishDungeonScan(found, key)
-    dungeonQuests = found
-    QuestRunnerDB.dungeonQuests = { key = key, list = found }
+local function finishIndex(key, dungeons, zones, levels)
+    dungeonQuests, zoneQuests, zoneLevels = dungeons, zones, levels
+    QuestRunnerDB.questIndex = { key = key, dungeons = dungeons, zones = zones, levels = levels }
+    QuestRunnerDB.dungeonQuests = nil -- the cache before the zone index joined it
     ns.Fire("DUNGEONS_READY")
 end
 
-local function scanDungeonQuests()
-    local dungeons = dungeonTable()
-    if not (dungeons and DB.Quest.GetAllIds) then
-        dungeonQuests = {}
+-- A cave's, a building's or a dungeon's map counts as the zone it is in.
+local zoneMapCache = {}
+function QuestData.ZoneMap(map)
+    local z = zoneMapCache[map]
+    if z then return z end
+    z = map
+    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+    for _ = 1, 5 do
+        local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(z)
+        local parent = info and info.parentMapID
+        if not (info and info.mapType and info.mapType > zoneType and parent and parent ~= 0) then break end
+        z = parent
+    end
+    zoneMapCache[map] = z
+    return z
+end
+
+-- The zones (uiMapIds) a quest giver stands in (or patrols), outside dungeons.
+local function giverMaps(get, id)
+    local maps = {}
+    local sp = convertSpawns(get(id, "spawns"), get == npcGet and npcGet(id, "waypoints") or nil)
+    for m in pairs(sp or {}) do maps[QuestData.ZoneMap(m)] = true end
+    return maps
+end
+
+local function scanQuestIndex()
+    if not DB.Quest.GetAllIds then
+        dungeonQuests, zoneQuests, zoneLevels = {}, {}, {}
         return
     end
+    local dungeons = dungeonTable() or {}
     -- Questie's own version too: its corrections (zoneOrSort) and ZoneDB (dungeons) decide the index.
     local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
     local key = cacheKey() .. "|" .. tostring(getMeta("Questie", "Version"))
-    local saved = QuestRunnerDB and QuestRunnerDB.dungeonQuests
-    if saved and saved.key == key and type(saved.list) == "table" then
-        finishDungeonScan(saved.list, key)
+    local saved = QuestRunnerDB and QuestRunnerDB.questIndex
+    if saved and saved.key == key and type(saved.dungeons) == "table" and type(saved.zones) == "table"
+        and type(saved.levels) == "table" then
+        finishIndex(key, saved.dungeons, saved.zones, saved.levels)
         return
     end
     local all = DB.Quest.GetAllIds()
-    local found, i = {}, 1
-    dungeonScanFrame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
+    local found, zones, levels, i = {}, {}, {}, 1
+    local npcMaps, objMaps = {}, {}
+    local function addGivers(into, givers, cache, get)
+        for _, gid in ipairs(givers or {}) do
+            if type(gid) == "number" then
+                local maps = cache[gid]
+                if not maps then maps = giverMaps(get, gid); cache[gid] = maps end
+                for m in pairs(maps) do into[m] = true end
+            end
+        end
+    end
+    indexFrame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
         if scanFrame:IsShown() then return end -- after the flight masters
         local stop = debugprofilestop() + SCAN_BUDGET_MS
         while i <= #all and debugprofilestop() < stop do
@@ -465,14 +557,29 @@ local function scanDungeonQuests()
                 found[d] = found[d] or {}
                 table.insert(found[d], id)
             end
+            local s = DB.Quest.Get(id, "startedBy")
+            if s then
+                local maps = {}
+                addGivers(maps, s[1], npcMaps, npcGet)
+                addGivers(maps, s[2], objMaps, objGet)
+                if next(maps) then
+                    local ql = DB.Quest.Get(id, "questLevel")
+                    if not ql or ql <= 0 then ql = DB.Quest.Get(id, "requiredLevel") or 0 end
+                    levels[id] = ql
+                    for m in pairs(maps) do
+                        zones[m] = zones[m] or {}
+                        table.insert(zones[m], id)
+                    end
+                end
+            end
         end
         if i > #all then
             self:SetScript("OnUpdate", nil)
             self:Hide()
-            finishDungeonScan(found, key)
+            finishIndex(key, found, zones, levels)
         end
     end))
-    dungeonScanFrame:Show()
+    indexFrame:Show()
 end
 
 -- Startup ------------------------------------------------------------------------------------
@@ -503,10 +610,11 @@ local function onQuestieReady()
     wipe(uiMapCache)
     resetCaches()
     QuestData.status, QuestData.problem, QuestData.ready = "ready", nil, true
-    dungeonQuests = nil
+    dungeonQuests, zoneQuests, zoneLevels = nil, nil, nil
+    wipe(kindCache)
     ns.Fire("DATA_READY")
     scanFlightMasters()
-    scanDungeonQuests()
+    scanQuestIndex()
 end
 
 local function incompatible(why)

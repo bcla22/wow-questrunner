@@ -96,13 +96,25 @@ of every NPC for the flight master flag. It runs in the background after login, 
 The result is cached in `QuestRunnerDB.flightMasters`, keyed by QuestieDB version, locale and
 contract version, so it runs again only when one of those changes.
 
-## Dungeon quests
+## Dungeon and zone quests
 
 Which quests belong to a dungeon, for the dungeon goal, needs every quest's `zoneOrSort`. A
 second background scan runs after the flight master one, at the same budget, and groups quest
 ids under the dungeon whose area (or one of its alternative areas) they're filed under. It's
-cached in `QuestRunnerDB.dungeonQuests` with the same key, and fires `DUNGEONS_READY` when done.
+cached in `QuestRunnerDB.questIndex` with the same key, and fires `DUNGEONS_READY` when done.
 Quests Questie files under the zone outside a dungeon aren't found.
+
+The same pass indexes quests by where they're given, for the zone goal: each quest's NPC and
+object starters' spawns, as `uiMapID`s (a cave's, a building's or a dungeon's map counted as the
+zone around it, `QuestData.ZoneMap`). A quest's own `zoneOrSort` is not used for this: in
+Questie's data for WoW Forever it names the zone its giver stands in for only about 6 quests in 10.
+The index and each quest's level (its quest level, else its required level, so the zone goal can
+skip quests out of range without reading them) are cached alongside it.
+`QuestData.QuestKinds` asks Questie whether a quest is repeatable, elite, a dungeon, raid or PvP
+quest (kept for the session), through `QuestieDB.IsRepeatable`, `IsGroupQuest`, `IsDungeonQuest`,
+`IsRaidQuest` and `IsPvPQuest` when they exist. The client only knows the tags of quests it has
+loaded (`HaveQuestData`): the zone goal asks for the others once, and plans again 2 seconds later
+if one turns out to be a kind it leaves out.
 
 ## Flight paths and boats (bundled)
 

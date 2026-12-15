@@ -284,6 +284,106 @@ do
     end
 end
 
+-- A time limit: the heuristic stops improving once the clock passes it and returns a whole, valid
+-- route, at least as good as nearest neighbour alone. The clock here counts its own calls.
+do
+    seed = 4242
+    for trial = 1, 6 do
+        local input = randomInput(40, 3, trial % 2 == 0, false)
+        for s = 3, 40, 4 do input.stops[s].after = { s - 1 } end
+        local _, full = Solver.SolveHeuristic(input)
+        local ticks = 0
+        input.clock = function() ticks = ticks + 1; return ticks end
+        input.timeLimit = 15 * trial
+        local legs, total = Solver.SolveHeuristic(input)
+        check(validLegs(input, legs) and respects(input, legs), ("trial %d: a cut-short route is valid"):format(trial))
+        check(ticks < 4000, ("trial %d: it stops soon after the limit (%d clock reads)"):format(trial, ticks))
+        check(total >= full - 1e-6, ("trial %d: a cut-short route is no better than a full one"):format(trial))
+        input.timeLimit = 0
+        local _, firstOnly = Solver.SolveHeuristic(input)
+        check(firstOnly < math.huge, ("trial %d: with no time at all there is still a route"):format(trial))
+    end
+end
+
+-- Large inputs only try moves between nearby stops: still valid, and close to the full search.
+do
+    seed = 31337
+    local worstNear = 1
+    for trial = 1, 3 do
+        local input = randomInput(48, 3, trial == 2, trial == 3)
+        for s = 4, 48, 4 do input.stops[s].after = { s - 1 } end
+        local legs, total = Solver.SolveHeuristic(input)
+        check(validLegs(input, legs) and respects(input, legs), ("trial %d: a route over nearby moves is valid"):format(trial))
+        local limit = Solver.FULL_SEARCH_STOPS
+        Solver.FULL_SEARCH_STOPS = 1000
+        local _, full = Solver.SolveHeuristic(input)
+        Solver.FULL_SEARCH_STOPS = limit
+        worstNear = math.max(worstNear, total / full)
+    end
+    check(worstNear < 1.08, ("nearby moves stay within 8%% of the full search (worst %.3f)"):format(worstNear))
+end
+
+-- A seed (the previous order): kept when nothing beats it by the slack, filled in with stops it
+-- lacks, and dropped when it can't be kept in order. Results are always valid.
+do
+    seed = 99
+    for trial = 1, 20 do
+        local input = randomInput(22, 2, trial % 3 == 0, trial % 4 == 0)
+        for s = 4, 22, 5 do input.stops[s].after = { s - 2, s - 1 } end
+        if trial % 5 == 0 then input.fixedFirst = 1 end
+        local legs, total = Solver.Solve(input)
+        local prev = {}
+        for i, l in ipairs(legs) do prev[i] = l.stop end
+        -- The same stops: the seed is that solve's order, so the answer keeps it.
+        input.seed, input.seedSlack = prev, 1e9
+        local again, total2 = Solver.Solve(input)
+        local same = true
+        for i, l in ipairs(again) do if l.stop ~= prev[i] then same = false end end
+        check(same and math.abs(total2 - total) < 1e-6, ("trial %d: a seed nothing beats is kept"):format(trial))
+        -- Some stops missing from the seed, one out of order: still valid, every stop placed.
+        local partial = {}
+        for i = #prev, 1, -1 do if i % 4 ~= 0 then partial[#partial + 1] = prev[i] end end
+        input.seed, input.seedSlack = partial, 0
+        local mixed, total3 = Solver.Solve(input)
+        check(validLegs(input, mixed) and respects(input, mixed), ("trial %d: a partial or broken seed gives a valid route"):format(trial))
+        check(total3 <= total + 1e-6 or not input.fixedFirst and total3 < total * 1.25,
+            ("trial %d: and not a much worse one (%.0f vs %.0f)"):format(trial, total3, total))
+        input.seed = { 999, prev[1] }
+        check(validLegs(input, (Solver.Solve(input))), ("trial %d: a seed with unknown stops is ignored where it can't fit"):format(trial))
+    end
+    -- The seed's own order is kept until another saves more than the slack, on small inputs (exact) too.
+    for _, count in ipairs({ 4, 14 }) do
+        local function firstStop(right, slack, prefer)
+            local stops = { { cands = { { x = -100, y = 0, inst = 0 } } }, { cands = { { x = right, y = 0, inst = 0 } } } }
+            local order = {}
+            for s = 3, count do
+                stops[s] = { cands = { { x = 0, y = s / 1000, inst = 0 } } }
+                order[#order + 1] = s
+            end
+            order[#order + 1], order[#order + 2] = 2, 1
+            local legs, sum, method = Solver.Solve({ start = { x = 0, y = 0, inst = 0 }, stops = stops,
+                seed = order, seedSlack = slack, prefer = prefer })
+            check(method == (count == 4 and "exact" or "heuristic"), count .. " stops are solved as expected: " .. method)
+            local byLegs = 0
+            for _, l in ipairs(legs) do byLegs = byLegs + l.cost end
+            check(math.abs(byLegs - sum) < 1e-6, "the total is the kept order's")
+            return legs[#legs].stop, legs[1].stop
+        end
+        check(firstStop(101, 20) == 1, count .. " stops: one yard doesn't turn the route round")
+        check(firstStop(150, 20) == 2, count .. " stops: fifty yards do")
+        local _, first = firstStop(101, 20, { stop = 1, cand = 1, slack = 500 })
+        check(first == 1, count .. " stops: the preferred stop isn't given up for the seed")
+    end
+    -- A seed that would put a turn-in before its objective is dropped, not followed.
+    local input = { start = { x = 0, y = 0, inst = 0 }, stops = {
+        { cands = { { x = 100, y = 0, inst = 0 } } },
+        { cands = { { x = 10, y = 0, inst = 0 } }, after = { 1 } },
+    } }
+    input.seed = { 2, 1 }
+    local legs = Solver.Solve(input)
+    check(legs[1].stop == 1 and legs[2].stop == 2, "a seed against the precedence is not followed")
+end
+
 local BENCH_STOPS, BENCH_LIMIT = 30, 800
 -- Speed, counted in work steps (Solver.Yield's calls) so the result is the same on every machine
 -- and under make coverage. Raise the limit only for a change that is meant to do more work.

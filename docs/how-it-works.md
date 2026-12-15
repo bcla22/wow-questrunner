@@ -12,9 +12,11 @@ flowchart LR
     QL["QuestLog<br>ready and open quests"] --> ST["Stops<br>one stop per finisher"]
     QL --> OB["Objectives<br>areas per objective"]
     GO["Goal<br>dungeon prep"] --> SO
+    ZO["Zone<br>questing in a zone"] --> SO
     QD[("QuestData<br>read from Questie")] -.-> ST
     QD -.-> OB
     QD -.-> GO
+    QD -.-> ZO
     FL["Flights<br>travel network and cost"] --> SO
     HE["Hearth<br>learned location"] --> SO
     ST --> SO["Solver<br>visiting order"]
@@ -54,19 +56,35 @@ flowchart LR
    `dungeonOrder` "picked", after the entrance of the dungeon picked before it). Only the next
    step of each chain is planned: taking or handing in a goal quest changes the quest log, and the
    route is planned again.
-6. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
+6. **[`Core/Zone.lua`](../QuestRunner/Core/Zone.lua)**, while the player
+   [quests in a zone](route-planning.md#questing-in-a-zone), finds the zone's quests the player can
+   take now in the level range (from QuestData's zone index, then Questie's checks) and gives a
+   `pickup` stop per quest giver standing in the zone, nearest first while the quest log has room.
+   The zone's quests in the log are always chosen, like the dungeon goal's. It also watches
+   `GOSSIP_SHOW` and `QUEST_GREETING`: a planned pickup the quest giver doesn't offer (by quest id,
+   in a list where every quest has one) goes into `Route.notOffered` until `/reload`.
+7. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
    used now and where it goes.
-7. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
+8. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
    per stop, and places the hearth. It's pure Lua with no game API. See
    [How the solver works](route-solver.md).
-8. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
+9. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
    in a coroutine spread over frames, keeps progress for the run, and fires `ROUTE_UPDATED`.
 
 With objectives on, Route solves twice. First it solves the turn-ins alone, so Objectives can
 measure each open quest's detour against that route. Then it solves again with the chosen
 objective stops added, each turn-in listing its objectives in `after`. With a dungeon goal, its
 pickups and entrance are in both solves, and its quests in the log are always chosen (even with
-objectives off).
+objectives off). The zone goal's pickups and quests are handled the same way. Before solving, the
+goals' pickups at an NPC that already has a stop (a ready turn-in, or another goal's pickup) are
+put into that stop, so the solver sees one stop per NPC.
+
+Each solve starts from the previous route's order (the solver's `seed`) and keeps it unless
+another order saves more than 20 seconds (`Route.SEED_SLACK`), so a re-plan after a turn-in or a
+quest taken doesn't reshuffle the route for a few seconds of travel. A re-plan the player asks for
+(`Route.Replan`: the menu, the refresh icon, `/qr plan`, the key) starts from scratch. Each solve
+may spend 1 second of CPU improving its order (`Route.SOLVE_LIMIT_MS`), spread over frames; the
+first of two solves, which only helps choose objectives, gets a quarter of that.
 
 ## Who listens
 
@@ -106,8 +124,8 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `FLIGHTS_CHANGED` | | New flight points were learned |
 | `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
 | `HEARTH_USED` | | The player arrived by hearthstone |
-| `GOAL_CHANGED` | `event, state` | A dungeon was added to or taken off the goal (`"changed"`), the goal was cleared (`"cleared"`), or everything for it is done (`"ready"`, with the goal's state) |
-| `DUNGEONS_READY` | | QuestData finished indexing quests by dungeon (or read the index from its cache) |
+| `GOAL_CHANGED` | `event, state` | A dungeon was added to or taken off the goal, or a zone picked (`"changed"`), the dungeon goal or the zone goal was cleared (`"cleared"`), or everything for the dungeons is done (`"ready"`, with the goal's state) |
+| `DUNGEONS_READY` | | QuestData finished indexing quests by dungeon and by the zone their giver stands in (or read the indexes from their cache) |
 | `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the bend the arrow heads for changed (maps and arrow redraw) |
 
 ## When planning happens
@@ -120,10 +138,16 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
   or prune if **Re-optimise after each turn-in** is off.
 - **Open-quest signature changed:** an objective finished, or a quest was added, dropped or
   ticked, so plan.
-- **Goal signature changed:** a quest of the dungeon goal was taken, finished or handed in, so
-  plan. A level gained while preparing for a dungeon plans too, since it can unlock its quests.
+- **Goal signature changed:** a quest of the dungeon or zone goal was taken, finished or handed
+  in, or the number of quests in the log changed (it decides how many pickups fit), so plan. A
+  level gained with a goal plans too, since it can unlock quests.
 - **Progress signature changed:** only a count moved, so `PROGRESS_UPDATED` (the displays refresh,
   no re-plan).
+
+While a conversation window is open (gossip, quest, or Immersion's), a change only prunes the
+route (what was handed in or picked up is crossed off). The plan waits until `GOSSIP_CLOSED` or
+`QUEST_FINISHED` and a second with no window open, so taking four quests at one NPC plans once. A route
+emptied this way doesn't end the run: its totals carry on until that plan finds nothing left.
 
 A 2-second ticker also re-plans after changing continent, at the far end of a boat or zeppelin
 crossing, and on leaving an objective area unfinished (more than 250 yards past its edge). Each
