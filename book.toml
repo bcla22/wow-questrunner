@@ -14,8 +14,8 @@ command = "python3 tools/book.py preprocess"
 [output.html]
 default-theme = "navy"
 preferred-dark-theme = "navy"
-additional-css = ["theme/wow.css"]
-additional-js = ["theme/mermaid-init.js"]
+additional-css = ["docs/theme/wow.css"]
+additional-js = ["docs/theme/mermaid-init.js"]
 git-repository-url = "https://github.com/bcla22/wow-questrunner"
 edit-url-template = "https://github.com/bcla22/wow-questrunner/edit/main/{path}"
 site-url = "/wow-questrunner/"

@@ -161,9 +161,9 @@ make book             # build into build/book/ and check every internal link and
 make book-serve       # preview at http://localhost:3000
 ```
 
-[`book.toml`](../book.toml) points mdBook at `docs/`, and [`theme/`](../theme/) holds the styling
-and the script that draws Mermaid diagrams. Links that leave `docs/` are turned into GitHub links
-as the book is built ([`tools/book.py`](../tools/book.py)). The site is deployed
+[`book.toml`](../book.toml) points mdBook at `docs/`, and [`docs/theme/`](theme/) holds the styling
+and the script that draws Mermaid diagrams. Links that leave `docs/` or point to a
+folder are turned into GitHub links as the book is built ([`tools/book.py`](../tools/book.py)). The site is deployed
 [with each release](releasing.md#documentation-site).
 
 ## Translating
