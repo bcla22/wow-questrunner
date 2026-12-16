@@ -647,14 +647,14 @@ function Tracker.Refresh()
         local notes = route and Tracker.Notes(route) or {}
         if #legs == 0 then
             local _
-            local far, leftOver, elsewhere = false, false, false
+            local far, leftOver = false, false
             for _, n in ipairs(notes) do
-                if n.far then far = true elseif n.elsewhere then elsewhere = true elseif n.keepsOpen then leftOver = true end
+                if n.far then far = true elseif n.keepsOpen then leftOver = true end
             end
             if far then
-                _, y = addRow(y, "note", ((leftOver or elsewhere) and L["No open quest is close enough for Along the way; see below."]
+                _, y = addRow(y, "note", (leftOver and L["No open quest is close enough for Along the way; see below."]
                     or L["Nothing to turn in, and no open quest is close enough for Along the way; see below."]), 1, 0.82, 0)
-            elseif elsewhere then
+            elseif route and #route.elsewhere > 0 then
                 _, y = addRow(y, "note", L["No stops in %s; see below."]:format(route.onlyZone), 0.8, 0.8, 0.8)
             elseif leftOver then
                 _, y = addRow(y, "note", L["Nothing left the route can take you to; see below."], 0.8, 0.8, 0.8)
@@ -739,8 +739,7 @@ local SKIP_ADVICE = { -- by Stops' reason code
 
 ---@return table[] { text, title, tip = {lines}, quests = {}, all = menu item?, urgent = bool,
 ---  keepsOpen = bool (keeps the tracker up on an empty route), action = fn? and click = hint? (a
----  left click runs action instead of opening the menu), color = {r, g, b}?, far = bool,
----  elsewhere = bool }
+---  left click runs action instead of opening the menu), color = {r, g, b}?, far = bool }
 function Tracker.Notes(route)
     local U = ns.Util
     local notes = {}
@@ -763,12 +762,12 @@ function Tracker.Notes(route)
             }
         end
     end
-    if route.onlyZone and #route.elsewhere > 0 then
+    if #route.elsewhere > 0 then
         notes[#notes + 1] = {
             text = L["%s with stops in other zones (click for all zones)"]:format(U.Plural(#route.elsewhere, "quest")),
             title = L["Only stops in %s"]:format(route.onlyZone),
             tip = { L["The route keeps to the zone you're in, and follows you when you go to another. These quests have an objective or turn-in elsewhere:"] },
-            quests = route.elsewhere, keepsOpen = true, elsewhere = true, urgent = #route.legs == 0,
+            quests = route.elsewhere, keepsOpen = true, urgent = #route.legs == 0,
             click = L["Click: route stops in every zone"], action = allZones,
         }
     end

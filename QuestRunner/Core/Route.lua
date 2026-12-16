@@ -58,9 +58,9 @@ end
 local running = false -- a run is on: see Route.progress
 
 local warnedContinent = {}
--- `unsettled`: more is to come (a conversation is open, or quests wait in other zones), so an empty
--- route doesn't end the run yet.
+-- `unsettled`: a plan follows (a conversation is open), so an empty route doesn't end the run yet.
 local function publish(route, unsettled)
+    unsettled = unsettled or (route ~= nil and #route.elsewhere > 0) -- the run goes on in the other zones
     for _, c in ipairs(route and route.flightsUnknownOn or {}) do
         if not warnedContinent[c] then
             warnedContinent[c] = true
@@ -319,9 +319,9 @@ local function goalSignature(inLog, count)
     return ns.Goal.Signature(inLog) .. "|" .. ns.Zone.Signature(inLog) .. "|" .. count
 end
 
-local function goalOnly(list, force)
+local function onlyIn(list, set)
     local out = {}
-    for _, q in ipairs(list) do if force[q.questID] then out[#out + 1] = q end end
+    for _, q in ipairs(list) do if set[q.questID] then out[#out + 1] = q end end
     return out
 end
 
@@ -330,7 +330,7 @@ end
 local function routedOpen(mode, force, only)
     if mode ~= "off" and not only then return QL.GetOpen(force) end
     if not next(force) then return {}, {} end
-    return goalOnly((QL.GetOpen(force)), force), {}
+    return onlyIn((QL.GetOpen(force)), force), {}
 end
 
 -- The previous route's order as stop indices of a new input, for the solver's seed.
@@ -368,7 +368,7 @@ end
 -- you have settled in another (see zoneCrossed), so a walk along a border doesn't flip the route.
 local ZONE_SETTLE = 5 -- s
 local filterZone, enteredZone, enteredAt
-local followZone = true -- the next plan takes the zone you're in (at sea: keeps the last one)
+local followZone -- the next plan takes the zone you're in (at sea: keeps the last one)
 
 local function zoneFilter()
     if not S:Get("currentZoneOnly") then filterZone = nil
@@ -479,7 +479,7 @@ function Route.Plan(reason, fixedFirstKey, fresh)
         end
         ready, open = keep(allReady), keep(open)
     end
-    if only then ready = goalOnly(ready, force) end
+    if only then ready = onlyIn(ready, force) end
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
     mergePickups(stops, goalStops)
     mergePickups(stops, zoneStops)
@@ -541,7 +541,7 @@ function Route.Plan(reason, fixedFirstKey, fresh)
         result.onlyZone = zone and ns.Zone.Name(zone)
         result.elsewhere = elsewhereQuests(elsewhere)
         ns.Debug(("planned (%s): %d stops, %ds, %s"):format(reason or "?", #legs, total, method))
-        publish(result, #result.elsewhere > 0) -- the run goes on in the other zones
+        publish(result)
         ns.Goal.AfterPlan(goalState)
         ns.Zone.AfterPlan(zoneState)
     end
@@ -552,11 +552,7 @@ function Route.Plan(reason, fixedFirstKey, fresh)
 
     local co = coroutine.create(function()
         local groups, objLeft = {}, {}
-        if #open > 0 then
-            local others
-            groups, objLeft, others = ns.Objectives.Build(open, pinst, force, zone)
-            for _, e in ipairs(others) do elsewhere[#elsewhere + 1] = e end
-        end
+        if #open > 0 then groups, objLeft = ns.Objectives.Build(open, pinst, force, zone, elsewhere) end
         local legs, total, method = {}, 0, "empty"
         -- The first solve only helps choose objectives: a quarter of the time.
         if #groups > 0 then input.timeLimit = Route.SOLVE_LIMIT_MS / 4 end
@@ -661,10 +657,8 @@ function Route.Prune(readySet)
         end
     end
     r.legs = legs
-    local elsewhere = {}
-    for _, q in ipairs(r.elsewhere or {}) do if inLog[q.questID] then elsewhere[#elsewhere + 1] = q end end
-    r.elsewhere = elsewhere
-    publish(r, Route.Talking() or #elsewhere > 0)
+    r.elsewhere = onlyIn(r.elsewhere, inLog)
+    publish(r, Route.Talking())
 end
 
 function Route.Next()
@@ -824,7 +818,7 @@ function Route.QuestSet()
     local set = {}
     local r = Route.current
     if r then
-        for _, q in ipairs(r.elsewhere or {}) do set[q.questID] = true end
+        for _, q in ipairs(r.elsewhere) do set[q.questID] = true end
         for _, leg in ipairs(r.legs) do
             for _, q in ipairs(leg.stop.quests) do set[q.questID] = true end
         end

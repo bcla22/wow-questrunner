@@ -494,17 +494,18 @@ local function finishIndex(key, dungeons, zones, levels)
     ns.Fire("DUNGEONS_READY")
 end
 
+QuestData.ZONE_TYPE = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3 -- a map's mapType
+
 -- A cave's, a building's or a dungeon's map counts as the zone it is in.
 local zoneMapCache = {}
 function QuestData.ZoneMap(map)
     local z = zoneMapCache[map]
     if z then return z end
     z = map
-    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
     for _ = 1, 5 do
         local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(z)
         local parent = info and info.parentMapID
-        if not (info and info.mapType and info.mapType > zoneType and parent and parent ~= 0) then break end
+        if not (info and info.mapType and info.mapType > QuestData.ZONE_TYPE and parent and parent ~= 0) then break end
         z = parent
     end
     zoneMapCache[map] = z

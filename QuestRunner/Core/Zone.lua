@@ -36,8 +36,7 @@ end
 function Zone.Standing()
     local here = Zone.Here()
     local info = here and C_Map.GetMapInfo and C_Map.GetMapInfo(here)
-    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
-    if info and info.mapType and info.mapType < zoneType then return nil end
+    if info and info.mapType and info.mapType < ns.QuestData.ZONE_TYPE then return nil end
     return here
 end
 
@@ -189,8 +188,8 @@ function Zone.Build(px, py, pinst, player, taken, used)
             local info = ns.Data.questInfo[id]
             local place, whyCode = ns.Stops.Entities(info.npcStarters, info.objectStarters, pinst)
             local cands, near = {}, math.huge
-            for _, c in ipairs(place and place.cands or {}) do
-                if ns.QuestData.ZoneMap(c.map) == z.map and not c.dungeon then
+            for _, c in ipairs(place and ns.Stops.InZone(place.cands, z.map) or {}) do
+                if not c.dungeon then
                     cands[#cands + 1] = c
                     near = math.min(near, dist2(c, px, py, pinst))
                 end

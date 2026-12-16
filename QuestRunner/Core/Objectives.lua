@@ -33,12 +33,11 @@ local function addPoints(out, sp, name, isObject, where, id)
             if #out >= MAX_POINTS then return end
             local mx, my = coords[i] / 100, coords[i + 1] / 100
             local x, y, inst = HBD:GetWorldCoordinatesFromZone(mx, my, map)
-            if x and outside then
-                if not where.inst or inst == where.inst then
+            if x and (not where.inst or inst == where.inst) then
+                if outside then
                     if #coords > (out.elsewhereN or 0) then out.elsewhere, out.elsewhereN = map, #coords end
                     break
                 end
-            elseif x and (not where.inst or inst == where.inst) then
                 out[#out + 1] = { x = x, y = y, inst = inst, map = map, mx = mx, my = my, name = name, isObject = isObject,
                     id = id }
             end
@@ -171,18 +170,18 @@ end
 
 ---@param open table[] from QuestLog.GetOpen
 ---@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
----@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
 ---@param zone number? the only zone (uiMapId) to route in, except for the forced quests
+---@param elsewhere table[] { quest, map } is added for each quest left out because it's in another zone
+---@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
 ---@return table[] left { quest, text, reason } objectives that cannot be routed
----@return table[] elsewhere { quest, map } left out because they're in another zone
-function Objectives.Build(open, playerInst, force, zone)
+function Objectives.Build(open, playerInst, force, zone, elsewhere)
     local S = ns.Settings
-    local groups, left, elsewhere = {}, {}, {}
+    local groups, left = {}, {}
     if not Objectives.HasData() then
         for _, q in ipairs(open) do
             left[#left + 1] = { quest = q, text = q.title, reason = L["quest data not loaded yet"] }
         end
-        return groups, left, elsewhere
+        return groups, left
     end
     local inst = not S:Get("crossContinent") and playerInst or nil
     local anywhere, inZone = { inst = inst }, { inst = inst, zone = zone }
@@ -244,7 +243,7 @@ function Objectives.Build(open, playerInst, force, zone)
             if #g.stops > 0 then groups[#groups + 1] = g end
         end
     end
-    return groups, left, elsewhere
+    return groups, left
 end
 
 -- Cheapest insertion ----------------------------------------------------------------------
