@@ -21,12 +21,12 @@ end
 local FQ = {
     quests = {
         [1] = { finishedBy = { { 100 } } }, [2] = { finishedBy = { { 100 } } }, [3] = { finishedBy = { { 101 } } },
-        [4] = { finishedBy = { { 102 } }, objectives = { { { 200, "Murloc Forager slain" } } } },
+        [4] = { finishedBy = { { 102 } }, objectives = { { { 200 } } } },
         [5] = { finishedBy = { { 103 } } },
         -- The dungeon goal: dungeon area 99 ("Test Depths"). 40 leads to 41; 42 can be taken now;
         -- 43 is above the player's level, 44 starts from an item, Questie says no to 46.
         [40] = { name = "Scout the Crypt", startedBy = { { 110 } }, finishedBy = { { 110 } }, requiredLevel = 20, zoneOrSort = 12,
-            objectives = { { { 201, "Crypt Rat slain" } } } },
+            objectives = { { { 201 } } } },
         [41] = { name = "Into the Depths", startedBy = { { 111 } }, finishedBy = { { 111 } }, requiredLevel = 22, questLevel = 26,
             preQuestSingle = { 40 }, zoneOrSort = 99 },
         [42] = { name = "Depths Relic", startedBy = { { 112 } }, finishedBy = { { 112 } }, requiredLevel = 21, questLevel = 24, zoneOrSort = 99 },
@@ -39,7 +39,7 @@ local FQ = {
         -- after 60; 62 is too high, 63 grey, 64 repeatable, 65 elite, 67's giver won't offer it, 68 is
         -- the Horde's. Durotar's only quest, 70, is grey. 69's giver stands in a mine inside Elwynn.
         [60] = { name = "Gnoll Menace", startedBy = { { 120 } }, finishedBy = { { 120 } }, requiredLevel = 26, questLevel = 30,
-            zoneOrSort = 12, objectives = { { { 202, "Gnoll slain" } } } },
+            zoneOrSort = 12, objectives = { { { 202 } } } },
         [61] = { name = "Bandit Camp", startedBy = { { 120 } }, finishedBy = { { 121 } }, requiredLevel = 28, questLevel = 31, zoneOrSort = 40 },
         [62] = { name = "Ogre Chief", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 30, questLevel = 34, zoneOrSort = 12 },
         [63] = { name = "Old Errand", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 15, questLevel = 18, zoneOrSort = 12 },
@@ -90,7 +90,8 @@ end
 local questieReady, onReady = false, {}
 G.LibQuestieDB = {
     Quest = entity(FQ.quests), Npc = entity(FQ.npcs), Object = entity(FQ.objects), Item = entity(FQ.items),
-    contractVersion = 6, ObjectiveFirst = {}, Enum = { npcFlags = { FLIGHT_MASTER = 8192 } },
+    contractVersion = 6, ObjectiveFirst = {}, Enum = { npcFlags = { FLIGHT_MASTER = 8192 },
+        iconTypes = { ICON_TYPE_SLAY = 1, ICON_TYPE_EVENT = 3, ICON_TYPE_TALK = 5, ICON_TYPE_INTERACT = 17 } },
     RequireContract = function(n) return n == 4, n ~= 4 and "contract mismatch" or nil end,
 }
 -- QuestieDB 1.1.12+: the library comes from GetLibQuestieDB, which records who asked for what.
@@ -1906,6 +1907,80 @@ do
 end
 noErrors("ticking and skipping quests")
 
+-- NPC credit that isn't a kill ------------------------------------------------------------------
+do
+    local wasQuests, wasMode = H.quests, S:Get("objectives")
+    local at = { [12] = { { 40, 40 } } }
+    FQ.npcs[104] = { name = "Watcher Test", friendlyToFaction = "A", spawns = { [12] = { { 40, 60 } } } }
+    FQ.npcs[210] = { name = "Marker", spawns = at } -- invisible: no flags
+    FQ.npcs[211] = { name = "Old Sage", friendlyToFaction = "A", npcFlags = 1, spawns = at }
+    FQ.npcs[212] = { name = "Sleepy Worker", spawns = at }
+    FQ.npcs[213] = { name = "Red Lizard", spawns = at }
+    FQ.npcs[214] = { name = "Blue Lizard", spawns = at }
+    local id = 80
+    -- The next step, target macro, tracker text and unit tooltip line for one objective.
+    local function try(objectives, goal, unit)
+        id = id + 1
+        FQ.quests[id] = { finishedBy = { { 104 } }, objectives = objectives }
+        H.quests = { { questID = id, title = "Odd Job", complete = false, objectives = { { text = goal, have = 0, need = 1 } } } }
+        S:Set("objectives", "all")
+        Route.Clear()
+        Route.Plan("test")
+        H.Advance(1)
+        Route.SetNext("o" .. id .. ".1")
+        H.Advance(1)
+        local leg = Route.Next()
+        if not check(leg and leg.stop.kind == "objective", goal .. ": is routed") then return "", "", "", "" end
+        tt:SetOwner(G.UIParent)
+        ns.UICommon.LegTooltip(tt, leg, 1)
+        local lines = ns.Units.Lines(unit)
+        return ns.UICommon.ActionText({ stop = leg.stop, cand = leg.cand }),
+            G.QuestRunnerTargetButton:GetAttribute("macrotext"), table.concat(tt._lines, "\n"), lines and lines[1][1] or ""
+    end
+    local function starts(got, want, what)
+        check(got:sub(1, #want) == want and not got:find("Kill"), what .. ": " .. got)
+    end
+
+    local act, macro, tip = try({ { { 210, nil, 3 } } }, "Town Bank: 0/1", "Marker")
+    starts(act, "Town Bank", "a place credited through an invisible NPC is named alone")
+    check(macro == "", "an invisible marker is not targeted: " .. macro)
+    check(not tip:find("Marker", 1, true), "nor named in the stop's tooltip: " .. tip)
+    local line
+    act, macro, _, line = try({ { { 211, nil, 5 } } }, "Hear the tale: 0/1", "Old Sage")
+    starts(act, "Talk to Old Sage", "an NPC to talk to")
+    check(macro == "/targetexact Old Sage", "an NPC to talk to can be targeted: " .. macro)
+    check(line:find("talk for Odd Job", 1, true), "its tooltip says talk: " .. line)
+    act, macro = try({ { { 211, nil, 3 } } }, "Tale heard: 0/1", "Old Sage")
+    starts(act, "Tale heard", "an event at a real NPC")
+    check(macro == "/targetexact Old Sage", "a real NPC of an event can be targeted: " .. macro)
+    act, macro, _, line = try({ { { 212, nil, 17 } } }, "Workers woken: 0/1", "Sleepy Worker")
+    starts(act, "Workers woken", "an NPC to use something on")
+    check(macro == "/targetexact Sleepy Worker", "it can be targeted: " .. macro)
+    check(line:find("needed for Odd Job", 1, true), "its tooltip doesn't say kill: " .. line)
+    starts((try({ { { 212, "Workers freed" } } }, "Workers freed: 0/1", "Sleepy Worker")), "Workers freed",
+        "a text of its own without an icon is not a plain kill")
+    act, _, _, line = try({ { { 212, nil, 1 } } }, "Sleepy Worker slain: 0/1", "Sleepy Worker")
+    check(act:find("^Kill Sleepy Worker") and not act:find("slain"), "a kill names the mob, not the log's phrase: " .. act)
+    check(line:find("kill for Odd Job", 1, true), "its tooltip says kill: " .. line)
+    act = try({ nil, nil, nil, nil, { { { 213, 214 }, 213 } } }, "Lizards slain: 0/1", "Red Lizard")
+    starts(act, "Lizards slain", "a kill shared by several mobs keeps the log's phrase")
+    starts((try({ nil, nil, nil, nil, { { { 213, 214 }, 213, nil, 17 } } }, "Lizards healed: 0/1", "Red Lizard")),
+        "Lizards healed", "shared credit that isn't a kill")
+    -- A QuestieDB without the icon names: Questie's own are used.
+    local icons = fakeLib.Enum.iconTypes
+    fakeLib.Enum.iconTypes, G.Questie.ICON_TYPE_TALK = nil, 5
+    starts((try({ { { 211, nil, 5 } } }, "Hear the tale: 0/1", "Old Sage")), "Talk to Old Sage", "Questie's icon names")
+    G.Questie.ICON_TYPE_TALK = nil
+    starts((try({ { { 211, nil, 5 } } }, "Hear the tale: 0/1", "Old Sage")), "Hear the tale", "no icon names at all")
+    fakeLib.Enum.iconTypes = icons
+    H.quests = wasQuests
+    S:Set("objectives", wasMode)
+    Route.Clear()
+    Route.Plan("test")
+    H.Advance(2)
+    noErrors("NPC credit that isn't a kill")
+end
+
 -- The objective area you're working in stays first ---------------------------------------------
 do
     local wasQuests, wasPlayer = H.quests, H.player
@@ -1915,8 +1990,8 @@ do
     FQ.npcs[104] = { name = "Watcher Test", friendlyToFaction = "A", spawns = { [12] = { { 40, 60 } } } }
     FQ.npcs[202] = { name = "North Poacher", spawns = { [12] = { { 40, 40 }, { 34, 40 }, { 46, 40 } } } }
     FQ.npcs[203] = { name = "South Lion", spawns = { [12] = { { 40, 46 }, { 34, 46 }, { 46, 46 }, { 80, 46 } } } }
-    FQ.quests[50] = { finishedBy = { { 104 } }, objectives = { { { 202, "North Poacher slain" } } } }
-    FQ.quests[51] = { finishedBy = { { 104 } }, objectives = { { { 203, "South Lion slain" } } } }
+    FQ.quests[50] = { finishedBy = { { 104 } }, objectives = { { { 202 } } } }
+    FQ.quests[51] = { finishedBy = { { 104 } }, objectives = { { { 203 } } } }
     local function quest(id, title, goal)
         return { questID = id, title = title, complete = false, xp = 100,
             objectives = { { text = goal .. ": 0/8", have = 0, need = 8 } } }

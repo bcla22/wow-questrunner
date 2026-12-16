@@ -124,6 +124,7 @@ function Common.ActionText(leg)
     }
     if st.kind == "objective" then
         a.kind, a.otype = "objective", st.otype
+        a.npcName = st.npc and ns.Units.ShownName(st.npc.id, st.npc.name)
         local now = Common.Progress(st)
         if now then a.have, a.need = now.have, now.need end
         a.where = Common.ZoneName(leg.cand)

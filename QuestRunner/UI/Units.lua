@@ -10,6 +10,10 @@ local ICON_SIZE = 18
 local S, Common = ns.Settings, ns.UICommon
 local COLOR = Common.COLOR
 local MOB_CODES = { m = true, k = true, i = true }
+local UNIT_TEXT = { -- by stop.otype; other objectives have no units
+    kill = L["QuestRunner stop %d: kill for %s"], item = L["QuestRunner stop %d: loot for %s"],
+    talk = L["QuestRunner stop %d: talk for %s"], other = L["QuestRunner stop %d: needed for %s"],
+}
 
 local byName = {}  -- unit name -> { { leg, i }, ... }
 local byId = {}    -- NPC id -> { { leg, i }, ... }
@@ -58,7 +62,7 @@ function Units.Rebuild()
         for i, leg in ipairs(route.legs) do
             local st = leg.stop
             if st.kind == "objective" then
-                if st.otype == "kill" or st.otype == "item" then
+                if UNIT_TEXT[st.otype] then
                     local names, ids = Units.Mobs(st)
                     for _, name in ipairs(names) do add(byName, name, leg, i) end
                     for _, id in ipairs(ids) do add(byId, id, leg, i) end
@@ -89,11 +93,16 @@ function Units.LearnedName(npcId)
     return names and names[npcId] or nil
 end
 
+---The name the client shows for an NPC, when it has been seen, else Questie's.
+function Units.ShownName(npcId, dataName)
+    return dataName and (Units.LearnedName(npcId) or dataName)
+end
+
 ---Records the NPC the target key aims at and returns the name to target it by.
 function Units.AimAt(npcId, dataName)
     wipe(aimed)
     if npcId and dataName then aimed[npcId] = dataName end
-    return dataName and (Units.LearnedName(npcId) or dataName)
+    return Units.ShownName(npcId, dataName)
 end
 
 local function learn(id, name, dataName)
@@ -138,8 +147,8 @@ local function linesOf(list)
         if st.kind == "objective" then
             local now = Common.Progress(st)
             if not (now and now.done) then
-                local text = st.otype == "item" and L["QuestRunner stop %d: loot for %s"] or L["QuestRunner stop %d: kill for %s"]
-                out[#out + 1] = { text:format(e.i, st.quest.title .. ns.Util.ProgressText(now)), unpack(COLOR.objective) }
+                out[#out + 1] = { UNIT_TEXT[st.otype]:format(e.i, st.quest.title .. ns.Util.ProgressText(now)),
+                    unpack(COLOR.objective) }
             end
         else
             local ready, pending = 0, 0

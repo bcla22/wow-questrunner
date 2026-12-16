@@ -71,7 +71,9 @@ function Util.Plural(n, word)
     return forms[n == 1 and 1 or 2]:format(n)
 end
 
-local VERB = { kill = L["Kill %s"], item = L["Collect %s"], object = L["Use %s"], event = L["Explore %s"] }
+local VERB = { item = L["Collect %s"], object = L["Use %s"], event = L["Explore %s"] }
+-- These need the NPC's name: the quest log's text is often a phrase already ("Murloc slain").
+local NPC_VERB = { kill = L["Kill %s"], talk = L["Talk to %s"] }
 
 -- For the middle of a sentence ("Flying to X, then turn in ..."). ASCII only: other scripts pass through.
 function Util.LowerFirst(text)
@@ -85,17 +87,21 @@ function Util.ProgressText(p)
     return (" %d/%d"):format(p.have or 0, p.need)
 end
 
----@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype?,
+---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype? (without a verb
+---  for it, the name stands alone), npcName? (the one NPC an objective is about),
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
 ---  arrived? (bool), isObject? (bool), viaHearth? (bool), hearthName?, flyingTo?,
 ---  transit? { kind, from, to }, target? (name the target key aims at) }
 ---@return string
 function Util.ActionText(a)
     local goal
+    local bare = false -- starts with a name, which keeps its capital
     local p = a.pickups or 0
     if a.kind == "objective" then
-        local verb = VERB[a.otype or "kill"] or L["Do %s"]
-        goal = verb:format((a.name or "?") .. Util.ProgressText(a))
+        local verb, name = VERB[a.otype], a.name
+        if a.npcName and NPC_VERB[a.otype] then verb, name = NPC_VERB[a.otype], a.npcName end
+        bare = not verb
+        goal = (verb or "%s"):format((name or "?") .. Util.ProgressText(a))
         if a.where and not a.arrived then goal = L["%s in %s"]:format(goal, a.where) end
     elseif a.kind == "entrance" then
         if a.arrived then return L["Enter %s"]:format(a.name or L["the dungeon"]) end
@@ -117,7 +123,8 @@ function Util.ActionText(a)
         goal = L["Turn in %s at %s"]:format(quests, a.name or "?")
     end
     if a.arrived then return goal end
-    if a.flyingTo then return L["Flying to %s, then %s"]:format(a.flyingTo, Util.LowerFirst(goal)) end
+    local after = bare and goal or Util.LowerFirst(goal)
+    if a.flyingTo then return L["Flying to %s, then %s"]:format(a.flyingTo, after) end
     local t = a.transit
     if t then
         local how
@@ -131,7 +138,7 @@ function Util.ActionText(a)
         return how
     end
     if a.viaHearth then
-        return L["Hearth to %s, then %s"]:format(a.hearthName or L["your inn"], Util.LowerFirst(goal))
+        return L["Hearth to %s, then %s"]:format(a.hearthName or L["your inn"], after)
     end
     return goal
 end

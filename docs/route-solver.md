@@ -63,8 +63,7 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
 1. **Starts:** the previous order when there is one (`seed`, below), nearest neighbour from the
    player, plus nearest neighbour seeded with each of the 5 stops nearest the player (2 when
    there are more than 20 stops). Nearest neighbour respects precedence: only stops whose `after`
-   stops are done are eligible. Starts
-   that come out as the same order are searched once.
+   stops are done are eligible. Starts that come out as the same order are searched once.
 2. **Improvement:** 2-opt (reverse a segment) and relocate (move one stop elsewhere), repeated
    until nothing improves or 30 rounds pass. Orders that break precedence are rejected. Above 40
    stops (`FULL_SEARCH_STOPS`) a move is only tried when it puts a stop next to one of its 8

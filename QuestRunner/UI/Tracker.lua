@@ -25,7 +25,9 @@ local OBJ_ICON = {
     item = "|TInterface\\Icons\\INV_Misc_Bag_10:12:12:0:0|t ",
     object = "|TInterface\\Icons\\INV_Misc_Gear_01:12:12:0:0|t ",
     event = "|TInterface\\Icons\\INV_Misc_Map_01:12:12:0:0|t ",
+    talk = "|TInterface\\GossipFrame\\GossipGossipIcon:12:12:0:0|t ",
 }
+OBJ_ICON.other = OBJ_ICON.object
 local MODE_H = 16          -- height of the objectives switch under the title
 -- The objectives switch: one button per value of the `objectives` setting.
 local MODES = {
