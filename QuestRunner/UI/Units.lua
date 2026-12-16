@@ -12,6 +12,10 @@ local OBJ_COLOR = { 1, 0.62, 0.25 }
 local NEXT_COLOR = { 0.3, 1, 0.3 }
 local TURNIN_COLOR = { 1, 0.82, 0 }
 local MOB_CODES = { m = true, k = true, i = true }
+local UNIT_TEXT = { -- by stop.otype; other objectives have no units
+    kill = L["QuestRunner stop %d: kill for %s"], item = L["QuestRunner stop %d: loot for %s"],
+    talk = L["QuestRunner stop %d: talk for %s"], other = L["QuestRunner stop %d: needed for %s"],
+}
 
 local byName = {}  -- unit name -> { { leg, i }, ... }
 local byId = {}    -- NPC id -> { { leg, i }, ... }
@@ -62,7 +66,7 @@ function Units.Rebuild()
         for i, leg in ipairs(route.legs) do
             local st = leg.stop
             if st.kind == "objective" then
-                if st.otype == "kill" or st.otype == "item" then
+                if UNIT_TEXT[st.otype] then
                     local names, ids = Units.Mobs(st)
                     for _, name in ipairs(names) do add(byName, name, leg, i) end
                     for _, id in ipairs(ids) do add(byId, id, leg, i) end
@@ -93,11 +97,16 @@ function Units.LearnedName(npcId)
     return names and names[npcId] or nil
 end
 
+---The name the client shows for an NPC, when it has been seen, else Questie's.
+function Units.ShownName(npcId, dataName)
+    return dataName and (Units.LearnedName(npcId) or dataName)
+end
+
 ---Records the NPC the target key aims at and returns the name to target it by.
 function Units.AimAt(npcId, dataName)
     wipe(aimed)
     if npcId and dataName then aimed[npcId] = dataName end
-    return dataName and (Units.LearnedName(npcId) or dataName)
+    return Units.ShownName(npcId, dataName)
 end
 
 local function learn(id, name, dataName)
@@ -143,8 +152,7 @@ local function linesOf(list)
             local now = ns.UICommon.Progress(st)
             if not (now and now.done) then
                 local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
-                local text = st.otype == "item" and L["QuestRunner stop %d: loot for %s"] or L["QuestRunner stop %d: kill for %s"]
-                out[#out + 1] = { text:format(e.i, st.quest.title .. prog),
+                out[#out + 1] = { UNIT_TEXT[st.otype]:format(e.i, st.quest.title .. prog),
                     OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] }
             end
         else

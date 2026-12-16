@@ -25,7 +25,9 @@ local OBJ_ICON = {
     item = "|TInterface\\Icons\\INV_Misc_Bag_10:12:12:0:0|t ",
     object = "|TInterface\\Icons\\INV_Misc_Gear_01:12:12:0:0|t ",
     event = "|TInterface\\Icons\\INV_Misc_Map_01:12:12:0:0|t ",
+    talk = "|TInterface\\GossipFrame\\GossipGossipIcon:12:12:0:0|t ",
 }
+OBJ_ICON.other = OBJ_ICON.object
 local OBJ_COLOR = { 1, 0.62, 0.25 }
 local HEARTH_TAG = "|cff66ccff" .. L["[H]"] .. "|r "
 local WHEN_DONE = "  |cff999999" .. L["(when done)"] .. "|r"

@@ -49,8 +49,8 @@ Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `Objec
 |---|---|
 | `ns.Data.quests[questId]` | `{ npcFinisherIds or false, objectFinisherIds or false }` |
 | `ns.Data.npcs[id]`, `ns.Data.objects[id]` | `{ name, friendlyToFaction or nil, spawns or nil, dungeonEntrances or nil }` |
-| `ns.Data.objectives[questId]` | `{ { type, npcIds, objectIds, vendorNpcIds, spawns }, ... }` in quest-log order. Type: `m` monster, `o` object, `i` item, `k` kill credit, `e` event/explore, `r` reputation, `s` spell. |
-| `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }` |
+| `ns.Data.objectives[questId]` | `{ { type, npcIds, objectIds, vendorNpcIds, spawns, action }, ... }` in quest-log order. Type: `m` monster, `o` object, `i` item, `k` kill credit, `e` event/explore, `r` reputation, `s` spell. Action, for `m` and `k`: `slay`, `talk`, `interact` or `event` (see [below](#npc-credit-that-isnt-a-kill)). |
+| `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }`, and for mobs whether the NPC has any `npcFlags` (talks, trades, ...) |
 | `ns.Data.flightMasters[id]` | `{ name, friendlyToFaction or nil, spawns }` |
 | `ns.Data.disallowedNPCs`, `ns.Data.disallowedQuests` | `{ [id] = true }`: Questie's auto turn-in blocklists |
 | `ns.Data.questInfo[questId]` | `{ name, npcStarters, objectStarters, itemStarters, level, races, classes, preSingle, preGroup, exclusiveTo, zone }`: what the [dungeon goal](route-planning.md#preparing-for-a-dungeon) needs to know about a quest to pick up (Questie's `startedBy`, `requiredLevel`, `requiredRaces`, `requiredClasses`, `preQuestSingle`, `preQuestGroup`, `exclusiveTo`, `zoneOrSort`) |
@@ -58,6 +58,19 @@ Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `Objec
 Spawns and entrances are `{ [uiMapID] = { x1, y1, x2, y2, ... } }` in 0–100 map percentages.
 They're converted to world yards with QuestRunner's private copy of HereBeDragons (see
 [Architecture](architecture.md#libraries)).
+
+### NPC credit that isn't a kill
+
+The game counts many objectives as credit for an NPC that nobody kills: talking to it, healing it,
+or reaching a place where an invisible NPC stands. Questie stores them all as monster or kill credit
+objectives and tells them apart by an icon (`Enum.iconTypes`, or the same `ICON_TYPE_*` names on `Questie` without it), which becomes the objective's action:
+
+| Questie has | Action | Next step reads |
+|---|---|---|
+| No icon, or slay | `slay` | "Kill" and the mob's name, or the quest log's text when several mobs count |
+| Talk | `talk` | "Talk to" and the NPC's name |
+| Event | `event` | The quest log's text. An NPC without `npcFlags` is taken for an invisible marker: it's a place, with nobody to target |
+| Any other icon, or no icon but a text of its own | `interact` | The quest log's text |
 
 ### Names and the client's language
 
