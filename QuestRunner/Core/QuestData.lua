@@ -4,9 +4,10 @@
 -- Table shapes, filled on first lookup and cached for the session:
 --   ns.Data.quests[questId]      = { npcFinisherIds|false, objectFinisherIds|false }
 --   ns.Data.npcs/objects[id]     = { name, friendlyToFaction|nil, spawns|nil, dungeonEntrances|nil }
---   ns.Data.objectives[questId]  = { { type, npcIds|false, objectIds|false, vendorNpcIds|false, spawns|false }, ... }
---     in quest-log order; type: m monster, o object, i item, k kill credit, e event/explore, r reputation, s spell
---   ns.Data.mobs/mobObjects[id]  = { name, spawns|false, onlyInDungeon }
+--   ns.Data.objectives[questId]  = { { type, npcIds|false, objectIds|false, vendorNpcIds|false, spawns|false, action }, ... }
+--     in quest-log order; type: m monster, o object, i item, k kill credit, e event/explore, r reputation, s spell;
+--     action (m and k only): what the NPC is for: "slay", "talk", "interact" or "event"
+--   ns.Data.mobs/mobObjects[id]  = { name, spawns|false, onlyInDungeon, hasFlags (mobs only: it talks, trades, ...) }
 --   ns.Data.flightMasters[id]    = { name, friendlyToFaction|nil, spawns }
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
@@ -187,7 +188,7 @@ ns.Data.mobs = lazy(function(id)
     if not name then return nil end
     local sp, en = convertSpawns(npcGet(id, "spawns"), npcGet(id, "waypoints"))
     sp = thin(sp)
-    return { name, sp or false, (en and not sp) and true or false }
+    return { name, sp or false, (en and not sp) and true or false, (npcGet(id, "npcFlags") or 0) ~= 0 }
 end)
 
 ns.Data.mobObjects = lazy(function(id)
@@ -220,6 +221,18 @@ end)
 
 local CODES = { monster = "m", object = "o", item = "i", killcredit = "k", event = "e", rep = "r", spell = "s" }
 
+-- The game counts many things as credit for an NPC, often an invisible one: talking to it, healing
+-- it, reaching a place. Questie says which with an icon, or only with a text of its own; neither
+-- means a plain kill.
+local function creditAction(icon, text)
+    local I = DB.Enum and DB.Enum.iconTypes or Questie -- not in QuestieDB's documented API
+    if not icon or icon == 0 then return (text and text ~= "") and "interact" or "slay" end
+    if icon == I.ICON_TYPE_SLAY then return "slay" end
+    if icon == I.ICON_TYPE_TALK then return "talk" end
+    if icon == I.ICON_TYPE_EVENT then return "event" end
+    return "interact"
+end
+
 ns.Data.objectives = lazy(function(questId)
     local Q = DB.Quest
     local raw = Q.Get(questId, "objectives")
@@ -237,7 +250,7 @@ ns.Data.objectives = lazy(function(questId)
     end
     if raw then
         for _, c in pairs(raw[1] or {}) do
-            if c then put("monster", { n = ids({ c[1] }) }) end
+            if c then put("monster", { n = ids({ c[1] }), action = creditAction(c[3], c[2]) }) end
         end
         for _, c in pairs(raw[2] or {}) do
             if c then put("object", { o = ids({ c[1] }) }) end
@@ -255,7 +268,7 @@ ns.Data.objectives = lazy(function(questId)
                 if c then
                     local all = ids(c[1])
                     if #all == 0 and c[2] then all[1] = c[2] end -- the credit NPC, only if no real mobs are listed
-                    put("killcredit", { n = all })
+                    put("killcredit", { n = all, action = creditAction(c[4], c[3]) })
                 end
             end
         end
@@ -288,7 +301,7 @@ ns.Data.objectives = lazy(function(questId)
     local out = {}
     for i, o in ipairs(list) do
         local function idsOrFalse(v) return (v and #v > 0) and v or false end
-        out[i] = { CODES[o.t] or "s", idsOrFalse(o.n), idsOrFalse(o.o), idsOrFalse(o.v), thin(o.sp) or false }
+        out[i] = { CODES[o.t] or "s", idsOrFalse(o.n), idsOrFalse(o.o), idsOrFalse(o.v), thin(o.sp) or false, o.action }
     end
     return out
 end)
