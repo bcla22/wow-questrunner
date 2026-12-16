@@ -2444,7 +2444,7 @@ do
     local here = zm and zm.items[1]
     check(here and here.kind == "checkbox" and here.text:find("^Here: Elwynn Forest") and not here.a(),
         "the zone menu offers the zone you're in first: " .. tostring(here and here.text))
-    check(zm and findItem(zm, "Only this zone's quests") and findItem(zm, "Up to 2 above yours"), "and the level range")
+    check(zm and findItem(zm, "Only quests given in this zone") and findItem(zm, "Up to 2 above yours"), "and the level range")
     if here then here.b() end
     H.Advance(1)
     noErrors("zone goal from the menu")
@@ -2693,6 +2693,157 @@ do
     S:Set("objectives", "along")
     H.Advance(1)
     noErrors("zone goal done")
+end
+
+-- Only stops in the zone you're in: the rest is listed in a note, the route follows you once you have
+-- settled in another zone, and goals keep their stops.
+do
+    local wasQuests, Zone = H.quests, ns.Zone
+    H.quests = {}
+    H.player, H.mapID = { x = 500, y = 500, inst = 0 }, nil
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    take(3, "Thomas's Request")
+    take(5, "Across the Sea")
+    S:Set("objectives", "all")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(legWith("quests", 3) and legWith("quests", 5) and not noteRow("in other zones"), "every zone by default: " .. kinds())
+
+    header._scripts.OnClick(header, "RightButton")
+    local item = findItem(H.menus[#H.menus], "Only stops in the zone you're in")
+    check(item and item.kind == "checkbox" and not item.a(), "the route menu has the switch, off")
+    if item then item.b() end
+    H.Advance(1)
+    check(S:Get("currentZoneOnly") and legWith("quests", 3) and not legWith("quests", 5), "ticked: only this zone's stops: " .. kinds())
+    local elseRow = noteRow("^1 quest with stops in other zones")
+    check(elseRow, "a note counts the quests elsewhere: " .. trackerTexts())
+    if elseRow then
+        elseRow._scripts.OnEnter(elseRow)
+        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
+        check(tip:find("Only stops in Elwynn Forest", 1, true) and tip:find("Across the Sea", 1, true) and tip:find("Durotar", 1, true),
+            "its tooltip names them and their zone: " .. tip)
+    end
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("only stops in: Elwynn Forest") and H.Printed("in another zone: Across the Sea"), "/qr debug lists them")
+
+    -- Crossing a border: nothing until you've stayed, even if something else plans meanwhile.
+    H.mapID = 1411
+    H.Advance(3)
+    Route.Plan("test")
+    check(legWith("quests", 3) and not legWith("quests", 5), "just over the border the route stays")
+    check(Route.QuestSet()[5], "but a finisher there still gets his quest turned in automatically")
+    H.mapID = nil
+    H.Advance(3)
+    H.mapID = 1411
+    H.Advance(3)
+    check(Route.current.reason ~= "changed zone", "going back starts the wait again")
+    H.Advance(5)
+    check(Route.current.reason == "changed zone" and legWith("quests", 5) and not legWith("quests", 3),
+        "once settled the route is the new zone's: " .. kinds())
+    H.mapID = 1430
+    H.Advance(8)
+    check(Route.current.onlyZone == "Elwynn Forest" and legWith("quests", 3), "a mine counts as the zone around it")
+    local at = Route.current.plannedAt
+    H.mapID = 1415
+    H.Advance(8)
+    check(Route.current.plannedAt == at, "a continent's map (at sea) changes nothing")
+    Route.Replan("test")
+    H.Advance(0.5)
+    check(Route.current.onlyZone == "Elwynn Forest" and not legWith("quests", 5), "not even when you ask for a plan there: " .. kinds())
+    H.mapID = 1411
+    Route.Replan("test")
+    H.Advance(0.5)
+    check(Route.current.onlyZone == "Durotar", "asking for a plan takes the zone you're in at once")
+    H.mapID = nil
+    Route.Replan("test")
+
+    -- Objectives: spawns in this zone only, also when another has far more; a turn-in elsewhere waits.
+    local mobs, farmer = ns.Data.mobs[200], ns.Data.npcs[102]
+    local wasSpawns, wasFarmer = mobs[2], farmer[3]
+    local many = {}
+    for i = 1, 60 do many[#many + 1] = 5 + (i % 10) * 9; many[#many + 1] = 5 + math.floor(i / 10) * 15 end
+    mobs[2] = { [1429] = { 20, 20 }, [1411] = many }
+    ns.Fire("DATA_READY")
+    take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    local _, murlocs = legIndex(function(l) return l.stop.kind == "objective" end)
+    local inside = murlocs ~= nil
+    for _, c in ipairs(murlocs and murlocs.stop.cands or {}) do if c.map ~= 1429 then inside = false end end
+    check(inside and legWith("quests", 4), "an objective in two zones is done in this one, however few its spawns: " .. kinds())
+    farmer[3] = { [1411] = { 25, 25 } }
+    ns.Fire("DATA_READY")
+    H.Advance(1)
+    check(legIndex(function(l) return l.stop.kind == "objective" end) and not legWith("quests", 4) and #Route.current.elsewhere == 2,
+        "with its turn-in in another zone the objective still counts: " .. kinds())
+    mobs[2] = { [1411] = many }
+    ns.Fire("DATA_READY")
+    H.Advance(1)
+    check(not legIndex(function(l) return l.stop.kind == "objective" end) and #Route.current.elsewhere == 2
+        and #Route.current.objLeft == 0, "an objective only in another zone is listed there, once: " .. kinds())
+    mobs[2], farmer[3] = wasSpawns, wasFarmer
+    ns.Fire("DATA_READY")
+    drop(4)
+
+    -- A goal's stops stay: Durotar's quest while you stand in Elwynn.
+    S:Set("zoneBelow", "all")
+    Zone.Start(1411)
+    H.Advance(1)
+    check(picksUp(70) and Route.current.onlyZone == "Elwynn Forest", "the zone you quest in keeps its stops: " .. kinds())
+    Zone.Stop()
+    S:Set("zoneBelow", "green")
+    H.Advance(1)
+
+    -- The zone done, others not: the tracker says so and the run isn't over.
+    H.prints = {}
+    drop(3)
+    H.Fire("QUEST_TURNED_IN", 3, 100, 0)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(#Route.current.legs == 0 and trackerTexts():find("No stops in Elwynn Forest; see below.", 1, true)
+        and not H.Printed("run summary"), "a zone with nothing left says so, and the run goes on: " .. trackerTexts())
+    -- The same when the last turn-in only prunes the route.
+    S:Set("replanOnTurnIn", false)
+    take(3, "Thomas's Request")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    local planned = Route.current.plannedAt
+    drop(3)
+    H.Fire("QUEST_TURNED_IN", 3, 100, 0)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(#Route.current.legs == 0 and Route.current.plannedAt == planned and not H.Printed("run summary"),
+        "without a re-plan after each turn-in the run goes on too")
+    S:Set("replanOnTurnIn", true)
+    -- A turn-in waits elsewhere and the open quest here is too far: "nothing to turn in" would be wrong.
+    S:Set("objectives", "along")
+    H.player = { x = 500, y = 90000, inst = 0 }
+    take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    check(noteRow("^Click to route 1 quest anyway") and noteRow("in other zones")
+        and trackerTexts():find("No open quest is close enough", 1, true) and not trackerTexts():find("Nothing to turn in", 1, true),
+        "too far here, with a turn-in elsewhere: " .. trackerTexts())
+    drop(4)
+    H.player = { x = 500, y = 500, inst = 0 }
+    S:Set("objectives", "all")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    S:Set("trackerCompact", true)
+    check(noteRow("in other zones"), "the compact tracker keeps the note on an empty route")
+    S:Set("trackerCompact", false)
+    elseRow = noteRow("in other zones")
+    if elseRow then elseRow._scripts.OnClick(elseRow, "LeftButton") end
+    H.Advance(1)
+    check(not S:Get("currentZoneOnly") and legWith("quests", 5), "clicking the note brings back every zone: " .. kinds())
+
+    S:Set("objectives", "along")
+    H.quests = wasQuests
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    noErrors("only stops in this zone")
 end
 
 -- A run goes on through a conversation that empties the route for a moment: handing in the last quest

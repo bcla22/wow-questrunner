@@ -58,7 +58,8 @@ end
 local running = false -- a run is on: see Route.progress
 
 local warnedContinent = {}
--- `unsettled`: a plan follows (a conversation is open), so an empty route doesn't end the run yet.
+-- `unsettled`: more is to come (a conversation is open, or quests wait in other zones), so an empty
+-- route doesn't end the run yet.
 local function publish(route, unsettled)
     for _, c in ipairs(route and route.flightsUnknownOn or {}) do
         if not warnedContinent[c] then
@@ -363,8 +364,61 @@ local function mergePickups(stops, pickups)
     end
 end
 
+-- The currentZoneOnly setting: the zone the route is kept to. It stays the same between plans until
+-- you have settled in another (see zoneCrossed), so a walk along a border doesn't flip the route.
+local ZONE_SETTLE = 5 -- s
+local filterZone, enteredZone, enteredAt
+local followZone = true -- the next plan takes the zone you're in (at sea: keeps the last one)
+
+local function zoneFilter()
+    if not S:Get("currentZoneOnly") then filterZone = nil
+    elseif followZone or not filterZone then filterZone = ns.Zone.Standing() or filterZone end
+    followZone = false
+    return filterZone
+end
+
+local function zoneCrossed()
+    local here = S:Get("currentZoneOnly") and Route.current and ns.Zone.Standing()
+    if not here or here == filterZone then enteredZone = nil; return false end
+    if here ~= enteredZone then enteredZone, enteredAt = here, GetTime() end
+    return GetTime() - enteredAt >= ZONE_SETTLE
+end
+
+-- The stops in one zone, each with only its places there. A goal's stops stay wherever they are.
+-- Quests left out are added to elsewhere ({ quest, map }).
+local function keepZone(stops, zone, force, elsewhere)
+    if not zone then return stops end
+    local out = {}
+    for _, st in ipairs(stops) do
+        local goal = st.pickups ~= nil
+        for _, q in ipairs(st.quests) do goal = goal or force[q.questID] end
+        local cands = goal and st.cands or ns.Stops.InZone(st.cands, zone)
+        if #cands > 0 then
+            st.cands = cands
+            out[#out + 1] = st
+        else
+            for _, q in ipairs(st.quests) do elsewhere[#elsewhere + 1] = { quest = q, map = st.cands[1].map } end
+        end
+    end
+    return out
+end
+
+-- One { questID, title, reason = zone name } per quest, for the tracker's note.
+local function elsewhereQuests(list)
+    local out, seen = {}, {}
+    for _, e in ipairs(list) do
+        local id = e.quest.questID
+        if not seen[id] then
+            seen[id] = true
+            out[#out + 1] = { questID = id, title = e.quest.title, reason = ns.Zone.Name(ns.QuestData.ZoneMap(e.map)) }
+        end
+    end
+    return out
+end
+
 ---A plan the player asked for: the best order from scratch, not one kept close to the last.
 function Route.Replan(reason)
+    followZone = true
     Route.Plan(reason, nil, true)
 end
 
@@ -429,6 +483,8 @@ function Route.Plan(reason, fixedFirstKey, fresh)
     local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
     mergePickups(stops, goalStops)
     mergePickups(stops, zoneStops)
+    local zone, elsewhere = zoneFilter(), {}
+    stops = keepZone(stops, zone, force, elsewhere)
     -- The entrances come after every other stop; in the order the dungeons were picked, unless
     -- the dungeonOrder setting lets the solver choose.
     local picked = S:Get("dungeonOrder") ~= "fastest"
@@ -482,8 +538,10 @@ function Route.Plan(reason, fixedFirstKey, fresh)
         result.fixedFirstKey = fixedFirstKey
         result.goal = goalState
         result.zone = zoneState
+        result.onlyZone = zone and ns.Zone.Name(zone)
+        result.elsewhere = elsewhereQuests(elsewhere)
         ns.Debug(("planned (%s): %d stops, %ds, %s"):format(reason or "?", #legs, total, method))
-        publish(result)
+        publish(result, #result.elsewhere > 0) -- the run goes on in the other zones
         ns.Goal.AfterPlan(goalState)
         ns.Zone.AfterPlan(zoneState)
     end
@@ -494,7 +552,11 @@ function Route.Plan(reason, fixedFirstKey, fresh)
 
     local co = coroutine.create(function()
         local groups, objLeft = {}, {}
-        if #open > 0 then groups, objLeft = ns.Objectives.Build(open, pinst, force) end
+        if #open > 0 then
+            local others
+            groups, objLeft, others = ns.Objectives.Build(open, pinst, force, zone)
+            for _, e in ipairs(others) do elsewhere[#elsewhere + 1] = e end
+        end
         local legs, total, method = {}, 0, "empty"
         -- The first solve only helps choose objectives: a quarter of the time.
         if #groups > 0 then input.timeLimit = Route.SOLVE_LIMIT_MS / 4 end
@@ -599,7 +661,10 @@ function Route.Prune(readySet)
         end
     end
     r.legs = legs
-    publish(r, Route.Talking())
+    local elsewhere = {}
+    for _, q in ipairs(r.elsewhere or {}) do if inLog[q.questID] then elsewhere[#elsewhere + 1] = q end end
+    r.elsewhere = elsewhere
+    publish(r, Route.Talking() or #elsewhere > 0)
 end
 
 function Route.Next()
@@ -753,10 +818,13 @@ function Route.HasSkipped()
     return next(Route.userSkipped) ~= nil
 end
 
+-- The quests auto turn-in takes. Those waiting in other zones count: you can reach their finisher
+-- before the route has followed you there.
 function Route.QuestSet()
     local set = {}
     local r = Route.current
     if r then
+        for _, q in ipairs(r.elsewhere or {}) do set[q.questID] = true end
         for _, leg in ipairs(r.legs) do
             for _, q in ipairs(leg.stop.quests) do set[q.questID] = true end
         end
@@ -871,6 +939,7 @@ end
 -- Settings that change what the route contains or how legs are priced.
 local REPLAN_KEYS = {
     ["*"] = true, enabled = true, respectTracking = true, crossContinent = true, includeDungeons = true,
+    currentZoneOnly = true,
     useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
     walkingPaths = true,
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
@@ -906,15 +975,19 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("GOSSIP_CLOSED", onTalkClosed)
     ns.RegisterEvent("QUEST_FINISHED", onTalkClosed)
     ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
-        if Route.waitingForPosition and S:Get("enabled") then Route.Plan("zoned") end
+        if Route.waitingForPosition and S:Get("enabled") then
+            followZone = true
+            Route.Plan("zoned")
+        end
     end)
     ns.After(3, function()
         if S:Get("enabled") and S:Get("autoPlan") then Route.Plan("login") end
     end)
 end)
 
--- Re-plans when things move on without a quest log change: a new continent, the far end of a
--- crossing, or leaving an objective area (so a half-done objective is weighed again from there).
+-- Re-plans when things move on without a quest log change: a new continent or (with
+-- currentZoneOnly) zone, the far end of a crossing, or leaving an objective area (so a half-done
+-- objective is weighed again from there).
 local lastInst
 local function checkProgress()
     if not S:Get("enabled") or ns.Flights.OnTaxi() then return end
@@ -922,10 +995,16 @@ local function checkProgress()
     if not px then return end
     if lastInst and inst ~= lastInst and Route.current then
         lastInst = inst
+        followZone = true
         Route.Plan("changed continent")
         return
     end
     lastInst = inst
+    if zoneCrossed() then
+        followZone = true
+        Route.PlanAfterTalk("changed zone")
+        return
+    end
     local leg = Route.Next()
     if leg and leg.stop.kind == "objective" and leg.cand.inst == inst then
         local c = leg.cand
@@ -965,6 +1044,7 @@ ns.On("DUNGEONS_READY", function()
 end)
 
 ns.On("FLIGHT_LANDED", function()
+    followZone = true
     if S:Get("enabled") and (Route.waitingForLanding or Route.current) then Route.Plan("landed") end
 end)
 
@@ -973,6 +1053,7 @@ ns.On("FLIGHTS_CHANGED", function()
 end)
 
 ns.On("HEARTH_USED", function()
+    followZone = true
     if S:Get("enabled") and S:Get("autoPlan") and Route.current then Route.Plan("hearth used") end
 end)
 

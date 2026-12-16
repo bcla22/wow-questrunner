@@ -32,6 +32,15 @@ function Zone.Here()
     return map and ns.QuestData.ZoneMap(map)
 end
 
+---The zone you're in, or nil where the map is a whole continent's (at sea) and says nothing.
+function Zone.Standing()
+    local here = Zone.Here()
+    local info = here and C_Map.GetMapInfo and C_Map.GetMapInfo(here)
+    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+    if info and info.mapType and info.mapType < zoneType then return nil end
+    return here
+end
+
 -- Levels -------------------------------------------------------------------------------------
 
 local function greyRange()

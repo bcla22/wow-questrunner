@@ -182,6 +182,8 @@ local function dumpRoute()
             z.logFull and " (quest log full)" or ""))
         for _, l in ipairs(z.left) do ns.Print("zone quest left out:", l.title, "[" .. l.questID .. "] -", l.reason) end
     end
+    if r.onlyZone then ns.Print("only stops in:", r.onlyZone) end
+    for _, q in ipairs(r.elsewhere or {}) do ns.Print("in another zone:", q.title, "[" .. q.questID .. "] -", q.reason) end
     for id in pairs(ns.Route.notOffered) do ns.Print("not offered by its quest giver:", "[" .. id .. "]") end
     for _, q in ipairs(r.unknown or {}) do ns.Print("not in data:", q.title, "[" .. q.questID .. "]") end
     for _, q in ipairs(r.hidden or {}) do ns.Print("unticked in quest log (left out):", q.title, "[" .. q.questID .. "]") end

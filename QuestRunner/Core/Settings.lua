@@ -66,6 +66,8 @@ def({ key = "respectTracking", type = "bool", default = true, label = "Skip ques
     tip = "Untick a quest in the world map's quest list to leave it out of the route for now; tick it again to bring it back." })
 def({ key = "crossContinent", type = "bool", default = true, label = "Include finishers on other continents" })
 def({ key = "includeDungeons", type = "bool", default = true, label = "Include finishers inside dungeons (routes to the entrance)" })
+def({ key = "currentZoneOnly", type = "bool", default = false, label = "Only stops in the zone you're in",
+    tip = "Leaves turn-ins and objectives in other zones out of the route, and follows you when you change zone. Stops for a dungeon you prepare for or a zone you quest in always stay." })
 section("Open quest objectives")
 def({ key = "objectives", type = "choice", default = "along", label = "Objectives of open quests",
     choices = choices("off", "Off (turn-ins only)", "along", "Along the way", "all", "All open quests"),
@@ -90,8 +92,8 @@ def({ key = "zoneBelow", type = "choice", default = "green", label = "Quest leve
     choices = choices("green", "Down to grey quests (the game's own line)", "3", "Up to 3 levels below", "5", "Up to 5 levels below",
         "10", "Up to 10 levels below", "all", "Any level, grey quests too"),
     tip = "While you quest in a zone, the lowest quests the route still picks up. Grey quests give little experience." })
-def({ key = "zoneOnly", type = "bool", default = false, label = "Only that zone's quests while questing in a zone",
-    tip = "While you quest in a zone, the route leaves out your other turn-ins and objectives. They come back when you stop." })
+def({ key = "zoneOnly", type = "bool", default = false, label = "Only quests given in that zone while questing in a zone",
+    tip = "While you quest in a zone, the route leaves out quests given anywhere else. They come back when you stop." })
 section("Travel")
 def({ key = "useHearth", type = "bool", default = true, label = "Use hearthstone when it saves time",
     tip = "Needs your hearth location: it is learned when you bind at an innkeeper or arrive by hearthstone." })
