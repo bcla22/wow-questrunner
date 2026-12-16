@@ -12,7 +12,7 @@ Zone.LIST_MAX = 12          -- zones offered in the menu besides the one you're 
 
 Zone.state = nil            -- the last plan's zone state (see Zone.Build), for the UI
 
-local Goal
+local Goal = ns.Goal
 
 ---The saved goal { map }, or nil.
 function Zone.Get()
@@ -207,14 +207,7 @@ function Zone.Build(px, py, pinst, player, taken, used)
         else
             free = free - 1
             state.planned = state.planned + 1
-            local stop = byKey[p.place.key]
-            if not stop then
-                stop = { kind = "pickup", key = "z" .. p.place.key, fkey = p.place.key, name = p.place.name,
-                    isObject = p.place.isObject, quests = {}, pickups = {}, cands = p.cands, zoneGoal = state.name }
-                byKey[p.place.key] = stop
-                stops[#stops + 1] = stop
-            end
-            stop.pickups[#stop.pickups + 1] = { questID = p.id, title = p.info.name, pickup = true }
+            ns.Stops.AddPickup(stops, byKey, "z", p.place, p.cands, p.id, p.info.name).zoneGoal = state.name
         end
     end
     -- Nothing to take or finish: the zone is done. Quests only held back (skipped, not offered)
@@ -231,11 +224,7 @@ function Zone.List()
     if not (all and ns.QuestData.ready) then return out end
     local player = Goal.NewPlayer()
     local low, high = Zone.Levels(player.level)
-    local ids = {}
-    for id in pairs(player.inLog) do ids[#ids + 1] = id end
-    table.sort(ids)
-    local key = strjoin("|", tostringall(table.concat(ids, ","), player.level, low, high,
-        ns.Settings:Get("objectiveSkipGroup")))
+    local key = strjoin("|", tostringall(Goal.PlayerKey(player), low, high, ns.Settings:Get("objectiveSkipGroup")))
     if not listCache or listKey ~= key then
         listCache, listKey = {}, key
         for map in pairs(all) do
@@ -388,7 +377,6 @@ local function checkOffers(offered)
     end
 end
 
-ns.On("INIT", function() Goal = ns.Goal end)
 ns.On("LOGIN", function()
     ns.RegisterEvent("GOSSIP_SHOW", function() checkOffers(offeredByGossip()) end)
     ns.RegisterEvent("QUEST_GREETING", function() checkOffers(offeredByGreeting()) end)

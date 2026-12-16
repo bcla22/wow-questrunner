@@ -19,19 +19,20 @@ Route.SOLVE_LIMIT_MS = 1000
 local AREA_SLACK = 20 -- yd past an area's radius that still count as in it
 local FRAME_BUDGET_MS = 8
 
-local S, QL = nil, nil
-local solving -- { co = coroutine, frame = Frame }
-local lastSig, lastSet, lastHiddenSig = nil, {}, nil
-local lastOpenSig, lastProgressSig = nil, nil
-local lastGoalSig = ""
-local lastGoalActive = false
+local S, QL = ns.Settings, ns.QuestLog
+local solving = false
+-- What the last plan (or quest log change) saw, to tell what changed since: signatures of the ready,
+-- unticked (hidden) and open quests, of their progress and of the goals' quests. force: the quests
+-- the goals always route, { [questId] = true }, their quests in the log.
+local seen = { ready = nil, readySet = {}, hidden = nil, open = nil, progress = nil,
+    goal = "", goalActive = false, force = {} }
 
 local solveFrame = CreateFrame("Frame")
 
 local function cancelSolve()
     if solving then
         solveFrame:SetScript("OnUpdate", nil)
-        solving = nil
+        solving = false
     end
     ns.Solver.Yield = nil
 end
@@ -213,13 +214,25 @@ local function walkTime(a, b)
     return ns.Flights.WalkTime(a, b)
 end
 
+local function copyOf(t)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    return out
+end
+
+local function append(to, from)
+    for _, v in ipairs(from or {}) do to[#to + 1] = v end
+    return to
+end
+
 local function stopKind(st)
     if #st.quests == 0 then return "pickup" end
     for _, q in ipairs(st.quests) do if not q.objectives then return "turnin" end end
     return "pending"
 end
 
-local function buildResult(input, legs, total, method, unknown, skipped, reason)
+-- The route to publish, from a plan (see Planning below) and its solved legs.
+local function buildResult(plan, input, legs, total, method, objLeft)
     local out = {}
     local prev = input.start
     local stops = input.stops
@@ -246,16 +259,11 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
         -- An open quest's turn-in right after (or before) a stop at the same NPC: one stop.
         local last = out[#out]
         if last and stop.fkey and last.stop.fkey == stop.fkey and not leg.viaHearth then
-            local merged = {}
-            for k, v in pairs(last.stop) do merged[k] = v end
-            merged.quests = {}
-            for _, q in ipairs(last.stop.quests) do merged.quests[#merged.quests + 1] = q end
-            for _, q in ipairs(stop.quests) do merged.quests[#merged.quests + 1] = q end
+            local merged = copyOf(last.stop)
+            merged.quests = append(copyOf(last.stop.quests), stop.quests)
             -- Quests picked up there too (the dungeon goal): the stop is a turn-in that also picks up.
             if last.stop.pickups or stop.pickups then
-                merged.pickups = {}
-                for _, q in ipairs(last.stop.pickups or {}) do merged.pickups[#merged.pickups + 1] = q end
-                for _, q in ipairs(stop.pickups or {}) do merged.pickups[#merged.pickups + 1] = q end
+                merged.pickups = append(copyOf(last.stop.pickups or {}), stop.pickups)
             end
             merged.goal = merged.goal or stop.goal
             merged.goalAreas = merged.goalAreas or stop.goalAreas
@@ -287,9 +295,11 @@ local function buildResult(input, legs, total, method, unknown, skipped, reason)
     table.sort(userSkipped, function(a, b) return a.questID < b.questID end)
     return {
         flightsUnknownOn = unseen, userSkipped = userSkipped,
-        legs = out, total = total, method = method, unknown = unknown, skipped = skipped,
+        legs = out, total = total, method = method, unknown = plan.unknown, skipped = plan.skipped,
         hearth = input.hearth, hearthWhy = input.hearthWhy, start = input.start,
-        reason = reason, plannedAt = GetTime(),
+        reason = plan.reason, quiet = plan.quiet, plannedAt = GetTime(), mode = plan.mode,
+        hidden = plan.only and {} or plan.hidden, openHidden = plan.openHidden, objLeft = objLeft or {},
+        fixedFirstKey = plan.fixedFirstKey, goal = plan.goal, zone = plan.zone,
     }
 end
 
@@ -299,8 +309,7 @@ local function onlyGoal()
     return (S:Get("dungeonOnly") and g ~= nil and not g.loading) or (S:Get("zoneOnly") and z ~= nil and not z.loading) or false
 end
 
--- The quests the goals always route: { [questId] = true }, their quests in the log. Set by each plan.
-local lastForce = {}
+-- The quests the goals always route (see seen.force).
 local function goalForce()
     local g, z = ns.Goal.state, ns.Zone.state
     local gf, zf = g and g.force, z and z.force
@@ -353,8 +362,7 @@ local function mergePickups(stops, pickups)
     for _, p in ipairs(pickups) do
         local st = byKey[p.fkey]
         if st then
-            st.pickups = st.pickups or {}
-            for _, q in ipairs(p.pickups) do st.pickups[#st.pickups + 1] = q end
+            st.pickups = append(st.pickups or {}, p.pickups)
             st.goal, st.goalAreas, st.zoneGoal = st.goal or p.goal, st.goalAreas or p.goalAreas, st.zoneGoal or p.zoneGoal
         else
             stops[#stops + 1] = p
@@ -363,208 +371,231 @@ local function mergePickups(stops, pickups)
     end
 end
 
----A plan the player asked for: the best order from scratch, not one kept close to the last.
-function Route.Replan(reason)
-    Route.Plan(reason, nil, true)
+-- Planning --------------------------------------------------------------------------------
+-- A plan is a table the steps below fill in: { reason, quiet, fixedFirstKey, old (the route to stay close
+-- to), mode, only (just the goals' quests), x, y, inst (the player), goal, goalStops, entrances,
+-- zone, zoneStops, force, ready, hidden, open, openHidden, stops, unknown, skipped }.
+
+local function readGoals(plan)
+    local player = ns.Goal.NewPlayer()
+    plan.goal, plan.goalStops, plan.entrances = ns.Goal.Build(plan.inst, player)
+    local used = 0
+    for _, st in ipairs(plan.goalStops) do used = used + #st.pickups end
+    plan.zone, plan.zoneStops = ns.Zone.Build(plan.x, plan.y, plan.inst, player, plan.goal and plan.goal.questFor, used)
+    plan.force = goalForce()
+    seen.force = plan.force
+    seen.goal = goalSignature(player.inLog, player.count)
+    seen.goalActive = plan.goal ~= nil or plan.zone ~= nil
 end
 
-function Route.Plan(reason, fixedFirstKey, fresh)
-    if not S:Get("enabled") then Route.Clear(); return end
-    if ns.Flights.OnTaxi() then
-        -- Mid-flight positions are not useful; plan again on landing.
-        Route.waitingForLanding = true
-        return
-    end
-    Route.waitingForLanding = false
-    if not ns.QuestData.ready then
-        -- Questie is still loading (or missing); DATA_READY plans once it is there.
-        Route.waitingForData = true
-        return
-    end
-    Route.waitingForData = false
+local function readReady(force)
+    local ready, set, hidden = QL.GetReady(force)
+    seen.ready, seen.readySet, seen.hidden = QL.Signature(ready), set, QL.Signature(hidden)
+    return ready, hidden
+end
 
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+local function readOpen(plan)
+    plan.open, plan.openHidden = routedOpen(plan.mode, plan.force, plan.only)
+    seen.open = QL.OpenSignature(plan.open) .. "|" .. QL.Signature(plan.openHidden)
+    seen.progress = QL.ProgressSignature(plan.open)
+end
 
-    local player = ns.Goal.NewPlayer()
-    local goalState, goalStops, entrances = ns.Goal.Build(pinst, player)
-    local used = 0
-    for _, st in ipairs(goalStops) do used = used + #st.pickups end
-    local zoneState, zoneStops = ns.Zone.Build(px, py, pinst, player, goalState and goalState.questFor, used)
-    local force = goalForce()
-    lastForce = force
-    lastGoalSig = goalSignature(player.inLog, player.count)
-    lastGoalActive = goalState ~= nil or zoneState ~= nil
-
-    local ready, _, hidden = QL.GetReady(force)
-    local allReady = ready
-    lastSig = QL.Signature(ready)
-    lastHiddenSig = QL.Signature(hidden)
-    lastSet = {}
-    for _, q in ipairs(ready) do lastSet[q.questID] = true end
-
-    if not px then
-        -- Inside an instance the client gives no position; keep the old route and retry later.
-        Route.waitingForPosition = true
-        ns.Debug("cannot plan here (no player position); will retry after zoning")
-        return
-    end
-    Route.waitingForPosition = false
-
-    local mode = S:Get("objectives")
-    local only = onlyGoal()
-    local open, openHidden = routedOpen(mode, force, only)
-    lastOpenSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
-    lastProgressSig = QL.ProgressSignature(open)
-
-    -- Filtered after the signatures, so skipping does not look like a quest log change.
+-- After the signatures are taken, so skipping does not look like a quest log change.
+local function dropSkipped(plan)
     if next(Route.userSkipped) then
         local function keep(list)
             local out = {}
             for _, q in ipairs(list) do if not Route.userSkipped[q.questID] then out[#out + 1] = q end end
             return out
         end
-        ready, open = keep(allReady), keep(open)
+        plan.ready, plan.open = keep(plan.ready), keep(plan.open)
     end
-    if only then ready = goalOnly(ready, force) end
-    local stops, unknown, skipped = ns.Stops.Build(ready, pinst)
-    mergePickups(stops, goalStops)
-    mergePickups(stops, zoneStops)
-    -- The entrances come after every other stop; in the order the dungeons were picked, unless
-    -- the dungeonOrder setting lets the solver choose.
-    local picked = S:Get("dungeonOrder") ~= "fastest"
-    local function withEntrance(list)
-        if #entrances == 0 then return list end
-        local out, base = {}, {}
-        for i, st in ipairs(list) do out[i] = st; base[i] = i end
-        for k, entrance in ipairs(entrances) do
-            local e = {}
-            for key, v in pairs(entrance) do e[key] = v end
-            local after = {}
-            for i = 1, #base do after[i] = base[i] end
-            if picked and k > 1 then after[#after + 1] = #list + k - 1 end
-            e.after = after
-            out[#out + 1] = e
-        end
-        return out
-    end
+    if plan.only then plan.ready = goalOnly(plan.ready, plan.force) end
+end
 
+-- The entrances come after every other stop; in the order the dungeons were picked, unless the
+-- dungeonOrder setting lets the solver choose.
+local function withEntrances(list, entrances)
+    if #entrances == 0 then return list end
+    local picked = S:Get("dungeonOrder") ~= "fastest"
+    local out = copyOf(list)
+    for k, entrance in ipairs(entrances) do
+        local e, after = copyOf(entrance), {}
+        for i = 1, #list do after[i] = i end
+        if picked and k > 1 then after[#after + 1] = #list + k - 1 end
+        e.after = after
+        out[#out + 1] = e
+    end
+    return out
+end
+
+-- Gives the input its stops, with what depends on their indices.
+local function setStops(plan, input, stops)
+    input.stops = withEntrances(stops, plan.entrances)
+    input.fixedFirst = nil
+    if plan.fixedFirstKey then
+        for i, st in ipairs(input.stops) do if st.key == plan.fixedFirstKey then input.fixedFirst = i end end
+    end
+    input.seed = seedFrom(plan.old, input.stops)
+end
+
+-- Counts only the time spent in the solve itself, not the frames in between. (Never negative:
+-- another addon can reset the profile timer.)
+local function newClock()
+    local clock = { spent = 0, frameStart = 0 }
+    function clock.frame() return math.max(0, debugprofilestop() - clock.frameStart) end
+    function clock.read() return clock.spent + clock.frame() end
+    return clock
+end
+
+local function solverInput(plan, clock)
     local hearth, hearthWhy = ns.Hearth.GetUsable()
     local cost, explain = ns.Flights.MakeCost(Route.CONTINENT_COST)
     Route.costFn = cost
-    -- The solver's clock: only the time spent in the solve itself, not the frames in between.
-    -- (Never negative: another addon can reset the profile timer.)
-    local spent, frameStart = 0, nil
-    local function solveClock() return spent + math.max(0, debugprofilestop() - frameStart) end
     local input = {
-        start = { x = px, y = py, inst = pinst }, stops = withEntrance(stops),
+        start = { x = plan.x, y = plan.y, inst = plan.inst },
         hearth = hearth, hearthWhy = hearthWhy,
         hearthCost = Route.HEARTH_COST, continentCost = Route.CONTINENT_COST,
         cost = cost, explain = explain,
-        clock = solveClock, timeLimit = Route.SOLVE_LIMIT_MS, seedSlack = Route.SEED_SLACK,
+        clock = clock.read, timeLimit = Route.SOLVE_LIMIT_MS, seedSlack = Route.SEED_SLACK,
     }
-    local old = not fresh and Route.current or nil
-    local function fixFirst(inp)
-        inp.fixedFirst = nil
-        if fixedFirstKey then
-            for i, st in ipairs(inp.stops) do if st.key == fixedFirstKey then inp.fixedFirst = i end end
-        end
-        inp.seed = seedFrom(old, inp.stops)
-    end
-    fixFirst(input)
+    setStops(plan, input, plan.stops)
+    return input
+end
 
-    cancelSolve()
-    local function finish(inp, legs, total, method, objLeft)
-        local result = buildResult(inp, legs, total, method, unknown, skipped, reason)
-        result.hidden = only and {} or hidden
-        result.mode = mode
-        result.objLeft = objLeft or {}
-        result.openHidden = openHidden
-        result.fixedFirstKey = fixedFirstKey
-        result.goal = goalState
-        result.zone = zoneState
-        ns.Debug(("planned (%s): %d stops, %ds, %s"):format(reason or "?", #legs, total, method))
-        publish(result)
-        ns.Goal.AfterPlan(goalState)
-        ns.Zone.AfterPlan(zoneState)
-    end
-    if #input.stops == 0 and #open == 0 then
-        finish(input, {}, 0, "empty")
-        return
-    end
-
-    local co = coroutine.create(function()
-        local groups, objLeft = {}, {}
-        if #open > 0 then groups, objLeft = ns.Objectives.Build(open, pinst, force) end
-        local legs, total, method = {}, 0, "empty"
-        -- The first solve only helps choose objectives: a quarter of the time.
-        if #groups > 0 then input.timeLimit = Route.SOLVE_LIMIT_MS / 4 end
-        if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
-        if #groups == 0 then return input, legs, total, method, objLeft end
-
-        local chosen, turnedDown = ns.Objectives.Select(input, legs, groups, mode, S:Get("objectiveDetour") * 60, force)
-        for _, l in ipairs(turnedDown) do objLeft[#objLeft + 1] = l end
-        if #chosen == 0 then return input, legs, total, method, objLeft end
-
-        -- Solve again with the chosen objectives; each turn-in waits for its quest's objectives.
-        local all = {}
-        for i, st in ipairs(stops) do all[i] = st end
-        for _, c in ipairs(chosen) do
-            local objIdx = {}
-            for _, st in ipairs(c.stops) do
-                local copy = {}
-                for k, v in pairs(st) do copy[k] = v end
-                copy.detour = c.detour
-                copy.chosenBy = c.forced and "goal" or mode
-                if c.forced then
-                    local area = goalState and goalState.questFor[c.group.quest.questID]
-                    if area then
-                        copy.goal = goalState.names[area] or goalState.name
-                        copy.goalAreas = { area }
-                    elseif zoneState then
-                        copy.zoneGoal = zoneState.name
-                    end
+-- The plan's stops plus the chosen objectives; each turn-in waits for its quest's objectives.
+local function withObjectives(plan, chosen)
+    local all = copyOf(plan.stops)
+    for _, c in ipairs(chosen) do
+        local objIdx = {}
+        for _, st in ipairs(c.stops) do
+            local copy = copyOf(st)
+            copy.detour = c.detour
+            copy.chosenBy = c.forced and "goal" or plan.mode
+            if c.forced then
+                local area = plan.goal and plan.goal.questFor[c.group.quest.questID]
+                if area then
+                    copy.goal = plan.goal.names[area] or plan.goal.name
+                    copy.goalAreas = { area }
+                elseif plan.zone then
+                    copy.zoneGoal = plan.zone.name
                 end
-                all[#all + 1] = copy
-                if st.kind == "pending" then copy.after = objIdx else objIdx[#objIdx + 1] = #all end
             end
+            all[#all + 1] = copy
+            if st.kind == "pending" then copy.after = objIdx else objIdx[#objIdx + 1] = #all end
         end
-        local input2 = {}
-        for k, v in pairs(input) do input2[k] = v end
-        input2.stops = withEntrance(all)
-        input2.timeLimit = Route.SOLVE_LIMIT_MS
-        fixFirst(input2)
-        if not input2.fixedFirst then input2.prefer = heldStop(input2) end
-        legs, total, method = ns.Solver.Solve(input2)
-        return input2, legs, total, method, objLeft
-    end)
+    end
+    return all
+end
+
+-- Runs in a coroutine: the turn-ins first, then again with the objectives worth adding to them.
+---@return table input, table legs, number total, string method, table objLeft
+local function solve(plan, input)
+    local groups, objLeft = {}, {}
+    if #plan.open > 0 then groups, objLeft = ns.Objectives.Build(plan.open, plan.inst, plan.force) end
+    local legs, total, method = {}, 0, "empty"
+    -- The first solve only helps choose objectives: a quarter of the time.
+    if #groups > 0 then input.timeLimit = Route.SOLVE_LIMIT_MS / 4 end
+    if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
+    if #groups == 0 then return input, legs, total, method, objLeft end
+
+    local chosen, turnedDown = ns.Objectives.Select(input, legs, groups, plan.mode, S:Get("objectiveDetour") * 60, plan.force)
+    for _, l in ipairs(turnedDown) do objLeft[#objLeft + 1] = l end
+    if #chosen == 0 then return input, legs, total, method, objLeft end
+
+    local full = copyOf(input)
+    full.timeLimit = Route.SOLVE_LIMIT_MS
+    setStops(plan, full, withObjectives(plan, chosen))
+    if not full.fixedFirst then full.prefer = heldStop(full) end
+    legs, total, method = ns.Solver.Solve(full)
+    return full, legs, total, method, objLeft
+end
+
+local function finish(plan, input, legs, total, method, objLeft)
+    local result = buildResult(plan, input, legs, total, method, objLeft)
+    ns.Debug(("planned (%s): %d stops, %ds, %s"):format(plan.reason or "?", #legs, total, method))
+    publish(result)
+    ns.Goal.AfterPlan(plan.goal)
+    ns.Zone.AfterPlan(plan.zone)
+end
+
+-- Runs work() within the frame budget, over as many frames as it needs, then done(its results).
+local function solveOverFrames(clock, work, done)
+    local co = coroutine.create(work)
     local function yieldHook()
-        if debugprofilestop() - frameStart > FRAME_BUDGET_MS then coroutine.yield() end
+        if clock.frame() > FRAME_BUDGET_MS then coroutine.yield() end
     end
     local function step()
-        frameStart = debugprofilestop()
+        clock.frameStart = debugprofilestop()
         ns.Solver.Yield = yieldHook
-        local ok, inp, legs, total, method, objLeft = coroutine.resume(co)
-        spent = solveClock()
+        local ok, input, legs, total, method, objLeft = coroutine.resume(co)
+        clock.spent = clock.read()
         ns.Solver.Yield = nil
         if not ok then
             cancelSolve()
-            ns.ReportError(inp)
-            return
-        end
-        if coroutine.status(co) == "dead" then
+            ns.ReportError(input)
+        elseif coroutine.status(co) == "dead" then
             cancelSolve()
-            finish(inp, legs, total, method, objLeft)
+            done(input, legs, total, method, objLeft)
         end
     end
-    solving = { co = co }
-    solveFrame:SetScript("OnUpdate", step)
+    solving = true
+    solveFrame:SetScript("OnUpdate", ns.SafeUpdate(step))
     step() -- small routes finish right away
+end
+
+---A plan the player asked for: the best order from scratch, not one kept close to the last.
+function Route.Replan(reason)
+    Route.Plan(reason, { fresh = true })
+end
+
+---@param reason string for /qr debug only
+---@param opts table? { fixedFirstKey = key of the stop to go to first, fresh = bool (from scratch, not
+---  close to the last route), quiet = bool (the player changed a stop or quest, so a new next stop is
+---  no news to them) }
+function Route.Plan(reason, opts)
+    opts = opts or {}
+    if not S:Get("enabled") then Route.Clear(); return end
+    -- Mid-flight positions are not useful; plan again on landing.
+    Route.waitingForLanding = ns.Flights.OnTaxi() and true or false
+    if Route.waitingForLanding then return end
+    -- Questie is still loading (or missing); DATA_READY plans once it is there.
+    Route.waitingForData = not ns.QuestData.ready
+    if Route.waitingForData then return end
+
+    local plan = { reason = reason, quiet = opts.quiet, fixedFirstKey = opts.fixedFirstKey, old = not opts.fresh and Route.current or nil,
+        mode = S:Get("objectives") }
+    plan.x, plan.y, plan.inst = ns.HBD:GetPlayerWorldPosition()
+    readGoals(plan)
+    plan.ready, plan.hidden = readReady(plan.force)
+    -- Inside an instance the client gives no position; keep the old route and retry later.
+    Route.waitingForPosition = not plan.x
+    if Route.waitingForPosition then
+        ns.Debug("cannot plan here (no player position); will retry after zoning")
+        return
+    end
+    plan.only = onlyGoal()
+    readOpen(plan)
+    dropSkipped(plan)
+
+    plan.stops, plan.unknown, plan.skipped = ns.Stops.Build(plan.ready, plan.inst)
+    mergePickups(plan.stops, plan.goalStops)
+    mergePickups(plan.stops, plan.zoneStops)
+    cancelSolve()
+    local clock = newClock()
+    local input = solverInput(plan, clock)
+    if #input.stops == 0 and #plan.open == 0 then
+        finish(plan, input, {}, 0, "empty")
+        return
+    end
+    solveOverFrames(clock, function() return solve(plan, input) end,
+        function(...) finish(plan, ...) end)
 end
 
 function Route.Refine()
     if not S:Get("enabled") or not Route.current then return end
     if solving then ns.After(2, Route.Refine); return end
-    Route.Plan(ns.Walks.REFINE_REASON, Route.current.fixedFirstKey)
+    Route.Plan(ns.Walks.REFINE_REASON, { fixedFirstKey = Route.current.fixedFirstKey })
 end
 
 function Route.Prune(readySet)
@@ -633,8 +664,7 @@ function Route.NavTarget(leg)
     end
     if leg.stop.kind == "objective" then
         local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)
-        local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
-        return p, leg.stop.name .. prog
+        return p, leg.stop.name .. ns.Util.ProgressText(now)
     end
     return p, leg.stop.name
 end
@@ -653,7 +683,7 @@ local memo = {}
 local function memoFresh()
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
     local landing, speed = ns.Flights.InFlightTo(), ns.Flights.GroundSpeed()
-    local v, gen = QL and QL.version, ns.generation
+    local v, gen = QL.version, ns.generation
     local m = memo
     if m.px ~= px or m.py ~= py or m.pinst ~= pinst or m.landing ~= landing or m.speed ~= speed
         or m.version ~= v or m.gen ~= gen then
@@ -719,17 +749,17 @@ function Route.Skip(stop)
     end
     for _, q in ipairs(stop.quests or {}) do Route.userSkipped[q.questID] = q.title end
     for _, q in ipairs(stop.pickups or {}) do Route.userSkipped[q.questID] = q.title end
-    Route.Plan("skipped a stop")
+    Route.Plan("skipped a stop", { quiet = true })
 end
 
 function Route.SkipQuest(questID, title)
     Route.userSkipped[questID] = title or "?"
-    Route.Plan("skipped a quest")
+    Route.Plan("skipped a quest", { quiet = true })
 end
 
 function Route.UnskipQuest(questID)
     Route.userSkipped[questID] = nil
-    Route.Plan("restored a skipped quest")
+    Route.Plan("restored a skipped quest", { quiet = true })
 end
 
 function Route.StopOf(questID)
@@ -746,7 +776,7 @@ end
 
 function Route.Unskip()
     wipe(Route.userSkipped)
-    Route.Plan("restored skipped stops")
+    Route.Plan("restored skipped stops", { quiet = true })
 end
 
 function Route.HasSkipped()
@@ -765,7 +795,7 @@ function Route.QuestSet()
 end
 
 function Route.SetNext(stopKey)
-    Route.Plan("manual next stop", stopKey)
+    Route.Plan("manual next stop", { quiet = true, fixedFirstKey = stopKey })
 end
 
 -- Change detection -----------------------------------------------------------------------
@@ -782,7 +812,7 @@ local pending
 
 local function onQuestsChanged()
     if not S:Get("enabled") then return end
-    local force = lastForce
+    local force = seen.force
     local ready, set, hidden = QL.GetReady(force)
     if Route.Talking() then
         pending = pending or true
@@ -794,10 +824,10 @@ local function onQuestsChanged()
     local hiddenSig = QL.Signature(hidden)
 
     -- The goals: taking, finishing or handing in one of their quests plans again.
-    if lastGoalActive then
+    if seen.goalActive then
         local goalSig = goalSignature()
-        if goalSig ~= lastGoalSig then
-            lastGoalSig = goalSig
+        if goalSig ~= seen.goal then
+            seen.goal = goalSig
             recordObjectives()
             Route.Plan("goal quests changed")
             return
@@ -806,31 +836,31 @@ local function onQuestsChanged()
 
     -- Open quest objectives: finishing one (or adding, dropping, ticking a quest) re-plans; a kill
     -- that only moves a count refreshes the displays.
-    if S:Get("objectives") ~= "off" or lastGoalActive then
+    if S:Get("objectives") ~= "off" or seen.goalActive then
         local open, openHidden = routedOpen(S:Get("objectives"), force, onlyGoal())
         local openSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
         local progressSig = QL.ProgressSignature(open)
-        if openSig ~= lastOpenSig then
+        if openSig ~= seen.open then
             recordObjectives()
-            lastOpenSig = openSig
-            if sig ~= lastSig then lastSig, lastSet = sig, set end
-            lastHiddenSig = hiddenSig
+            seen.open = openSig
+            if sig ~= seen.ready then seen.ready, seen.readySet = sig, set end
+            seen.hidden = hiddenSig
             if S:Get("autoPlan") or Route.current then
                 Route.Plan("objectives changed")
             else
                 Route.Prune(set)
             end
             return
-        elseif progressSig ~= lastProgressSig then
-            lastProgressSig = progressSig
+        elseif progressSig ~= seen.progress then
+            seen.progress = progressSig
             ns.Fire("PROGRESS_UPDATED")
         end
     end
-    if sig == lastSig and hiddenSig == lastHiddenSig then return end
+    if sig == seen.ready and hiddenSig == seen.hidden then return end
 
     -- Ticking or unticking a quest in the quest log: plan the route again with or without it.
-    if hiddenSig ~= lastHiddenSig then
-        lastHiddenSig = hiddenSig
+    if hiddenSig ~= seen.hidden then
+        seen.hidden = hiddenSig
         if S:Get("autoPlan") or Route.current then
             Route.Plan("quest log ticks changed")
             return
@@ -838,9 +868,9 @@ local function onQuestsChanged()
     end
 
     local added, removed = false, false
-    for id in pairs(set) do if not lastSet[id] then added = true end end
-    for id in pairs(lastSet) do if not set[id] then removed = true end end
-    lastSig, lastSet = sig, set
+    for id in pairs(set) do if not seen.readySet[id] then added = true end end
+    for id in pairs(seen.readySet) do if not set[id] then removed = true end end
+    seen.ready, seen.readySet = sig, set
 
     if not S:Get("autoPlan") then
         if removed then Route.Prune(set) end
@@ -876,10 +906,6 @@ local REPLAN_KEYS = {
     objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
     dungeonOrder = true, dungeonOnly = true, zoneAbove = true, zoneBelow = true, zoneOnly = true,
 }
-
-ns.On("INIT", function()
-    S, QL = ns.Settings, ns.QuestLog
-end)
 
 ns.On("LOGIN", function()
     ns.RegisterEvent("QUEST_LOG_UPDATE", throttledQuestsChanged)
@@ -928,13 +954,9 @@ local function checkProgress()
     lastInst = inst
     local leg = Route.Next()
     if leg and leg.stop.kind == "objective" and leg.cand.inst == inst then
-        local c = leg.cand
-        local dx, dy = c.x - px, c.y - py
-        local d = math.sqrt(dx * dx + dy * dy)
-        local radius = c.radius or 0
-        if d <= radius + AREA_SLACK then
+        if insideArea(leg.cand, px, py, inst, AREA_SLACK) then
             leg.entered = true
-        elseif leg.entered and d > radius + 250 then
+        elseif leg.entered and not insideArea(leg.cand, px, py, inst, 250) then
             leg.entered = false
             Route.Plan("left objective area")
             return

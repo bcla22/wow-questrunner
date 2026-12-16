@@ -39,8 +39,8 @@ ns.RegisterEvent("HEARTHSTONE_BOUND", function()
     ns.After(0.5, function() record("bound") end)
 end)
 
-ns.RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
-    if unit ~= "player" or spellID ~= HEARTHSTONE_SPELL then return end
+ns.RegisterPlayerEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, _, spellID)
+    if spellID ~= HEARTHSTONE_SPELL then return end
     pendingArrival = GetTime()
     -- Same continent: no loading screen, position settles within a second or two.
     ns.After(3, function()

@@ -8,9 +8,12 @@ ns.QuestLog = QL
 
 QL.version = 0
 local nowCache = {} -- questID -> objectives as QL.Objectives gives them, or false (not in the log)
+local logIndexOf = {}
+local snapshot, snapshotAt -- see questsNow
 
 function QL.Changed()
     wipe(nowCache)
+    snapshot = nil
     QL.version = QL.version + 1
 end
 
@@ -59,6 +62,28 @@ local function isTracked(i, questID)
     return true
 end
 
+-- The log's quests, { index, title, complete, questID, open } in log order: open ones still have
+-- objectives to do. Several readers want them for the same event, so they are kept for that frame
+-- only (GetTime doesn't move within one), and never outlive a change the client sent no event for.
+local function questsNow()
+    local now = GetTime()
+    if snapshot and snapshotAt == now then return snapshot end
+    local list = {}
+    wipe(logIndexOf)
+    for i = 1, numEntries() do
+        local title, isHeader, complete, questID = entry(i)
+        if title and not isHeader and questID and questID > 0 and not logIndexOf[questID] then
+            logIndexOf[questID] = i
+            list[#list + 1] = { index = i, title = title, complete = complete, questID = questID,
+                open = complete ~= 1 and complete ~= -1 and objectiveCount(i, questID) > 0 }
+        end
+    end
+    snapshot, snapshotAt = list, now
+    return list
+end
+
+local function byQuestID(a, b) return a.questID < b.questID end
+
 ---@return table[] ready list of { questID, title } to route
 ---@return table<number, boolean> readySet
 ---@return table[] hidden ready quests left out because they are unticked in the quest log
@@ -66,25 +91,20 @@ end
 function QL.GetReady(force)
     local ready, set, hidden = {}, {}, {}
     local respect = ns.Settings:Get("respectTracking")
-    local seen = {}
-    for i = 1, numEntries() do
-        local title, isHeader, isComplete, questID = entry(i)
-        if title and not isHeader and questID and questID > 0 and not seen[questID] then
-            seen[questID] = true
-            local isReady = (isComplete == 1) or (isComplete ~= -1 and objectiveCount(i, questID) == 0)
-            if isReady then
-                local q = { questID = questID, title = title }
-                if respect and not (force and force[questID]) and not isTracked(i, questID) then
-                    hidden[#hidden + 1] = q
-                else
-                    set[questID] = true
-                    ready[#ready + 1] = q
-                end
+    for _, e in ipairs(questsNow()) do
+        local questID = e.questID
+        if not e.open and e.complete ~= -1 then
+            local q = { questID = questID, title = e.title }
+            if respect and not (force and force[questID]) and not isTracked(e.index, questID) then
+                hidden[#hidden + 1] = q
+            else
+                set[questID] = true
+                ready[#ready + 1] = q
             end
         end
     end
-    table.sort(ready, function(a, b) return a.questID < b.questID end)
-    table.sort(hidden, function(a, b) return a.questID < b.questID end)
+    table.sort(ready, byQuestID)
+    table.sort(hidden, byQuestID)
     return ready, set, hidden
 end
 
@@ -160,8 +180,6 @@ function QL.Objectives(questID, logIndex)
     return out
 end
 
-local logIndexOf = {}
-
 ---Quests in the log that are not ready yet and not failed, with their unfinished objectives.
 ---@return table[] open { questID, title, logIndex, group = { kind, size }|nil (see QL.GroupText), objectives = {...} }
 ---@return table[] hidden open quests left out because they are unticked
@@ -169,71 +187,43 @@ local logIndexOf = {}
 function QL.GetOpen(force)
     local open, hidden = {}, {}
     local respect = ns.Settings:Get("respectTracking")
-    local seen = {}
-    wipe(logIndexOf)
-    for i = 1, numEntries() do
-        local title, isHeader, isComplete, questID = entry(i)
-        if title and not isHeader and questID and questID > 0 and not seen[questID] then
-            seen[questID] = true
-            logIndexOf[questID] = i
-            if isComplete ~= 1 and isComplete ~= -1 and objectiveCount(i, questID) > 0 then
-                local q = { questID = questID, title = title, logIndex = i, group = groupReason(i, questID),
-                    objectives = QL.Objectives(questID, i) }
-                if respect and not (force and force[questID]) and not isTracked(i, questID) then
-                    hidden[#hidden + 1] = q
-                else
-                    open[#open + 1] = q
-                end
+    for _, e in ipairs(questsNow()) do
+        if e.open then
+            local i, questID = e.index, e.questID
+            local q = { questID = questID, title = e.title, logIndex = i, group = groupReason(i, questID),
+                objectives = QL.Objectives(questID, i) }
+            nowCache[questID] = q.objectives
+            if respect and not (force and force[questID]) and not isTracked(i, questID) then
+                hidden[#hidden + 1] = q
+            else
+                open[#open + 1] = q
             end
         end
     end
-    table.sort(open, function(a, b) return a.questID < b.questID end)
+    table.sort(open, byQuestID)
     return open, hidden
 end
 
-local function findLogIndex(questID)
-    for i = 1, numEntries() do
-        local title, isHeader, _, id = entry(i)
-        if title and not isHeader and id == questID then
-            logIndexOf[questID] = i
-            return i
-        end
-    end
-    return nil
-end
-
 function QL.LogIndex(questID)
-    if QL.InLog(questID) then return logIndexOf[questID] end
-    return nil
+    questsNow()
+    return logIndexOf[questID]
 end
 
-function QL.InLog(questID)
-    local i = logIndexOf[questID]
-    if i then
-        local _, isHeader, _, id = entry(i)
-        if id == questID and not isHeader then return true end
-    end
-    return findLogIndex(questID) ~= nil
-end
+function QL.InLog(questID) return QL.LogIndex(questID) ~= nil end
 
 ---@return table<number, boolean> set, number count
 function QL.InLogSet()
-    local set, n = {}, 0
-    for i = 1, numEntries() do
-        local title, isHeader, _, questID = entry(i)
-        if title and not isHeader and questID and questID > 0 and not set[questID] then
-            set[questID] = true
-            n = n + 1
-        end
-    end
-    return set, n
+    local set, list = {}, questsNow()
+    for _, e in ipairs(list) do set[e.questID] = true end
+    return set, #list
 end
 
 ---The result is cached and shared, so callers must not change it.
 function QL.ObjectiveNow(questID, index)
     local objs = nowCache[questID]
     if objs == nil then
-        objs = QL.InLog(questID) and QL.Objectives(questID, logIndexOf[questID]) or false
+        local i = QL.LogIndex(questID)
+        objs = i and QL.Objectives(questID, i) or false
         nowCache[questID] = objs
     end
     return objs and objs[index] or nil
@@ -332,8 +322,7 @@ for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_REMOVED", 
     "QUEST_WATCH_LIST_CHANGED" }) do
     ns.RegisterEvent(event, QL.Changed)
 end
--- Also fires for every party member's log: only yours matters.
-ns.RegisterEvent("UNIT_QUEST_LOG_CHANGED", function(_, unit) if unit == "player" then QL.Changed() end end)
+ns.RegisterPlayerEvent("UNIT_QUEST_LOG_CHANGED", QL.Changed)
 
 -- Quest items -----------------------------------------------------------------------------
 

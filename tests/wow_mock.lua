@@ -75,9 +75,13 @@ return function()
     function W:GetEffectiveScale() return 1 end
     function W:SetScale(s) self._scale = s end
     function W:SetAlpha(a) self._alpha = a end
-    function W:Show() self._shown = true end
+    function W:Show()
+        if self._shown then return end
+        self._shown = true
+        if self._scripts.OnShow then self._scripts.OnShow(self) end
+    end
     function W:Hide() self._shown = false end
-    function W:SetShown(v) self._shown = v and true or false end
+    function W:SetShown(v) if v then self:Show() else self:Hide() end end
     function W:IsShown() return self._shown end
     function W:IsVisible()
         local f = self
@@ -106,6 +110,10 @@ return function()
         self._events = self._events or {}
         self._events[event] = true
         H.registered[event] = true
+    end
+    function W:RegisterUnitEvent(event, unit)
+        self:RegisterEvent(event)
+        self._events[event] = unit
     end
     function W:SetAttribute(k, v) self._attrs[k] = v end
     function W:GetAttribute(k) return self._attrs[k] end
@@ -165,7 +173,8 @@ return function()
     function H.Fire(event, ...)
         H.fired[event] = true
         for _, f in ipairs(H.frames) do
-            if f._events and f._events[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
+            local want = f._events and f._events[event]
+            if want and (want == true or want == (...)) and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
         end
     end
 
@@ -205,6 +214,11 @@ return function()
         H.prints[#H.prints + 1] = table.concat(parts, " ")
     end
     G.geterrorhandler = function() return function(err) H.errors[#H.errors + 1] = tostring(err) end end
+    -- The game's xpcall passes extra arguments on, which Lua 5.1's doesn't.
+    G.xpcall = function(fn, handler, ...)
+        local args, n = { ... }, select("#", ...)
+        return xpcall(function() return fn(unpack(args, 1, n)) end, handler)
+    end
     G.strjoin = function(sep, ...) return table.concat({ ... }, sep) end
     G.tostringall = function(...)
         local out = {}

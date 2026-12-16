@@ -78,6 +78,13 @@ function Util.LowerFirst(text)
     return (text:gsub("^%u", string.lower))
 end
 
+---Progress as text to put after a name: " 3/8", or "" for a single step or none.
+---@param p table? { have, need }
+function Util.ProgressText(p)
+    if not (p and p.need and p.need > 1) then return "" end
+    return (" %d/%d"):format(p.have or 0, p.need)
+end
+
 ---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype?,
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
 ---  arrived? (bool), isObject? (bool), viaHearth? (bool), hearthName?, flyingTo?,
@@ -88,8 +95,7 @@ function Util.ActionText(a)
     local p = a.pickups or 0
     if a.kind == "objective" then
         local verb = VERB[a.otype or "kill"] or L["Do %s"]
-        local prog = (a.need and a.need > 1) and (" %d/%d"):format(a.have or 0, a.need) or ""
-        goal = verb:format((a.name or "?") .. prog)
+        goal = verb:format((a.name or "?") .. Util.ProgressText(a))
         if a.where and not a.arrived then goal = L["%s in %s"]:format(goal, a.where) end
     elseif a.kind == "entrance" then
         if a.arrived then return L["Enter %s"]:format(a.name or L["the dungeon"]) end

@@ -5,15 +5,69 @@ local L = ns.L
 local Common = {}
 ns.UICommon = Common
 
-local OBJ_COLOR = { 1, 0.62, 0.25 }
--- Pickups and the entrance of the goals (Core/Goal.lua, Core/Zone.lua).
+-- What each colour means everywhere: lines, pins, text.
+local COLOR = {
+    objective = { 1, 0.62, 0.25 },
+    go = { 0.3, 1, 0.3 },           -- the next stop, and anything done or active
+    turnin = { 1, 0.82, 0 },
+    flight = { 0.45, 0.8, 1 },      -- flights, and news about the route
+    boat = { 0.92, 0.92, 0.92 },
+    goal = { 0.55, 0.85, 1 },       -- pickups and the entrances (Core/Goal.lua, Core/Zone.lua)
+    spawn = { 1, 0.85, 0.55 },
+    hearth = { 0.4, 0.8, 1 },
+    muted = { 0.6, 0.6, 0.6 },      -- side notes
+}
+Common.COLOR = COLOR
+Common.PIN_TEX = "Interface\\AddOns\\QuestRunner\\Media\\pin.png"
 Common.PICKUP_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12:0:0|t "
-Common.GOAL_COLOR = { 0.55, 0.85, 1 }
-Common.OBJ_COLOR = OBJ_COLOR
-local function byte(v) return math.floor(v * 255 + 0.5) end
-Common.OBJ_HEX = ("|cff%02x%02x%02x"):format(byte(OBJ_COLOR[1]), byte(OBJ_COLOR[2]), byte(OBJ_COLOR[3]))
-local GOAL = Common.GOAL_COLOR
-Common.GOAL_HEX = ("|cff%02x%02x%02x"):format(byte(GOAL[1]), byte(GOAL[2]), byte(GOAL[3]))
+
+---Colours text; `color` is a COLOR name.
+function Common.Colored(color, text)
+    local c = COLOR[color]
+    local function byte(v) return math.floor(v * 255 + 0.5) end
+    return ("|cff%02x%02x%02x%s|r"):format(byte(c[1]), byte(c[2]), byte(c[3]), text)
+end
+
+---Widgets kept for reuse. Get() gives the next free one, made by create() when there is none, and
+---Clear() takes them all back. Rewind() then HideRest() does the same around a redraw, without
+---hiding the ones that are used again.
+---@param hidden boolean? leave showing a widget to the caller
+function Common.Pool(create, hidden)
+    local pool = { used = 0 }
+    function pool:Get()
+        self.used = self.used + 1
+        local w = self[self.used]
+        if not w then
+            w = create()
+            self[self.used] = w
+        end
+        if not hidden then w:Show() end
+        return w
+    end
+    function pool:Rewind() self.used = 0 end
+    function pool:HideRest()
+        for i = self.used + 1, #self do self[i]:Hide() end
+    end
+    function pool:Clear()
+        self:Rewind()
+        self:HideRest()
+    end
+    return pool
+end
+
+---Where the player dragged a window, kept as QuestRunnerDB.ui[key].
+function Common.SavePosition(frame, key)
+    local point, _, relPoint, x, y = frame:GetPoint(1)
+    QuestRunnerDB.ui[key] = { point, relPoint, x, y }
+end
+
+---@return boolean restored false when the player never moved it
+function Common.RestorePosition(frame, key)
+    local pos = QuestRunnerDB.ui[key]
+    if not pos then return false end
+    frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    return true
+end
 
 function Common.PickupLine(q)
     return Common.PICKUP_ICON .. L["Pick up: %s"]:format(q.title)
@@ -32,13 +86,15 @@ function Common.DistanceTo(p)
     return math.sqrt(dx * dx + dy * dy)
 end
 
+---How close counts as arrived at a candidate, in yards.
+function Common.Reach(c)
+    return (c.area and c.radius) or ns.Settings:Get("arrivalDistance")
+end
+
 function Common.Arrived(leg)
     if not leg or ns.Flights.InFlightTo() then return false end
-    local c = leg.cand
-    local d = Common.DistanceTo(c)
-    if not d then return false end
-    local reach = (c.area and c.radius) or ns.Settings:Get("arrivalDistance")
-    return d <= reach
+    local d = Common.DistanceTo(leg.cand)
+    return d ~= nil and d <= Common.Reach(leg.cand)
 end
 
 function Common.SinglePickup(stop)
@@ -87,7 +143,7 @@ function Common.RewardText(xp, money)
     if xp and xp > 0 then parts[#parts + 1] = L["%s xp"]:format(ns.Util.Number(xp)) end
     if money and money > 0 then parts[#parts + 1] = ns.Util.Money(money) end
     if #parts == 0 then return "" end
-    return "|cff999999" .. table.concat(parts, "  ") .. "|r"
+    return Common.Colored("muted", table.concat(parts, "  "))
 end
 
 function Common.LeftText(colored)
@@ -96,7 +152,7 @@ function Common.LeftText(colored)
     if leftQ > 0 then parts[#parts + 1] = ns.Util.Plural(leftQ, "quest") end
     if leftO > 0 then
         local obj = L["%d obj"]:format(leftO)
-        parts[#parts + 1] = colored and (Common.OBJ_HEX .. obj .. "|r") or obj
+        parts[#parts + 1] = colored and Common.Colored("objective", obj) or obj
     end
     return table.concat(parts, "  ")
 end
@@ -134,8 +190,8 @@ function Common.LegTooltip(tt, leg, index, opts)
     local single = Common.SingleTurnIn(st)
     if st.kind == "objective" then
         local now = Common.Progress(st)
-        tt:AddLine(("%d. %s"):format(index, st.quest.title), OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3])
-        local progress = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
+        tt:AddLine(("%d. %s"):format(index, st.quest.title), unpack(COLOR.objective))
+        local progress = U.ProgressText(now)
         if st.name ~= st.quest.title or progress ~= "" then
             local text = ((st.name ~= st.quest.title and st.name or "") .. progress):gsub("^ ", "")
             add(tt, text)
@@ -167,7 +223,7 @@ function Common.LegTooltip(tt, leg, index, opts)
     end
     local showRewards = ns.Settings:Get("trackerRewards")
     for _, q in ipairs(st.quests) do
-        local suffix = q.objectives and ("  |cff999999" .. L["(once its objectives are done)"] .. "|r") or ""
+        local suffix = q.objectives and ("  " .. Common.Colored("muted", L["(once its objectives are done)"])) or ""
         if showRewards and not q.objectives then
             local r = Common.RewardText(ns.QuestLog.Rewards(q.questID))
             if r ~= "" then suffix = suffix .. "  " .. r end
@@ -175,11 +231,10 @@ function Common.LegTooltip(tt, leg, index, opts)
         add(tt, (single and st.name or q.title) .. suffix)
     end
     if st.pickups and #st.pickups > 0 then
-        local G = Common.GOAL_COLOR
         if Common.SinglePickup(st) then
             add(tt, st.name)
         else
-            for _, q in ipairs(st.pickups) do add(tt, Common.PickupLine(q), G[1], G[2], G[3]) end
+            for _, q in ipairs(st.pickups) do add(tt, Common.PickupLine(q), unpack(COLOR.goal)) end
         end
         if st.goal or not st.zoneGoal then
             add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
@@ -189,14 +244,14 @@ function Common.LegTooltip(tt, leg, index, opts)
     if leg.cand.dungeon then add(tt, L["Inside a dungeon: the route goes to the entrance."], 0.7, 0.7, 0.7) end
     if leg.viaHearth then
         add(tt, leg.hearthSaves and L["Use your hearthstone before this stop, it saves about %s."]:format(U.Duration(leg.hearthSaves))
-            or L["Use your hearthstone before this stop."], 0.4, 0.8, 1)
+            or L["Use your hearthstone before this stop."], unpack(COLOR.hearth))
     end
     local t = leg.transit
     if t then
         local how = t.kind == "flight" and L["Fly %s to %s"]:format(t.from.name, t.to.name)
             or (t.kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"]):format(t.from.name, t.to.name)
         add(tt, leg.travelSaves and L["%s, about %s quicker than running."]:format(how, U.Duration(leg.travelSaves))
-            or L["%s."]:format(how), 0.45, 0.8, 1)
+            or L["%s."]:format(how), unpack(COLOR.flight))
     end
     local secs = ns.Route.LegTime(leg, index)
     add(tt, (index == 1 and L["About %s from here."] or L["About %s from the stop before."]):format(U.Duration(secs)), 0.7, 0.7, 0.7)
@@ -238,7 +293,7 @@ function Common.TickQuest(q)
     if ns.QuestLog.Track(q.questID) then
         if QuestWatch_Update then pcall(QuestWatch_Update) end
         ns.Print(L["ticked %s; it is back in the route."]:format(q.title))
-        ns.Route.Plan("ticked a quest")
+        ns.Route.Plan("ticked a quest", { quiet = true })
         return true
     end
     ns.Print(L["could not tick %s. The game's quest tracker may be full: untick another quest, or turn off \"Skip quests unticked in the map's quest log\" (/qr config route)."]:format(q.title))
@@ -257,7 +312,7 @@ end
 function Common.QuestTooltip(tt, q, opts)
     local QL = ns.QuestLog
     local level = QL.Level(q.questID)
-    tt:AddLine(q.title .. (level and ("  |cff999999" .. L["level %d"]:format(level) .. "|r") or ""))
+    tt:AddLine(q.title .. (level and ("  " .. Common.Colored("muted", L["level %d"]:format(level))) or ""))
     local objs = QL.InLog(q.questID) and QL.Objectives(q.questID, QL.LogIndex(q.questID)) or {}
     local ready = true
     for _, o in ipairs(objs) do
@@ -266,7 +321,7 @@ function Common.QuestTooltip(tt, q, opts)
     if not QL.InLog(q.questID) then
         add(tt, L["No longer in your quest log."], 0.7, 0.7, 0.7)
     elseif ready then
-        add(tt, L["Ready to turn in."], 0.3, 1, 0.3)
+        add(tt, L["Ready to turn in."], unpack(COLOR.go))
     end
     local desc, summary = QL.Text(q.questID)
     if summary and summary ~= "" then add(tt, summary, 1, 0.82, 0) end
@@ -286,11 +341,11 @@ function Common.QuestTooltip(tt, q, opts)
     if r ~= "" then add(tt, L["Rewards: %s"]:format(r)) end
     local stop = ns.Route.StopOf(q.questID)
     if ns.Route.userSkipped[q.questID] then
-        add(tt, L["Skipped by you, so it is left out of the route."], 0.6, 0.6, 0.6)
+        add(tt, L["Skipped by you, so it is left out of the route."], unpack(COLOR.muted))
     elseif stop then
         add(tt, L["In the route at stop %d."]:format(stop), 0.6, 0.8, 0.6)
     elseif QL.InLog(q.questID) and not QL.IsTracked(q.questID) and ns.Settings:Get("respectTracking") then
-        add(tt, L["Unticked in the quest log, so it is left out of the route."], 0.6, 0.6, 0.6)
+        add(tt, L["Unticked in the quest log, so it is left out of the route."], unpack(COLOR.muted))
     end
     if opts and opts.reason then add(tt, L["Not in the route: %s"]:format(opts.reason), 1, 0.5, 0.3) end
     if opts and opts.clickable then

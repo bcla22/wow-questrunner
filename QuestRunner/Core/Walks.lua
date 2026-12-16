@@ -41,7 +41,7 @@ local keyCache = setmetatable({}, { __mode = "k" })
 
 Walks.stats = { searches = 0, answers = 0, failed = 0, paths = 0, replans = 0, refused = nil }
 
-local function S() return ns.Settings end
+local S = ns.Settings
 
 local function api()
     local spf = ShortestPathForever
@@ -53,7 +53,7 @@ end
 
 -- Called on each route, live-path tick and setting change, so SPF appearing or going is noticed.
 local function refresh()
-    active = (S():Get("walkingPaths") and api() ~= nil) and true or false
+    active = (S:Get("walkingPaths") and api() ~= nil) and true or false
     return active
 end
 
@@ -374,7 +374,7 @@ end
 
 -- The walk from where you stand is left to the live path.
 local function collectPaths(route)
-    if not route or #route.legs == 0 or not S():On("mapLine") then return end
+    if not route or #route.legs == 0 or not S:On("mapLine") then return end
     wipe(pathQueue)
     local function want(a, b)
         if not (a and b) or a.inst ~= b.inst or knownPath(a, b) ~= nil then return end
@@ -502,7 +502,7 @@ function Walks.Diagnose()
     local st = Walks.stats
     local queued = #queue + (costJob and 1 or 0)
     ns.Print(("walking paths: Shortest Path Forever API %s.%s, %s; %d searches (%d failed), %d walks known, %d queued, %d paths, %d re-plans%s"):format(
-        tostring(A.version), tostring(A.minor or 0), S():Get("walkingPaths") and "on" or "OFF in settings",
+        tostring(A.version), tostring(A.minor or 0), S:Get("walkingPaths") and "on" or "OFF in settings",
         st.searches, st.failed, st.answers, queued, st.paths, st.replans,
         st.refused and (", last refusal: " .. tostring(st.refused)) or ""))
     if live then

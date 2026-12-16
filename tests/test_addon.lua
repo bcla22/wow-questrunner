@@ -683,6 +683,44 @@ do
     H.Advance(1)
 end
 
+-- The log itself is read once per frame, however many ask for it, and again after any change.
+do
+    local QL = ns.QuestLog
+    local reads, getInfo = 0, G.C_QuestLog.GetInfo
+    G.C_QuestLog.GetInfo = function(...) reads = reads + 1; return getInfo(...) end
+    H.Advance(0.1)
+    reads = 0
+    QL.GetReady()
+    QL.GetOpen()
+    local _, count = QL.InLogSet()
+    check(reads == #H.quests, ("three readers in a frame read the log once (%d reads, %d entries)"):format(reads, #H.quests))
+    H.quests[#H.quests + 1] = { questID = 4321, title = "New quest", objectives = {} }
+    QL.Changed()
+    check(select(2, QL.InLogSet()) == count + 1, "a change in the same frame is seen at once")
+    H.quests[#H.quests] = nil
+    H.Advance(0.1)
+    check(select(2, QL.InLogSet()) == count, "and the next frame reads it again, event or not")
+    G.C_QuestLog.GetInfo = getInfo
+    QL.Changed()
+end
+
+-- Errors are reported from where they happened, so error addons can show the failing line's stack.
+do
+    local handler, stack, calls = G.geterrorhandler, nil, 0
+    G.geterrorhandler = function() return function() calls = calls + 1; stack = debug.traceback() end end
+    local function failingWidgetScript() error("stack test") end
+    ns.Safe(function() failingWidgetScript() end)()
+    check(stack and stack:find("failingWidgetScript"), "the error handler runs inside the failing call")
+    local update = ns.SafeUpdate(function() error("update test") end, 0.5)
+    calls = 0
+    update(nil, 0.3)
+    check(calls == 0, "an update with an interval waits for it")
+    update(nil, 0.3)
+    update(nil, 0.6)
+    check(calls == 1, "and reports a repeated error once (" .. calls .. ")")
+    G.geterrorhandler = handler
+end
+
 do
     local function hasMurlocs()
         return legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == 4 end) ~= nil
@@ -977,7 +1015,7 @@ do
     S:Set("crossContinent", false)
     H.Advance(1)
     local advice
-    for _, n in ipairs(ns.Tracker.Notes(Route.current)) do
+    for _, n in ipairs(ns.TrackerNotes.LeftOut(Route.current)) do
         if n.title == "Left out of the route" then advice = table.concat(n.tip, "\n") end
     end
     check(advice and advice:find("Include finishers on other continents", 1, true),
@@ -1948,6 +1986,18 @@ do
     local subs = 0
     for _, c in ipairs(H.categories) do if c.parent == main then subs = subs + 1 end end
     check(subs == 6, "six sub-categories nested under QuestRunner (" .. subs .. ")")
+    check(next(P.widgets) == nil, "a page's widgets wait until it is first opened")
+    P.pages[2].frame:Show()
+    local built = P.widgets[P.pages[2].def.sections[1].defs[1].key]
+    check(built ~= nil and next(P.widgets) ~= nil and not P.widgets[P.pages[3].def.sections[1].defs[1].key],
+        "opening a page builds that page only")
+    P.pages[2].frame:Hide()
+    P.pages[2].frame:Show()
+    check(P.widgets[P.pages[2].def.sections[1].defs[1].key] == built, "and only once")
+    for _, page in ipairs(P.pages) do
+        page.frame:Show()
+        page.frame:Hide()
+    end
     local missing = {}
     for _, d in ipairs(S.defs) do
         if not (P.widgets[d.key] and d.page and d.section) then missing[#missing + 1] = d.key end
@@ -2310,6 +2360,20 @@ do
     check(#ents == 2 and #ents[1].stop.after == #ents[2].stop.after, "in the fastest order neither entrance waits for the other")
     check(Route.current.goal.name == "Test Depths and Lower Vault", "and the goal isn't named as an order")
     S:Set("dungeonOrder", "picked")
+    H.Advance(1)
+
+    -- The menu's dungeon list is worked out once, until something it depends on changes.
+    local list = Goal.ListDungeons()
+    check(Goal.ListDungeons() == list, "the dungeon list is kept while nothing changes")
+    Route.userSkipped[987] = "Elsewhere"
+    check(Goal.ListDungeons() ~= list, "skipping a quest makes it again")
+    Route.userSkipped[987] = nil
+    list = Goal.ListDungeons()
+    H.Fire("QUEST_TURNED_IN", 987, 0, 0)
+    check(Goal.ListDungeons() ~= list, "a turn-in makes it again before any plan")
+    list = Goal.ListDungeons()
+    Route.Plan("test")
+    check(Goal.ListDungeons() ~= list, "and so does a plan")
     H.Advance(1)
 
     -- The menus: checkboxes, the order, stopping for one from its stop.

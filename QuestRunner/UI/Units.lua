@@ -6,11 +6,9 @@ local L = ns.L
 local Units = {}
 ns.Units = Units
 
-local PIN_TEX = "Interface\\AddOns\\QuestRunner\\Media\\pin.png"
 local ICON_SIZE = 18
-local OBJ_COLOR = { 1, 0.62, 0.25 }
-local NEXT_COLOR = { 0.3, 1, 0.3 }
-local TURNIN_COLOR = { 1, 0.82, 0 }
+local S, Common = ns.Settings, ns.UICommon
+local COLOR = Common.COLOR
 local MOB_CODES = { m = true, k = true, i = true }
 
 local byName = {}  -- unit name -> { { leg, i }, ... }
@@ -19,8 +17,6 @@ local plates = {}  -- unit token -> nameplate frame
 local plateIds = {} -- unit token -> NPC id or false; a token's unit can't change until it's removed
 local aimed = {}    -- the target key's NPC: id -> Questie's name
 local markers = {} -- nameplate frame -> our icon frame
-
-local function S() return ns.Settings end
 
 local function add(index, key, leg, i)
     if key == nil or key == "" then return end
@@ -124,7 +120,7 @@ local function observe(unit)
 end
 
 local function usableUnit(unit)
-    return unit and not (issecretvalue and issecretvalue(unit)) and UnitExists(unit)
+    return ns.Plain(unit) and UnitExists(unit)
         and not (UnitIsPlayer and UnitIsPlayer(unit))
 end
 
@@ -140,12 +136,10 @@ local function linesOf(list)
     for _, e in ipairs(list) do
         local st = e.leg.stop
         if st.kind == "objective" then
-            local now = ns.UICommon.Progress(st)
+            local now = Common.Progress(st)
             if not (now and now.done) then
-                local prog = now and now.need and now.need > 1 and (" %d/%d"):format(now.have or 0, now.need) or ""
                 local text = st.otype == "item" and L["QuestRunner stop %d: loot for %s"] or L["QuestRunner stop %d: kill for %s"]
-                out[#out + 1] = { text:format(e.i, st.quest.title .. prog),
-                    OBJ_COLOR[1], OBJ_COLOR[2], OBJ_COLOR[3] }
+                out[#out + 1] = { text:format(e.i, st.quest.title .. ns.Util.ProgressText(now)), unpack(COLOR.objective) }
             end
         else
             local ready, pending = 0, 0
@@ -157,8 +151,7 @@ local function linesOf(list)
                 text = ready == 0 and pending == 0 and L["QuestRunner stop %d: pick up %s"]:format(e.i, ns.Util.Plural(picks, "quest"))
                     or L["%s, pick up %d"]:format(text, picks)
             end
-            local c = e.i == 1 and NEXT_COLOR or TURNIN_COLOR
-            out[#out + 1] = { text, c[1], c[2], c[3] }
+            out[#out + 1] = { text, unpack(e.i == 1 and COLOR.go or COLOR.turnin) }
         end
     end
     return #out > 0 and out or nil
@@ -172,7 +165,7 @@ end
 -- Tooltips --------------------------------------------------------------------------------
 
 local function onTooltipUnit(tt)
-    if tt ~= GameTooltip or not S():On("unitTooltip") then return end
+    if tt ~= GameTooltip or not S:On("unitTooltip") then return end
     local _, unit = tt:GetUnit()
     unit = unit or "mouseover"
     if not usableUnit(unit) then return end
@@ -185,15 +178,9 @@ end
 local function hookTooltips()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType
         and Enum.TooltipDataType.Unit then
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tt)
-            local ok, err = pcall(onTooltipUnit, tt)
-            if not ok then ns.ReportError(err) end
-        end)
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, ns.Safe(onTooltipUnit))
     elseif GameTooltip and GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipSetUnit") then
-        GameTooltip:HookScript("OnTooltipSetUnit", function(tt)
-            local ok, err = pcall(onTooltipUnit, tt)
-            if not ok then ns.ReportError(err) end
-        end)
+        GameTooltip:HookScript("OnTooltipSetUnit", ns.Safe(onTooltipUnit))
     end
 end
 
@@ -207,7 +194,7 @@ local function marker(plate)
     m:SetPoint("BOTTOM", plate, "TOP", 0, -4)
     m.tex = m:CreateTexture(nil, "OVERLAY")
     m.tex:SetAllPoints()
-    m.tex:SetTexture(PIN_TEX)
+    m.tex:SetTexture(Common.PIN_TEX)
     m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     m.text:SetPoint("CENTER", 0, 0)
     m.text:SetTextColor(0, 0, 0)
@@ -220,10 +207,10 @@ local function iconFor(list)
     for _, e in ipairs(list) do
         local st = e.leg.stop
         if st.kind == "objective" then
-            local now = ns.UICommon.Progress(st)
-            if not (now and now.done) then return "!", OBJ_COLOR end
+            local now = Common.Progress(st)
+            if not (now and now.done) then return "!", COLOR.objective end
         elseif e.i == 1 then
-            return st.kind == "pickup" and "!" or "?", NEXT_COLOR
+            return st.kind == "pickup" and "!" or "?", COLOR.go
         end
     end
     return nil
@@ -233,7 +220,7 @@ local function updatePlate(unit)
     local plate = plates[unit]
     if not plate then return end
     local glyph, color
-    if S():On("nameplateIcons") and not (UnitIsDead and UnitIsDead(unit)) then
+    if S:On("nameplateIcons") and not (UnitIsDead and UnitIsDead(unit)) then
         glyph, color = iconFor(entriesFor(unit, plateIds[unit] or nil))
     end
     if not glyph then

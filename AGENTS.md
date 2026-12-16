@@ -61,9 +61,9 @@ QuestRunner/              the addon; this folder is what ships
                           Goal (dungeon prep: pickups, chains, entrance), Zone (questing in a
                           zone: its pickups in a level range), Route (planner),
                           Slash (/qr, first-login tips)
-  UI/                     Common (shared stop tooltip, next-action text, alerts output), Menu
-                          (right-click menus), MapLines (world map), Minimap, Nav (arrow),
-                          TargetButton, ItemButton (quest item), Tracker, TaxiMap (flight-map
+  UI/                     Common (shared stop tooltip, next-action text, alerts output, colours, widget
+                          pools), Menu (right-click menus), MapLines (world map), Minimap, Nav (arrow),
+                          TargetButton, ItemButton (quest item), TrackerNotes, Tracker, TaxiMap (flight-map
                           highlight), Units (unit tooltips, nameplate icons), Broker (minimap
                           button, LibDataBroker), Alerts, Report (/qr report window),
                           SettingsPanel
@@ -111,9 +111,9 @@ dist/  .venv/            local, untracked
   quest data can be read), `GOAL_CHANGED` (event `"changed"|"cleared"|"ready"`, state; the dungeon
   goal or the zone goal) and `DUNGEONS_READY` (quests are indexed by dungeon and by zone). UI modules listen for `ROUTE_UPDATED`
   and never call the planner's internals.
-- **Errors are contained.** Event handlers and message listeners run under `pcall`, and errors
+- **Errors are contained.** Event handlers and message listeners run under `xpcall`, and errors
   are reported once per message to chat and to `geterrorhandler()`. Keep new handlers going
-  through `ns.RegisterEvent` and `ns.On` so one broken module can't break the rest. Timers go
+  through `ns.RegisterEvent` (`ns.RegisterPlayerEvent` for `UNIT_*` events about the player) and `ns.On` so one broken module can't break the rest. Timers go
   through `ns.After` / `ns.NewTicker` (not bare `C_Timer`), hooks and widget scripts through
   `ns.Safe(fn)`, and `OnUpdate` scripts through `ns.SafeUpdate(fn)`, which passes each distinct
   error to the error handler once instead of every frame.

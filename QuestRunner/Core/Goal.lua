@@ -9,6 +9,8 @@ local L = ns.L
 local Goal = {}
 ns.Goal = Goal
 
+Goal.state = nil            -- the last plan's goal state (see Goal.Build), for the UI
+
 local MAX_LOG = 20          -- quests the quest log holds, when the client can't say (WoW Forever's holds 40)
 local MAX_DEPTH = 12        -- earlier quests followed back from one dungeon quest
 local CHECK_EVERY = 1       -- s: has a ready goal's player reached the entrance?
@@ -24,7 +26,6 @@ function Goal.LogSize()
     end
     return MAX_LOG
 end
-Goal.state = nil            -- the last plan's goal state (see Goal.Build), for the UI
 
 -- Player and quests ---------------------------------------------------------------------------
 
@@ -279,11 +280,27 @@ local function entranceStop(areaId, name, playerInst)
         goal = name, goalAreas = { areaId } }
 end
 
+local function idList(set)
+    local ids = {}
+    for id in pairs(set) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return table.concat(ids, ",")
+end
+
+---What the dungeon and zone lists depend on that can change without a plan.
+function Goal.PlayerKey(player)
+    return strjoin("|", tostring(player.level), tostring(ns.QuestLog.version), idList(ns.Route.userSkipped),
+        idList(ns.Route.notOffered))
+end
+
+local listCache, listKey -- Goal.ListDungeons' answer, until the next plan or another Goal.PlayerKey
+
 ---The goal's stops for the planner. The state merges every dungeon's Goal.Evaluate and adds
 ---dungeons, names = { [areaId] = name }, questFor = { [questId] = areaId }, chainActive (earlier
 ---quests in the log), inLog, ready and nothing.
 ---@return table? state (nil without a goal), table[] pickups, table[] entrance stops
 function Goal.Build(playerInst, player)
+    listCache = nil
     local g = Goal.Get()
     if not (g and ns.QuestData.ready) then
         Goal.state = nil
@@ -370,14 +387,8 @@ function Goal.Build(playerInst, player)
         else
             free = free - 1
             local area = state.questFor[id]
-            local stop = byKey[place.key]
-            if not stop then
-                stop = { kind = "pickup", key = "k" .. place.key, fkey = place.key, name = place.name,
-                    isObject = place.isObject, quests = {}, pickups = {}, cands = cands, goalAreas = {} }
-                byKey[place.key] = stop
-                stops[#stops + 1] = stop
-            end
-            stop.pickups[#stop.pickups + 1] = { questID = id, title = info.name, pickup = true }
+            local stop = Stops.AddPickup(stops, byKey, "k", place, cands, id, info.name)
+            stop.goalAreas = stop.goalAreas or {}
             local known = false
             for _, a in ipairs(stop.goalAreas) do if a == area then known = true end end
             if not known then stop.goalAreas[#stop.goalAreas + 1] = area end
@@ -408,11 +419,13 @@ function Goal.Build(playerInst, player)
 end
 
 ---Every dungeon worth listing, lowest level first. Those with total > 0 can be prepared for.
----`reason` says why one is greyed out.
+---`reason` says why one is greyed out. The list is cached and shared, so callers must not change it.
 function Goal.ListDungeons()
     local out = {}
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then return out end
     local player = newPlayer()
+    local key = Goal.PlayerKey(player)
+    if listCache and listKey == key then return listCache end
     local level = player.level
     for areaId, name in pairs(ns.QuestData.Dungeons()) do
         local st = Goal.Evaluate(areaId, player, name)
@@ -434,6 +447,7 @@ function Goal.ListDungeons()
         if ah ~= bh then return ah < bh end
         return a.name < b.name
     end)
+    listCache, listKey = out, key
     return out
 end
 
@@ -578,8 +592,7 @@ local function checkArrival()
         end
         return
     end
-    local r = ns.Route.current
-    local leg = r and r.legs[1]
+    local leg = ns.Route.Next()
     if not (leg and leg.stop.kind == "entrance") then return end
     local px, py, inst = ns.HBD:GetPlayerWorldPosition()
     local c = leg.cand

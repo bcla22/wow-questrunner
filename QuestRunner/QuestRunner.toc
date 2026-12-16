@@ -44,6 +44,7 @@ UI\Minimap.lua
 UI\Nav.lua
 UI\TargetButton.lua
 UI\ItemButton.lua
+UI\TrackerNotes.lua
 UI\Tracker.lua
 UI\TaxiMap.lua
 UI\Units.lua

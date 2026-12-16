@@ -60,6 +60,12 @@ local function settingRadios(key, values)
     return items
 end
 
+-- A checkbox item for an on/off setting.
+local function settingToggle(key, text)
+    local S = ns.Settings
+    return { text = text, checked = function() return S:Get(key) end, func = function() S:Set(key, not S:Get(key)) end }
+end
+
 function Menu.DungeonItems()
     local Goal, S = ns.Goal, ns.Settings
     local items = {}
@@ -84,9 +90,7 @@ function Menu.DungeonItems()
         end
     end
     items[#items + 1] = { divider = true }
-    items[#items + 1] = { text = L["Only dungeon quests"],
-        checked = function() return S:Get("dungeonOnly") end,
-        func = function() S:Set("dungeonOnly", not S:Get("dungeonOnly")) end }
+    items[#items + 1] = settingToggle("dungeonOnly", L["Only dungeon quests"])
     if g then
         if #g.list > 1 then
             items[#items + 1] = { text = L["Order of the entrances"],
@@ -131,9 +135,7 @@ function Menu.ZoneItems()
     for n = def.min, def.max do above[#above + 1] = { value = n, label = n == 0 and L["Up to your level"] or L["Up to %d above yours"]:format(n) } end
     items[#items + 1] = { text = L["Quest levels above yours"], sub = settingRadios("zoneAbove", above) }
     items[#items + 1] = { text = L["Quest levels below yours"], sub = settingRadios("zoneBelow", S.byKey.zoneBelow.choices) }
-    items[#items + 1] = { text = L["Only this zone's quests"],
-        checked = function() return S:Get("zoneOnly") end,
-        func = function() S:Set("zoneOnly", not S:Get("zoneOnly")) end }
+    items[#items + 1] = settingToggle("zoneOnly", L["Only this zone's quests"])
     if z then
         items[#items + 1] = { text = L["Stop questing in %s"]:format(Zone.Name(z.map)), func = function() Zone.Stop() end }
     end
@@ -148,10 +150,8 @@ function Menu.RouteItems()
         { text = L["Open quest objectives"], sub = settingRadios("objectives", S.byKey.objectives.choices) },
         { text = L["Quest in a zone"], sub = Menu.ZoneItems() },
         { text = L["Prepare for a dungeon"], sub = Menu.DungeonItems() },
-        { text = L["Compact tracker"], checked = function() return S:Get("trackerCompact") end,
-            func = function() S:Set("trackerCompact", not S:Get("trackerCompact")) end },
-        { text = L["Lock tracker"], checked = function() return S:Get("trackerLocked") end,
-            func = function() S:Set("trackerLocked", not S:Get("trackerLocked")) end },
+        settingToggle("trackerCompact", L["Compact tracker"]),
+        settingToggle("trackerLocked", L["Lock tracker"]),
     }
     if ns.Route.HasSkipped() then
         local n = 0

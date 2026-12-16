@@ -10,6 +10,7 @@ local L = ns.L
 local Nav = {}
 ns.Nav = Nav
 
+local Common = ns.UICommon
 local ARROW_TEX = "Interface\\AddOns\\QuestRunner\\Media\\arrow.png"
 
 local tomtomUid, tomtomKey, tomtomTitle, tomtomStop
@@ -160,7 +161,7 @@ local function setTomTom(leg)
     watchArrowTarget()
     if othersTarget() and leg.stop.key == tomtomStop then release(); return end
     local target, label = ns.Route.NavTarget(leg)
-    local arrival = (target.area and target.radius) or ns.Settings:Get("arrivalDistance")
+    local arrival = Common.Reach(target)
     local title = legTitle(leg, label)
     local bend, along = ns.Walks.Steer(target)
     local hijack = bend and canHijack()
@@ -223,13 +224,11 @@ local function createArrow()
     f:RegisterForDrag("LeftButton")
     f:SetClampedToScreen(true)
     f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", function(self)
+    f:SetScript("OnDragStop", ns.Safe(function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint(1)
-        QuestRunnerDB.ui.arrow = { point, relPoint, x, y }
-    end)
-    local pos = QuestRunnerDB.ui.arrow
-    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
+        Common.SavePosition(self, "arrow")
+    end))
+    if not Common.RestorePosition(f, "arrow") then f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
 
     f.arrow = f:CreateTexture(nil, "ARTWORK")
     f.arrow:SetTexture(ARROW_TEX)
@@ -241,11 +240,7 @@ local function createArrow()
     f.dist = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.dist:SetPoint("TOP", f.title, "BOTTOM", 0, -1)
 
-    local elapsed = 0
-    f:SetScript("OnUpdate", ns.SafeUpdate(function(self, dt)
-        elapsed = elapsed + dt
-        if elapsed < 0.04 then return end
-        elapsed = 0
+    f:SetScript("OnUpdate", ns.SafeUpdate(function(self)
         local leg = ns.Route.Next()
         if not leg then self:Hide(); return end
         local c = ns.Route.NavPoint(leg)
@@ -271,16 +266,36 @@ local function createArrow()
         end
         self.arrow:Show()
         self.arrow:SetRotation(angle - facing)
-        if distance <= ((c.area and c.radius) or ns.Settings:Get("arrivalDistance")) then
-            self.arrow:SetVertexColor(0.3, 1, 0.3)
+        if distance <= Common.Reach(c) then
+            self.arrow:SetVertexColor(unpack(Common.COLOR.go))
             self.dist:SetText(c.area and L["in the area"] or L["arrived"])
         else
             local t = math.min(distance / 400, 1)
             self.arrow:SetVertexColor(1, 1 - 0.5 * t, 0.2 + 0.1 * (1 - t))
             self.dist:SetText((leg.viaHearth and L["%d yd  (hearth first)"] or L["%d yd"]):format(along or distance))
         end
-    end))
+    end, 0.04))
     return f
+end
+
+-- Two lines: where the arrow points, and what for.
+local function arrowTitle(leg)
+    local function lines(where, color, what) return where .. "|n" .. Common.Colored(color, what) end
+    local landing, t, st = ns.Flights.InFlightTo(), leg.transit, leg.stop
+    if landing then return lines(L["Flying to %s"]:format(landing.name), "flight", L["for %s"]:format(st.name)) end
+    if t and t.kind == "flight" then
+        return lines(L["Flight master: %s"]:format(t.from.name), "flight", L["fly to %s"]:format(t.to.name))
+    elseif t then
+        return lines(t.from.name, "boat", (t.kind == "zeppelin" and L["zeppelin to %s"] or L["boat to %s"]):format(t.to.name))
+    elseif st.kind == "objective" then
+        local _, label = ns.Route.NavTarget(leg)
+        return lines(label, "objective", st.quest.title)
+    elseif st.kind == "entrance" then
+        return lines(st.name, "goal", L["entrance"])
+    elseif st.kind == "pickup" then
+        return lines(st.name, "goal", L["pick up %d"]:format(#st.pickups))
+    end
+    return ("%s (%d)"):format(st.name, #st.quests)
 end
 
 function Nav.Refresh()
@@ -298,25 +313,7 @@ function Nav.Refresh()
         return
     end
     arrowFrame = arrowFrame or createArrow()
-    local landing = ns.Flights.InFlightTo()
-    if landing then
-        arrowFrame.title:SetText(("%s|n|cff73ccff%s|r"):format(L["Flying to %s"]:format(landing.name), L["for %s"]:format(leg.stop.name)))
-    elseif leg.transit and leg.transit.kind == "flight" then
-        arrowFrame.title:SetText(("%s|n|cff73ccff%s|r"):format(L["Flight master: %s"]:format(leg.transit.from.name),
-            L["fly to %s"]:format(leg.transit.to.name)))
-    elseif leg.transit then
-        arrowFrame.title:SetText(("%s|n|cffebebeb%s|r"):format(leg.transit.from.name,
-            (leg.transit.kind == "zeppelin" and L["zeppelin to %s"] or L["boat to %s"]):format(leg.transit.to.name)))
-    elseif leg.stop.kind == "objective" then
-        local _, label = ns.Route.NavTarget(leg)
-        arrowFrame.title:SetText(("%s|n|cffff9e40%s|r"):format(label, leg.stop.quest.title))
-    elseif leg.stop.kind == "entrance" then
-        arrowFrame.title:SetText(("%s|n%s%s|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, L["entrance"]))
-    elseif leg.stop.kind == "pickup" then
-        arrowFrame.title:SetText(("%s|n%s%s|r"):format(leg.stop.name, ns.UICommon.GOAL_HEX, L["pick up %d"]:format(#leg.stop.pickups)))
-    else
-        arrowFrame.title:SetText(("%s (%d)"):format(leg.stop.name, #leg.stop.quests))
-    end
+    arrowFrame.title:SetText(arrowTitle(leg))
     arrowFrame:Show()
 end
 
