@@ -38,6 +38,7 @@ usual reasons:
 |---|---|
 | Unticked in the quest log | Tick it in the world map's quest list, or turn off **Skip quests unticked in the map's quest log** |
 | Skipped by you | `/qr unskip`, or the note's **Bring them all back** |
+| In another zone | Turn off **Only stops in the zone you're in**, or click the note |
 | On another continent | Turn on **Include finishers on other continents** |
 | Inside a dungeon | Turn on **Include finishers inside dungeons** (routes to the entrance) |
 | Too far (+N min) | An open quest's objectives would add more than the detour limit: raise **Most detour per quest**, or use `/qr objectives all` |

@@ -11,6 +11,7 @@ local COLOR = ns.UICommon.COLOR
 
 -- What each kind of "left out" quest means, and what the player can do about it.
 local function routeAll() S:Set("objectives", "all") end
+local function allZones() S:Set("currentZoneOnly", false) end
 
 local SKIP_ADVICE = { -- by Stops' reason code
     continent = L["Turn on \"Include finishers on other continents\" (/qr config route) to route these."],
@@ -41,6 +42,15 @@ function Notes.LeftOut(route)
                 click = L["Click: route them all"], action = routeAll,
             }
         end
+    end
+    if #route.elsewhere > 0 then
+        notes[#notes + 1] = {
+            text = L["%s with stops in other zones (click for all zones)"]:format(U.Plural(#route.elsewhere, "quest")),
+            title = L["Only stops in %s"]:format(route.onlyZone),
+            tip = { L["The route keeps to the zone you're in, and follows you when you go to another. These quests have an objective or turn-in elsewhere:"] },
+            quests = route.elsewhere, keepsOpen = true, urgent = #route.legs == 0,
+            click = L["Click: route stops in every zone"], action = allZones,
+        }
     end
     if #route.unknown > 0 then
         notes[#notes + 1] = {

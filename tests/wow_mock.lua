@@ -254,6 +254,7 @@ return function()
     G.C_Map = {
         GetMapInfo = function(id)
             if id == 1430 then return { name = "Jasperlode Mine", parentMapID = 1429, mapType = 5 } end
+            if id == 1415 then return { name = "Eastern Kingdoms", parentMapID = 947, mapType = 2 } end
             return { name = id == 1411 and "Durotar" or "Elwynn Forest", parentMapID = 1415, mapType = 3 }
         end,
         GetBestMapForUnit = function() return H.mapID or 1429 end,

@@ -35,10 +35,12 @@ flowchart LR
 2. **[`Core/Stops.lua`](../QuestRunner/Core/Stops.lua)** turns ready quests into stops: one per
    finisher, shared by quests with the same finisher. Each stop has a *candidate* position for
    every known spawn, plus dungeon entrances when **Include finishers inside dungeons** is on.
-   A finisher's place is worked out once per continent and kept for the session.
+   A finisher's place is worked out once per continent and kept for the session. With
+   [`currentZoneOnly`](route-planning.md#only-the-zone-youre-in), `Route.Plan` then drops the
+   candidates in other zones, except at goal stops.
 3. **[`Core/Objectives.lua`](../QuestRunner/Core/Objectives.lua)** turns unfinished objectives of
    open quests into stops. It groups spawns into areas (110-yard clusters; up to 5 busiest kept
-   as candidates), once per objective and continent, kept for the session so a re-plan only
+   as candidates), once per objective, continent and (with `currentZoneOnly`) zone, kept for the session so a re-plan only
    looks them up. In "along the way" mode it picks which quests join by cheapest insertion into
    the turn-in-only route.
 4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
@@ -151,7 +153,8 @@ route (what was handed in or picked up is crossed off). The plan waits until `GO
 `QUEST_FINISHED` and a second with no window open, so taking four quests at one NPC plans once. A route
 emptied this way doesn't end the run: its totals carry on until that plan finds nothing left.
 
-A 2-second ticker also re-plans after changing continent, at the far end of a boat or zeppelin
+A 2-second ticker also re-plans after changing continent, after 5 seconds in another zone with
+`currentZoneOnly` on (`ZONE_SETTLE`; until then every plan keeps to the old zone), at the far end of a boat or zeppelin
 crossing, and on leaving an objective area unfinished (more than 250 yards past its edge). Each
 plan records a reason (`r.reason`) that `/qr debug` prints.
 

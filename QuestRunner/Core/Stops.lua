@@ -104,6 +104,14 @@ function Stops.SameContinent(cands, playerInst)
     return same
 end
 
+---The candidates in one zone (a uiMapId; nil: all of them).
+function Stops.InZone(cands, zone)
+    if not zone then return cands end
+    local inside = {}
+    for _, c in ipairs(cands) do if ns.QuestData.ZoneMap(c.map) == zone then inside[#inside + 1] = c end end
+    return inside
+end
+
 function Stops.Candidates(points, kind, id, name)
     local out = {}
     addCandidates(out, points, kind, id, name, false)

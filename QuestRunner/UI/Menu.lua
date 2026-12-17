@@ -135,7 +135,7 @@ function Menu.ZoneItems()
     for n = def.min, def.max do above[#above + 1] = { value = n, label = n == 0 and L["Up to your level"] or L["Up to %d above yours"]:format(n) } end
     items[#items + 1] = { text = L["Quest levels above yours"], sub = settingRadios("zoneAbove", above) }
     items[#items + 1] = { text = L["Quest levels below yours"], sub = settingRadios("zoneBelow", S.byKey.zoneBelow.choices) }
-    items[#items + 1] = settingToggle("zoneOnly", L["Only this zone's quests"])
+    items[#items + 1] = settingToggle("zoneOnly", L["Only quests given in this zone"])
     if z then
         items[#items + 1] = { text = L["Stop questing in %s"]:format(Zone.Name(z.map)), func = function() Zone.Stop() end }
     end
@@ -148,6 +148,7 @@ function Menu.RouteItems()
         { text = "QuestRunner", title = true },
         { text = L["Re-plan the route now"], func = function() ns.Route.Replan("menu") end },
         { text = L["Open quest objectives"], sub = settingRadios("objectives", S.byKey.objectives.choices) },
+        settingToggle("currentZoneOnly", L["Only stops in the zone you're in"]),
         { text = L["Quest in a zone"], sub = Menu.ZoneItems() },
         { text = L["Prepare for a dungeon"], sub = Menu.DungeonItems() },
         settingToggle("trackerCompact", L["Compact tracker"]),

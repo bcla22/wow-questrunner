@@ -608,7 +608,7 @@ local function addStops(view)
 end
 
 -- An empty route: whether that means done, and the finished run's totals.
-local function addEmpty(notes)
+local function addEmpty(route, notes)
     local far, leftOver = false, false
     for _, n in ipairs(notes) do
         if n.far then far = true elseif n.keepsOpen then leftOver = true end
@@ -616,6 +616,8 @@ local function addEmpty(notes)
     if far then
         addRow("note", leftOver and L["No open quest is close enough for Along the way; see below."]
             or L["Nothing to turn in, and no open quest is close enough for Along the way; see below."], unpack(COLOR.turnin))
+    elseif route and #route.elsewhere > 0 then
+        addRow("note", L["No stops in %s; see below."]:format(route.onlyZone), 0.8, 0.8, 0.8)
     elseif leftOver then
         addRow("note", L["Nothing left the route can take you to; see below."], 0.8, 0.8, 0.8)
     else
@@ -650,7 +652,7 @@ local function addRows(view)
     addStops(view)
 
     local notes = route and ns.TrackerNotes.LeftOut(route) or {}
-    if #view.legs == 0 then addEmpty(notes) end
+    if #view.legs == 0 then addEmpty(route, notes) end
     if route and not view.compact and S:Get("objectiveFooter") and route.mode ~= "off" and route.objLeft and #route.objLeft > 0 then
         addObjectivesLeft(route.objLeft)
     end
