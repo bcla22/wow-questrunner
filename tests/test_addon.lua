@@ -1040,6 +1040,44 @@ do
     end
 end
 
+-- The flight master of the next flight, on a login that scans Questie for the names and on one
+-- that has them cached. Nothing may re-plan in between: the route's own legs must get the name.
+do
+    local function login()
+        ns.Flights.Invalidate()
+        Route.Clear()
+        ns.Data.flightMasters, ns.QuestData.ready = {}, false
+        ns.QuestData.Start()
+    end
+    local function nextFlight()
+        local leg = flightLeg()
+        if leg then Route.SetNext(leg.stop.key) end
+        local t = Route.Next() and Route.Next().transit
+        return t and t.kind == "flight" and t.from or nil
+    end
+    local function macro() return G.QuestRunnerTargetButton:GetAttribute("macrotext") end
+
+    G.QuestRunnerDB.flightMasters = nil
+    login()
+    local from = nextFlight()
+    if check(from, "a flight is next while the flight masters are read: " .. names()) then
+        local route = Route.current
+        check(from.fm == nil and macro() == "", "its flight master isn't known yet")
+        H.Advance(2)
+        check(G.QuestRunnerDB.flightMasters and Route.current == route, "the flight masters are read, without a new plan")
+        check(from.fm and macro() == "/targetexact " .. from.fm, "the target key then gets the name: " .. macro())
+    end
+
+    login()
+    from = nextFlight()
+    if check(from, "a flight is next after a login with the names cached: " .. names()) then
+        check(from.fm and macro() == "/targetexact " .. from.fm, "the target key has the cached name at once: " .. macro())
+    end
+    Route.SetNext(nil)
+    H.Advance(2)
+end
+noErrors("flight master names")
+
 -- Flight master map: opening it teaches the flight points it lists, and highlights the planned
 -- flight from here (classic TaxiFrame, then the newer FlightMapFrame); closing it clears that.
 do
