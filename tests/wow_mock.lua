@@ -150,7 +150,6 @@ return function()
     G.Minimap:SetSize(140, 140)
     G.GameTooltip = new("GameTooltip", "GameTooltip", G.UIParent)
     G.RaidWarningFrame = new("Frame", "RaidWarningFrame", G.UIParent)
-    G.UIErrorsFrame = new("Frame", "UIErrorsFrame", G.UIParent)
     G.GameTooltip_Hide = function() G.GameTooltip:Hide() end
     G.WorldMapFrame = new("Frame", "WorldMapFrame", G.UIParent)
     H.canvas = new("Frame", nil, G.WorldMapFrame)
@@ -248,7 +247,6 @@ return function()
     G.GetBindingKey = function(command) return H.bindings[command] end
     G.PlaySound = function(id) H.sounds[#H.sounds + 1] = id; return true end
     G.SOUNDKIT = { MAP_PING = 3175, READY_CHECK = 8960, IG_QUEST_LIST_COMPLETE = 618, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
-    G.RaidNotice_AddMessage = function() error("RaidNotice_AddMessage taints an Edit Mode frame") end
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     G.Enum = { UIMapType = { Continent = 2 }, TooltipDataType = { Unit = 2 } }
     -- H.mapID is the map the player is on (Elwynn, 1429, unless set); map 1430 is a cave inside it.
@@ -279,10 +277,20 @@ return function()
     G.IsInGroup = function() return H.group ~= nil end
     G.IsInRaid = function() return H.group == "RAID" end
     G.SendChatMessage = function(text, channel) H.chat[#H.chat + 1] = { text = text, channel = channel } end
-    -- Blizzard's own map Lua: calling it from an addon taints the objective tracker.
-    for _, name in ipairs({ "OpenWorldMap", "OpenQuestLog", "QuestMapFrame_OpenToQuestDetails" }) do
-        G[name] = function() error(name .. " taints Blizzard's map: use C_Map.OpenWorldMap") end
+    -- Calls that taint Blizzard's frames in game (see AGENTS.md). They are recorded too, as a pcall
+    -- would hide the error.
+    H.taints = {}
+    local function taints(owner, key, name)
+        owner[key] = function()
+            H.taints[#H.taints + 1] = name
+            error(name .. " taints Blizzard's frames")
+        end
     end
+    for _, name in ipairs({ "OpenWorldMap", "OpenQuestLog", "QuestMapFrame_OpenToQuestDetails", "RaidNotice_AddMessage" }) do
+        taints(G, name, name)
+    end
+    taints(G.WorldMapFrame, "SetMapID", "WorldMapFrame:SetMapID")
+    taints(G.RaidWarningFrame, "AddMessage", "RaidWarningFrame:AddMessage")
     G.C_Map.OpenWorldMap = function(map)
         if H.combat then error("C_Map.OpenWorldMap in combat") end
         H.worldMaps[#H.worldMaps + 1] = map

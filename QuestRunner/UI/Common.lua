@@ -266,36 +266,35 @@ end
 
 local DESC_MAX = 260 -- characters of the quest's description shown in tooltips
 
----Opens the world map through the client, so Blizzard's own event handler does the work. Calling its
----map Lua (OpenWorldMap, WorldMapFrame:SetMapID, QuestMapFrame_OpenToQuestDetails) from here would
----taint the map and the quest cache it shares with the objective tracker, which then errors on
----secret auras in combat.
+---Through the client, so Blizzard's own event handler opens the map: calling its map Lua from here
+---taints the objective tracker. The rest is for clients without C_Map.OpenWorldMap.
 function Common.OpenMap(map)
     if C_Map and C_Map.OpenWorldMap then
         if InCombatLockdown() then
             ns.Print(L["the map can't be opened from here in combat. Open it with its key."])
-            return false
+            return
         end
         C_Map.OpenWorldMap(map)
-        return true
+        return
     end
-    if not WorldMapFrame then return false end
+    if not WorldMapFrame then return end
     if not WorldMapFrame:IsShown() and ToggleWorldMap then ToggleWorldMap() end
     if map and WorldMapFrame.SetMapID then WorldMapFrame:SetMapID(map) end
-    return true
+end
+
+local function clientMap(questID, ignoreWaypoints)
+    local map = GetQuestUiMapID and GetQuestUiMapID(questID, ignoreWaypoints)
+    return map ~= 0 and map or nil
 end
 
 -- The client's plain answer can be a neighbouring zone on the way to the quest (its waypoint), so ask
 -- for the quest's own map first, then the route's stop for it.
 local function questMap(questID)
-    local map = GetQuestUiMapID and GetQuestUiMapID(questID, true)
-    if map and map ~= 0 then return map end
     local index = ns.Route.StopOf(questID)
-    map = index and ns.Route.current.legs[index].cand.map
-    if map then return map end
-    map = GetQuestUiMapID and GetQuestUiMapID(questID)
-    if map and map ~= 0 then return map end
-    return C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
+    return clientMap(questID, true)
+        or index and ns.Route.current.legs[index].cand.map
+        or clientMap(questID)
+        or ns.Zone.Here()
 end
 
 function Common.OpenQuest(questID)
@@ -304,7 +303,10 @@ function Common.OpenQuest(questID)
     if not i then ns.Print(L["that quest is no longer in your quest log."]); return false end
     -- Not its details page: only Blizzard's Lua opens that (see OpenMap). Nor is the quest selected,
     -- as the log's Abandon button acts on the selected quest, whichever one it shows.
-    if C_Map and C_Map.OpenWorldMap then return Common.OpenMap(questMap(questID)) end
+    if C_Map and C_Map.OpenWorldMap then
+        Common.OpenMap(questMap(questID))
+        return true
+    end
     if QuestLog_OpenToQuest then
         if pcall(QuestLog_OpenToQuest, i) then return true end
     end
@@ -430,7 +432,7 @@ function Common.Alert(kind, text, r, g, b)
     r, g, b = r or 1, g or 0.82, b or 0
     if S:Get("alertBanner") then
         showBanner(text, r, g, b)
-        return
+    else
+        ns.Print(text)
     end
-    ns.Print(text)
 end

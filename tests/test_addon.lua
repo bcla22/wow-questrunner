@@ -3289,6 +3289,8 @@ do
     check(#never == 0, "every event the addon registers is fired by this test; never fired: " .. table.concat(never, ", "))
 end
 
+check(#H.taints == 0, "nothing the addon did taints Blizzard's frames: " .. table.concat(H.taints, ", "))
+
 print(("addon: %d checks, %d failures"):format(checks, failures))
 if failures > 0 then
     print("last chat lines:")
