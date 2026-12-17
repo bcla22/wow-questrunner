@@ -243,7 +243,7 @@ New features still being tried out. Each is off until you turn it on, and may ch
 |---|---|---|---|---|
 | Allow experiments | `experiments` | on | on, off | Off switches every experiment below off at once, whatever its own setting says. |
 
-### Experiments: Being tried out
+### Experiments: Turn experiments on or off
 
 *No experiments to try in this version.*
 

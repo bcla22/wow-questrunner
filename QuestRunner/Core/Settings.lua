@@ -227,7 +227,7 @@ page("experiments", "Experiments", "New features still being tried out. Each is 
 section("All experiments")
 def({ key = "experiments", type = "bool", default = true, label = "Allow experiments",
     tip = "Off switches every experiment below off at once, whatever its own setting says." })
-section("Being tried out", "No experiments to try in this version.")
+section("Turn experiments on or off", "No experiments to try in this version.")
 S.experimentSection = currentSection
 -- Declare experiments here: experiment({ key = "...", label = "...", tip = "..." }).
 -- See docs/architecture.md#experiments for adding, graduating and removing one.

@@ -95,7 +95,7 @@ changes apply without a reload. Stored values that no longer validate are droppe
 ### Experiments
 
 An experiment is a feature that ships switched off, for players to opt into while it's tried out.
-Declare it in `Core/Settings.lua` under the Experiments page's "Being tried out" section:
+Declare it in `Core/Settings.lua` under the Experiments page's "Turn experiments on or off" section:
 
 ```lua
 experiment({ key = "smartRest", label = "Plan rest stops", tip = "What it does, for players." })
