@@ -458,7 +458,7 @@ local function findItem(node, pattern)
     end
 end
 
--- Quest rows: tooltip with objectives, text, finisher and rewards; click opens the quest log.
+-- Quest rows: tooltip with objectives, text, finisher and rewards; click opens its zone on the map.
 local function questRow(id)
     for _, w in ipairs(H.frames) do
         if w._kind == "Button" and w.quest and w.quest.questID == id and w:IsVisible() and descendantOf(w, tracker) then return w end
@@ -476,14 +476,40 @@ do
         check(lines:find("Rewards: .*450 xp"), "quest tooltip: rewards")
         check(lines:find("In the route at stop %d"), "quest tooltip: where it is in the route")
         qr._scripts.OnClick(qr, "LeftButton")
-        check(H.openedQuest == 1, "clicking a quest opens it in the quest log")
-        G.QuestMapFrame_OpenToQuestDetails = nil
+        check(H.worldMaps[#H.worldMaps] == 1429, "clicking a quest the client has no map for opens its stop's map")
+        local playerMap = H.mapID -- the map the world map shows, too
+        H.mapID = 1411
+        H.waypointMaps[1] = 1430
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(H.worldMaps[#H.worldMaps] == 1429, "its stop's map, not the player's or a waypoint's")
+        local stopOf = ns.Route.StopOf
+        ns.Route.StopOf = function() end
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(H.worldMaps[#H.worldMaps] == 1430, "without a stop, the client's waypoint map")
+        H.waypointMaps[1] = nil
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(H.worldMaps[#H.worldMaps] == 1411, "with nothing known, the player's map")
+        ns.Route.StopOf = stopOf
+        H.mapID = playerMap
+        H.waypointMaps[1] = 1430
+        H.questMaps[1] = 1411
+        qr._scripts.OnClick(qr, "LeftButton")
+        check(H.worldMaps[#H.worldMaps] == 1411, "clicking a quest opens the map of its zone, not a waypoint's")
+        H.waypointMaps[1] = nil
+        local count = #H.worldMaps
+        H.combat = true
+        qr._scripts.OnClick(qr, "LeftButton")
+        H.combat = false
+        check(#H.worldMaps == count and H.Printed("can't be opened from here in combat"), "in combat it says why the map stays closed")
+        H.questMaps[1] = nil
+        local openWorldMap = G.C_Map.OpenWorldMap
+        G.C_Map.OpenWorldMap = nil
         local opened
         G.QuestLog_OpenToQuest = function(i) opened = i end
         qr._scripts.OnClick(qr, "LeftButton")
         check(opened == 1, "classic quest log fallback opens the right entry")
         G.QuestLog_OpenToQuest = nil
-        G.QuestMapFrame_OpenToQuestDetails = function(id) H.openedQuest = id end
+        G.C_Map.OpenWorldMap = openWorldMap
     end
     local orow = questRow(4)
     if check(orow, "a tracker row for the objective's quest") then
@@ -503,8 +529,10 @@ do
         local m = H.menus[#H.menus]
         local mystery = findItem(m, "Mystery Quest")
         check(mystery and #mystery.items > 0, "the note's menu has the quest")
-        local show = mystery and findItem(mystery, "Show in the quest log")
-        if check(show, "and can open it") then show.a(); check(H.openedQuest == 6, "opens the unknown quest") end
+        local show = mystery and findItem(mystery, "Show the quest's zone on the world map")
+        H.questMaps[6] = 1411
+        if check(show, "and can open it") then show.a(); check(H.worldMaps[#H.worldMaps] == 1411, "opens the unknown quest's map") end
+        H.questMaps[6] = nil
     end
     local q6 = questRow(6)
     check(not q6, "the unknown quest has no row of its own")
@@ -3260,6 +3288,8 @@ do
     check(H.registered.QUEST_COMPLETE and H.registered.TAXIMAP_OPENED, "the addon's event registrations are recorded")
     check(#never == 0, "every event the addon registers is fired by this test; never fired: " .. table.concat(never, ", "))
 end
+
+check(#H.taints == 0, "nothing the addon did taints Blizzard's frames: " .. table.concat(H.taints, ", "))
 
 print(("addon: %d checks, %d failures"):format(checks, failures))
 if failures > 0 then

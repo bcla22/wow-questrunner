@@ -6,7 +6,7 @@ return function()
     local H = {
         now = 1000, timers = {}, frames = {}, prints = {}, errors = {}, banners = {}, sounds = {},
         chat = {}, combat = false, group = nil, units = {}, plates = {}, tooltipUnit = nil,
-        menus = {}, minimapIcons = 0, worldMaps = {}, SECRET = setmetatable({}, { __tostring = function() return "<secret>" end }),
+        menus = {}, minimapIcons = 0, worldMaps = {}, questMaps = {}, waypointMaps = {}, SECRET = setmetatable({}, { __tostring = function() return "<secret>" end }),
         player = { x = 100, y = 100, inst = 0 },
         quests = {}, -- list of { questID, title, complete, objectives = {...}, tracked, xp, money, item }
         shift = false,
@@ -47,6 +47,7 @@ return function()
         "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "StartSizing", "SetScrollChild",
         "SetNormalTexture", "SetHighlightTexture", "SetPushedTexture", "UnregisterEvent",
         "SetFrameStrata", "SetMapID", "ClearLines",
+        "SetInsertMode", "SetTimeVisible", "SetFadeDuration",
         "SetMultiLine", "SetAutoFocus", "SetFocus", "ClearFocus", "HighlightText" }) do
         W[m] = noop
     end
@@ -149,7 +150,6 @@ return function()
     G.Minimap:SetSize(140, 140)
     G.GameTooltip = new("GameTooltip", "GameTooltip", G.UIParent)
     G.RaidWarningFrame = new("Frame", "RaidWarningFrame", G.UIParent)
-    G.UIErrorsFrame = new("Frame", "UIErrorsFrame", G.UIParent)
     G.GameTooltip_Hide = function() G.GameTooltip:Hide() end
     G.WorldMapFrame = new("Frame", "WorldMapFrame", G.UIParent)
     H.canvas = new("Frame", nil, G.WorldMapFrame)
@@ -247,7 +247,6 @@ return function()
     G.GetBindingKey = function(command) return H.bindings[command] end
     G.PlaySound = function(id) H.sounds[#H.sounds + 1] = id; return true end
     G.SOUNDKIT = { MAP_PING = 3175, READY_CHECK = 8960, IG_QUEST_LIST_COMPLETE = 618, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
-    G.RaidNotice_AddMessage = function(_, text) H.banners[#H.banners + 1] = text end
     G.C_AddOns = { GetAddOnMetadata = function() return "test" end }
     G.Enum = { UIMapType = { Continent = 2 }, TooltipDataType = { Unit = 2 } }
     -- H.mapID is the map the player is on (Elwynn, 1429, unless set); map 1430 is a cave inside it.
@@ -278,7 +277,28 @@ return function()
     G.IsInGroup = function() return H.group ~= nil end
     G.IsInRaid = function() return H.group == "RAID" end
     G.SendChatMessage = function(text, channel) H.chat[#H.chat + 1] = { text = text, channel = channel } end
-    G.OpenWorldMap = function(map) H.worldMaps[#H.worldMaps + 1] = map end
+    -- Calls that taint Blizzard's frames in game (see AGENTS.md). They are recorded too, as a pcall
+    -- would hide the error.
+    H.taints = {}
+    local function taints(owner, key, name)
+        owner[key] = function()
+            H.taints[#H.taints + 1] = name
+            error(name .. " taints Blizzard's frames")
+        end
+    end
+    for _, name in ipairs({ "OpenWorldMap", "OpenQuestLog", "QuestMapFrame_OpenToQuestDetails", "RaidNotice_AddMessage" }) do
+        taints(G, name, name)
+    end
+    taints(G.WorldMapFrame, "SetMapID", "WorldMapFrame:SetMapID")
+    taints(G.RaidWarningFrame, "AddMessage", "RaidWarningFrame:AddMessage")
+    G.C_Map.OpenWorldMap = function(map)
+        if H.combat then error("C_Map.OpenWorldMap in combat") end
+        H.worldMaps[#H.worldMaps + 1] = map
+    end
+    -- Without ignoreWaypoints, a map on the way to the quest wins over the quest's own.
+    G.GetQuestUiMapID = function(id, ignoreWaypoints)
+        return not ignoreWaypoints and H.waypointMaps[id] or H.questMaps[id] or 0
+    end
     -- Options categories: records the tree the addon registers and which one it opens.
     H.categories, H.opened = {}, nil
     local function category(name, parent)
@@ -362,7 +382,6 @@ return function()
         if q and not H.watchFull then q.tracked = true end
     end
     G.GetQuestLogQuestText = function(i) local q = byIndex(i); return q and q.desc, q and q.summary end
-    G.QuestMapFrame_OpenToQuestDetails = function(id) H.openedQuest = id end
     G.GetQuestLogRewardXP = function(id) local q = byID(id); return q and q.xp or 0 end
     G.GetQuestLogRewardMoney = function(id) local q = byID(id); return q and q.money or 0 end
     G.GetQuestLogSpecialItemInfo = function(i)

@@ -62,7 +62,7 @@ hide until there is a route.
 | Click | a stop | go there next (the route is planned again with it first) |
 | Right-click | a stop | open the [stop menu](#menus) |
 | Hover | a stop | see why the route goes that way: the spawn area, "Fly X to Y, about 3 min quicker than running.", "Use your hearthstone before this stop, it saves about 6 min.", and the time to get there |
-| Click | a quest | open it in the quest log |
+| Click | a quest | open the world map at the quest's zone (not in combat) |
 | Right-click | a quest | open the [quest menu](#menus) |
 | Hover | a quest | see its objectives and progress, quest text, who takes it, and its rewards |
 | Click | a note | see the quests it lists, with what can be done about them |
@@ -107,7 +107,7 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 
 **Quest menu** (right-click a quest under a stop):
 
-- Show in the quest log
+- Show the quest's zone on the world map
 - Tick it (bring it into the route), for unticked quests
 - Bring it back into the route, for quests you skipped
 - Skip this quest for now
