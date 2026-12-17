@@ -14,12 +14,7 @@ local button
 local pending = false
 local current -- { link, icon, logIndex, itemID, questID, title }
 
-local function S() return ns.Settings end
-
-local function savePosition(self)
-    local point, _, relPoint, x, y = self:GetPoint(1)
-    QuestRunnerDB.ui.itemButton = { point, relPoint, x, y }
-end
+local Common = ns.UICommon
 
 -- Default place: just left of the tracker's top, in absolute coordinates. Anchoring a secure
 -- button to the tracker would make the tracker itself protected in combat.
@@ -58,33 +53,30 @@ local function create()
     f.hotkey = f:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmallGray")
     f.hotkey:SetPoint("TOPRIGHT", -2, -2)
 
-    local pos = QuestRunnerDB.ui.itemButton
-    if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else placeDefault(f) end
+    if not Common.RestorePosition(f, "itemButton") then placeDefault(f) end
 
-    f:SetScript("OnDragStart", function(self)
+    f:SetScript("OnDragStart", ns.Safe(function(self)
         if IsShiftKeyDown() and not InCombatLockdown() then self:StartMoving() end
-    end)
-    f:SetScript("OnDragStop", function(self)
+    end))
+    f:SetScript("OnDragStop", ns.Safe(function(self)
         self:StopMovingOrSizing()
-        savePosition(self)
-    end)
-    f:SetScript("OnEnter", function(self)
+        Common.SavePosition(self, "itemButton")
+    end))
+    f:SetScript("OnEnter", ns.Safe(function(self)
         if not current then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if current.link and GameTooltip.SetHyperlink then
             pcall(GameTooltip.SetHyperlink, GameTooltip, current.link)
         end
-        GameTooltip:AddLine(L["QuestRunner: for %s"]:format(current.title), 1, 0.62, 0.25, true)
+        local r, g, b = unpack(Common.COLOR.objective)
+        GameTooltip:AddLine(L["QuestRunner: for %s"]:format(current.title), r, g, b, true)
         GameTooltip:AddLine(L["Shift-drag: move"], 0.5, 1, 0.5)
         GameTooltip:Show()
-    end)
+    end))
     f:SetScript("OnLeave", GameTooltip_Hide)
 
-    local elapsed = 0
-    f:SetScript("OnUpdate", ns.SafeUpdate(function(self, dt)
-        elapsed = elapsed + dt
-        if elapsed < 0.2 or not current then return end
-        elapsed = 0
+    f:SetScript("OnUpdate", ns.SafeUpdate(function(self)
+        if not current then return end
         local i = current.logIndex
         if GetQuestLogSpecialItemCooldown then
             local start, duration, enable = GetQuestLogSpecialItemCooldown(i)
@@ -97,7 +89,7 @@ local function create()
             local inRange = IsQuestLogSpecialItemInRange(i)
             if inRange == 0 then self.icon:SetVertexColor(1, 0.3, 0.3) else self.icon:SetVertexColor(1, 1, 1) end
         end
-    end))
+    end, 0.2))
     f:Hide()
     return f
 end
@@ -131,7 +123,7 @@ function ItemButton.Update()
         return
     end
     pending = false
-    local item = S():On("itemButton") and ItemButton.Find() or nil
+    local item = ns.Settings:On("itemButton") and ItemButton.Find() or nil
     current = item
     if not item then
         if button then

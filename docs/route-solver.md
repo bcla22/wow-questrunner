@@ -63,18 +63,19 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
 1. **Starts:** the previous order when there is one (`seed`, below), nearest neighbour from the
    player, plus nearest neighbour seeded with each of the 5 stops nearest the player (2 when
    there are more than 20 stops). Nearest neighbour respects precedence: only stops whose `after`
-   stops are done are eligible.
+   stops are done are eligible. Starts that come out as the same order are searched once.
 2. **Improvement:** 2-opt (reverse a segment) and relocate (move one stop elsewhere), repeated
    until nothing improves or 30 rounds pass. Orders that break precedence are rejected. Above 40
    stops (`FULL_SEARCH_STOPS`) a move is only tried when it puts a stop next to one of its 8
    nearest stops (`NEIGHBOURS`, by straight line between their nearest candidates), so a round
    costs about n² scores instead of n³. On random routes this keeps within a few percent of the
-   full search and is several times faster: 80 stops take about 1.7 seconds of CPU instead of 9.
+   full search and is several times faster: 80 stops take about 0.9 seconds of CPU.
 3. **Scoring:** every order is scored *exactly* for candidate choice and hearth placement, by a
    small dynamic program along the order. Each move is judged on the best version of that order.
    A move changes the order only from some position on, so the program's layers before that
    position are kept and only the rest is scored again (`Solver.CheckScores`, on in the tests,
-   compares every such score with a full one).
+   compares every such score with a full one). Candidates are numbered for this, and each pair's
+   travel cost is asked for once, then looked up by number (`indexedScoring`).
 
 The best result over all starts wins.
 
@@ -93,7 +94,7 @@ turns up.
 With `input.clock` (milliseconds) and `input.timeLimit`, the heuristic stops improving once the
 clock passes the limit, between moves, so the order is always a whole, valid one, and tries no
 further starts. At least one start is always finished. Route gives each solve 1 second of CPU,
-which covers about 60 stops in full; past that, the route is the best found so far (on random
+which covers about 80 stops in full; past that, the route is the best found so far (on random
 routes with 120 stops, about 7% longer than a full search, less after a re-plan from it).
 
 ## Pricing a leg

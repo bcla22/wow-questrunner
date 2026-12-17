@@ -11,7 +11,7 @@ local DEFAULT_ANGLE = 200 -- degrees, counter-clockwise from the right
 
 local button, ldbObject
 
-local function S() return ns.Settings end
+local S = ns.Settings
 
 function Broker.Text()
     local route = ns.Route.current
@@ -58,7 +58,7 @@ local function place(angle)
     button:SetPoint("CENTER", Minimap, "CENTER", math.cos(rad) * r, math.sin(rad) * r)
 end
 
-local function dragUpdate()
+local dragUpdate = ns.SafeUpdate(function()
     local mx, my = Minimap:GetCenter()
     local cx, cy = GetCursorPosition()
     local scale = Minimap:GetEffectiveScale()
@@ -66,7 +66,7 @@ local function dragUpdate()
     local angle = math.deg(math.atan2(cy / scale - my, cx / scale - mx))
     QuestRunnerDB.ui.minimapAngle = angle
     place(angle)
-end
+end)
 
 local function createButton()
     local b = CreateFrame("Button", "QuestRunnerMinimapButton", Minimap)
@@ -91,24 +91,23 @@ local function createButton()
     b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
     b.count:SetPoint("BOTTOMRIGHT", -4, 4)
 
-    b:SetScript("OnClick", function(self, mouse) Broker.Click(self, mouse) end)
+    b:SetScript("OnClick", ns.Safe(Broker.Click))
     b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", dragUpdate) end)
     b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
-    b:SetScript("OnEnter", function(self)
+    b:SetScript("OnEnter", ns.Safe(function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         Broker.Tooltip(GameTooltip)
         GameTooltip:Show()
-    end)
+    end))
     b:SetScript("OnLeave", GameTooltip_Hide)
     return b
 end
 
 function Broker.Refresh()
-    local s = S()
     if ldbObject then
-        ldbObject.text = s:Get("enabled") and Broker.Text() or L["off"]
+        ldbObject.text = S:Get("enabled") and Broker.Text() or L["off"]
     end
-    if not s:On("minimapButton") then
+    if not S:On("minimapButton") then
         if button then button:Hide() end
         return
     end
@@ -126,8 +125,8 @@ local function setupBroker()
     if not LDB or ldbObject then return end
     ldbObject = LDB:NewDataObject("QuestRunner", {
         type = "data source", label = "QuestRunner", text = "", icon = ICON,
-        OnClick = function(frame, mouse) Broker.Click(frame, mouse) end,
-        OnTooltipShow = function(tt) Broker.Tooltip(tt) end,
+        OnClick = ns.Safe(Broker.Click),
+        OnTooltipShow = ns.Safe(Broker.Tooltip),
     })
 end
 

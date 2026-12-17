@@ -54,6 +54,14 @@ local function penalty(input, s, c)
     return p.slack
 end
 
+-- Whether every stop in an `after` list is in `done`.
+local function waitsDone(after, done)
+    if after then
+        for i = 1, #after do if not done[after[i]] then return false end end
+    end
+    return true
+end
+
 ---@class SolverInput
 ---@field start table {x, y, inst}
 ---@field stops table[] each { cands = { {x, y, inst}, ... } }
@@ -189,9 +197,17 @@ function Solver.SolveExact(input, allowed)
     end
 
     local has = {}
+    local open = {} -- the stops that can come next: not visited, nothing left to wait for
     for mask = 1, full do
         if mask % 32 == 0 then maybeYield() end
         for s = 1, n do has[s] = floor(mask / pow[s]) % 2 == 1 end
+        local nOpen = 0
+        for t = 1, n do
+            if not has[t] and waitsDone(after[t], has) then
+                nOpen = nOpen + 1
+                open[nOpen] = t
+            end
+        end
         for h = 0, 1 do
             local dph = dp[h]
             for s = 1, n do
@@ -200,30 +216,23 @@ function Solver.SolveExact(input, allowed)
                         local base = dph[mask * N + u]
                         if base then
                             local Du = M[u]
-                            for t = 1, n do
-                                local ok = not has[t]
-                                if ok and after[t] then
-                                    for _, r in ipairs(after[t]) do
-                                        if not has[r] then ok = false; break end
+                            for o = 1, nOpen do
+                                local t = open[o]
+                                local nmask = mask + pow[t]
+                                for _, v in ipairs(stopNodes[t]) do
+                                    local idx = nmask * N + v
+                                    local c = base + Du[v]
+                                    local cur = dph[idx]
+                                    if not cur or c < cur then
+                                        dph[idx] = c
+                                        parH[h][idx], parIdx[h][idx], viaH[h][idx] = h, mask * N + u, false
                                     end
-                                end
-                                if ok then
-                                    local nmask = mask + pow[t]
-                                    for _, v in ipairs(stopNodes[t]) do
-                                        local idx = nmask * N + v
-                                        local c = base + Du[v]
-                                        local cur = dph[idx]
-                                        if not cur or c < cur then
-                                            dph[idx] = c
-                                            parH[h][idx], parIdx[h][idx], viaH[h][idx] = h, mask * N + u, false
-                                        end
-                                        if h == 0 and hearth then
-                                            local c2 = base + fromHearth[v]
-                                            local cur2 = dp[1][idx]
-                                            if not cur2 or c2 < cur2 then
-                                                dp[1][idx] = c2
-                                                parH[1][idx], parIdx[1][idx], viaH[1][idx] = 0, mask * N + u, true
-                                            end
+                                    if h == 0 and hearth then
+                                        local c2 = base + fromHearth[v]
+                                        local cur2 = dp[1][idx]
+                                        if not cur2 or c2 < cur2 then
+                                            dp[1][idx] = c2
+                                            parH[1][idx], parIdx[1][idx], viaH[1][idx] = 0, mask * N + u, true
                                         end
                                     end
                                 end
@@ -277,13 +286,14 @@ function Solver.FillCosts(input, legs)
     return total
 end
 
-local function feasible(stops, order)
-    local pos
+---@param pos table? reused for the stops' positions, for a caller that checks many whole orders
+local function feasible(stops, order, pos)
+    local placed = false
     for i = 1, #order do
         local a = stops[order[i]].after
         if a and #a > 0 then
-            if not pos then
-                pos = {}
+            if not placed then
+                placed, pos = true, pos or {}
                 for k = 1, #order do pos[order[k]] = k end
             end
             for _, r in ipairs(a) do
@@ -293,10 +303,9 @@ local function feasible(stops, order)
     end
     return true
 end
-Solver.Feasible = feasible
 
 -- One DP layer: from the previous stop's candidates (pts, with best costs before (c0) and after
--- (c1) the hearth) to cands, written to n0/n1. bk, when given, gets { h, prevCand, hearthUsed }.
+-- (c1) the hearth) to cands, written to n0/n1. bk gets the back pointers { h, prevCand, hearthUsed }.
 local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
     local np = #pts
     for c = 1, #cands do
@@ -311,25 +320,24 @@ local function layer(D, hearth, hearthCost, pts, c0, c1, cands, n0, n1, bk)
             end
         end
         n0[c] = best0
-        if bk then bk[0][c] = { 0, arg0, false } end
+        bk[0][c] = { 0, arg0, false }
         if hearth then
             -- h = 1: either used earlier (walk), or used right now from any previous state.
-            -- The back pointer is only built when asked for: scoring alone needs no garbage.
             local best1, arg1 = huge, nil
             for pc = 1, np do
                 local v = c1[pc]
                 if v then
                     v = v + D(pts[pc], p)
-                    if v < best1 then best1, arg1 = v, bk and { 1, pc, false } end
+                    if v < best1 then best1, arg1 = v, { 1, pc, false } end
                 end
             end
             local jump = hearthCost + D(hearth, p)
             for pc = 1, np do
                 local v = c0[pc]
-                if v and v + jump < best1 then best1, arg1 = v + jump, bk and { 0, pc, true } end
+                if v and v + jump < best1 then best1, arg1 = v + jump, { 0, pc, true } end
             end
             n1[c] = best1
-            if bk then bk[1][c] = arg1 end
+            bk[1][c] = arg1
         end
     end
 end
@@ -346,25 +354,24 @@ end
 
 ---Best candidates and hearth placement for a fixed order; exact, and huge when infeasible.
 ---@return number cost, number[]? cands, number? hearthAt (leg index the hearth precedes)
-local function evalOrder(input, order, wantPath)
+local function evalOrder(input, order)
     local stops = input.stops
     if not feasible(stops, order) then return huge end
     local D = costFn(input)
     local hearth = input.hearth
     local hearthCost = input.hearthCost or 150
     local m = #order
-    -- cost[h][c] for the current layer; back pointers per layer when wantPath.
+    -- cost[h][c] for the current layer; back: each layer's back pointers.
     local prevPts = { input.start }
     local prevCost = { [0] = { 0 }, [1] = hearth and {} or nil }
-    local back = wantPath and {} or nil
+    local back = {}
     for i = 1, m do
         local cands = stops[order[i]].cands
         local cur = { [0] = {}, [1] = hearth and {} or nil }
-        local bk = wantPath and { [0] = {}, [1] = {} } or nil
-        layer(D, hearth, hearthCost, prevPts, prevCost[0], prevCost[1], cands, cur[0], cur[1], bk)
+        back[i] = { [0] = {}, [1] = {} }
+        layer(D, hearth, hearthCost, prevPts, prevCost[0], prevCost[1], cands, cur[0], cur[1], back[i])
         if i == 1 then penalise(input, order[1], cur[0], cur[1]) end
         prevPts, prevCost = cands, cur
-        if back then back[i] = bk end
     end
     local best, bh, bc = huge, 0, 1
     for h = 0, hearth and 1 or 0 do
@@ -372,7 +379,6 @@ local function evalOrder(input, order, wantPath)
             if v < best then best, bh, bc = v, h, c end
         end
     end
-    if not wantPath then return best end
     local chosen, hearthAt = {}, nil
     local h, c = bh, bc
     for i = m, 1, -1 do
@@ -394,11 +400,7 @@ local function nearestCand(D, stop, from)
     return bp
 end
 
--- Whether every stop this one waits for is in `used`.
-local function ready(stop, used)
-    for _, r in ipairs(stop.after or {}) do if not used[r] then return false end end
-    return true
-end
+local function ready(stop, used) return waitsDone(stop.after, used) end
 
 -- input.seed, the previous order, with the stops it lacks put in where they add least. Nil if it can't
 -- be kept in order (a stop that must wait for one placed after it).
@@ -445,8 +447,65 @@ local function seedOrder(input)
     return order
 end
 
+-- layer() for the local search, which scores thousands of orders and needs no back pointers: candidates are
+-- numbered (the start is 1) and each pair's cost is looked up by number, asked for only once.
+-- Returns ids[s] = the numbers of stop s's candidates, and the layer function.
+local function indexedScoring(input)
+    local stops, n = input.stops, #input.stops
+    local D = costFn(input)
+    local hearth, hearthCost = input.hearth, input.hearthCost or 150
+    local points, ids = { input.start }, {}
+    for s = 1, n do
+        ids[s] = {}
+        for c, p in ipairs(stops[s].cands) do
+            points[#points + 1] = p
+            ids[s][c] = #points
+        end
+    end
+    local M, jumps = {}, {} -- M[a][b]: from a to b; jumps[b]: by hearthstone, then to b
+    for i = 1, #points do M[i] = {} end
+    local function measure(a, b)
+        local d = D(points[a], points[b])
+        M[a][b] = d
+        return d
+    end
+
+    local function score(prev, c0, c1, cands, n0, n1)
+        local np = #prev
+        for c = 1, #cands do
+            local p = cands[c]
+            local best0, best1 = huge, huge
+            if hearth then
+                local jump = jumps[p]
+                if not jump then
+                    jump = hearthCost + D(hearth, points[p])
+                    jumps[p] = jump
+                end
+                for k = 1, np do
+                    local a = prev[k]
+                    local d = M[a][p] or measure(a, p)
+                    local v0, v1 = c0[k], c1[k] -- c1 is empty before the first stop
+                    if v0 + d < best0 then best0 = v0 + d end
+                    if v0 + jump < best1 then best1 = v0 + jump end
+                    if v1 and v1 + d < best1 then best1 = v1 + d end
+                end
+                n1[c] = best1
+            else
+                for k = 1, np do
+                    local a = prev[k]
+                    local v = c0[k] + (M[a][p] or measure(a, p))
+                    if v < best0 then best0 = v end
+                end
+            end
+            n0[c] = best0
+        end
+    end
+
+    return ids, score
+end
+
 local function legsOf(input, order)
-    local _, chosen, hearthAt = evalOrder(input, order, true)
+    local _, chosen, hearthAt = evalOrder(input, order)
     local legs = {}
     for i, s in ipairs(order) do
         legs[i] = { stop = s, cand = chosen[i], viaHearth = i == hearthAt, cost = 0 }
@@ -537,7 +596,8 @@ function Solver.SolveHeuristic(input)
     local function close(a, b) return near[a][b] or near[b][a] end
 
     local hearth = input.hearth
-    local hearthCost = input.hearthCost or 150
+    local ids, scoreLayer = indexedScoring(input)
+    local positions = {} -- for feasible
     local clock, deadline = input.clock, nil
     if clock and input.timeLimit then deadline = clock() + input.timeLimit end
     local function late() return deadline ~= nil and clock() > deadline end
@@ -545,27 +605,27 @@ function Solver.SolveHeuristic(input)
     -- A move only changes the order from some position on, so the layers before it are kept
     -- (pts/c0/c1[k]: state after k stops, valid up to `valid`) and only the rest is rescored.
     local function localSearch(order)
-        local pts, c0, c1 = { [0] = { start } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
+        local pts, c0, c1 = { [0] = { 1 } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
         local valid = 0
         local bufA0, bufA1, bufB0, bufB1 = {}, hearth and {} or false, {}, hearth and {} or false
         local function stateAt(k)
             while valid < k do
-                local cands = stops[order[valid + 1]].cands
+                local cands = ids[order[valid + 1]]
                 local n0, n1 = {}, hearth and {} or false
-                layer(D, hearth, hearthCost, pts[valid], c0[valid], c1[valid], cands, n0, n1)
+                scoreLayer(pts[valid], c0[valid], c1[valid], cands, n0, n1)
                 if valid == 0 then penalise(input, order[1], n0, n1) end
                 valid = valid + 1
                 pts[valid], c0[valid], c1[valid] = cands, n0, n1
             end
         end
         local function score(from)
-            if not feasible(stops, order) then return huge end
+            if not feasible(stops, order, positions) then return huge end
             stateAt(from - 1)
             local p, s0, s1 = pts[from - 1], c0[from - 1], c1[from - 1]
             local w0, w1, o0, o1 = bufA0, bufA1, bufB0, bufB1
             for i = from, n do
-                local cands = stops[order[i]].cands
-                layer(D, hearth, hearthCost, p, s0, s1, cands, w0, w1)
+                local cands = ids[order[i]]
+                scoreLayer(p, s0, s1, cands, w0, w1)
                 if i == 1 then penalise(input, order[1], w0, w1) end
                 p, s0, s1 = cands, w0, w1
                 w0, w1, o0, o1 = o0, o1, w0, w1
@@ -654,14 +714,16 @@ function Solver.SolveHeuristic(input)
 
     local bestOrder, bestCost = nil, huge
     if seeded then bestOrder, bestCost = localSearch(seeded) end
+    -- Nearest neighbour from the player usually is one of the others: search each start once.
+    local tried = {}
     for _, seed in ipairs(seeds) do
         if bestOrder and late() then break end
         local o = nearestNeighbour(fixed or seed or nil)
-        local res, c = localSearch(o)
-        if c < bestCost then
-            bestCost = c
-            bestOrder = {}
-            for i = 1, #res do bestOrder[i] = res[i] end
+        local key = table.concat(o, ",")
+        if not tried[key] then
+            tried[key] = true
+            local res, c = localSearch(o)
+            if c < bestCost then bestOrder, bestCost = res, c end
         end
     end
 

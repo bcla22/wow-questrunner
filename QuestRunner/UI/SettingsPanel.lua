@@ -1,5 +1,5 @@
 -- Game Menu > Options > AddOns > QuestRunner, built entirely from the definitions in
--- Core/Settings.lua.
+-- Core/Settings.lua. The pages are registered at load and filled in when first opened.
 local _, ns = ...
 local L = ns.L
 
@@ -9,7 +9,7 @@ ns.SettingsPanel = Panel
 local INDENT = 22
 local WIDGET_X = 280
 
-local widgets = {}      -- every widget, for refreshing
+local widgets = {}      -- every widget of the pages opened so far, for refreshing
 Panel.widgets = {}      -- setting key -> widget, for tests and debugging
 Panel.pages = {}        -- { key, def = page, frame, category }
 local mainCategory
@@ -20,12 +20,12 @@ end
 
 local function addTooltip(frame, title, text)
     if not text then return end
-    frame:HookScript("OnEnter", function(self)
+    frame:HookScript("OnEnter", ns.Safe(function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(title)
         GameTooltip:AddLine(text, 1, 1, 1, true)
         GameTooltip:Show()
-    end)
+    end))
     frame:HookScript("OnLeave", GameTooltip_Hide)
 end
 
@@ -45,7 +45,7 @@ local function checkbox(parent, d, x, y)
     local label = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     label:SetText(d.label)
-    cb:SetScript("OnClick", function(self) ns.Settings:Set(d.key, self:GetChecked() and true or false) end)
+    cb:SetScript("OnClick", ns.Safe(function(self) ns.Settings:Set(d.key, self:GetChecked() and true or false) end))
     addTooltip(cb, d.label, d.tip)
     function cb:Refresh()
         self:SetChecked(ns.Settings:Get(d.key))
@@ -62,14 +62,14 @@ local function choice(parent, d, x, y)
     btn:SetSize(230, 22)
     btn:SetPoint("TOPLEFT", WIDGET_X, y)
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    btn:SetScript("OnClick", function(_, mouse)
+    btn:SetScript("OnClick", ns.Safe(function(_, mouse)
         local cur = ns.Settings:Get(d.key)
         local idx = 1
         for i, c in ipairs(d.choices) do if c.value == cur then idx = i end end
         idx = idx + (mouse == "RightButton" and -1 or 1)
         if idx > #d.choices then idx = 1 elseif idx < 1 then idx = #d.choices end
         ns.Settings:Set(d.key, d.choices[idx].value)
-    end)
+    end))
     addTooltip(btn, d.label, (d.tip and (d.tip .. "\n") or "") .. L["Left-click: next option. Right-click: previous."])
     function btn:Refresh()
         local cur = ns.Settings:Get(d.key)
@@ -94,8 +94,8 @@ local function number(parent, d, x, y)
     plus:SetSize(26, 22)
     plus:SetPoint("LEFT", value, "RIGHT", 6, 0)
     plus:SetText("+")
-    minus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) - d.step) end)
-    plus:SetScript("OnClick", function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) + d.step) end)
+    minus:SetScript("OnClick", ns.Safe(function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) - d.step) end))
+    plus:SetScript("OnClick", ns.Safe(function() ns.Settings:Set(d.key, ns.Settings:Get(d.key) + d.step) end))
     addTooltip(minus, d.label, d.tip)
     addTooltip(plus, d.label, d.tip)
     local holder = {}
@@ -123,21 +123,21 @@ local function button(parent, text, width, onClick)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(width, 24)
     b:SetText(text)
-    b:SetScript("OnClick", onClick)
+    b:SetScript("OnClick", ns.Safe(onClick))
     return b
 end
 
-local function buildPage(p, isMain)
-    local frame = CreateFrame("Frame", isMain and "QuestRunnerSettingsPanel" or nil)
-    frame.name = p.name
-
+local function fillPage(frame, p, isMain)
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 4, -4)
     scroll:SetPoint("BOTTOMRIGHT", -28, 4)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(600, 100)
     scroll:SetScrollChild(content)
-    frame:SetScript("OnSizeChanged", function(_, w) content:SetWidth(math.max(400, w - 40)) end)
+    local function fitWidth(_, w) content:SetWidth(math.max(400, w - 40)) end
+    frame:SetScript("OnSizeChanged", ns.Safe(fitWidth))
+    local width = frame:GetWidth()
+    if width and width > 0 then fitWidth(frame, width) end
 
     local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -12)
@@ -202,8 +202,20 @@ local function buildPage(p, isMain)
         reset:SetPoint("TOPLEFT", 16, y)
     end
     content:SetHeight(-y + 40)
+end
 
-    frame:SetScript("OnShow", refreshAll)
+local function newPage(p, isMain)
+    local frame = CreateFrame("Frame", isMain and "QuestRunnerSettingsPanel" or nil)
+    frame.name = p.name
+    frame:Hide() -- so that the options window showing it runs OnShow
+    local filled = false
+    frame:SetScript("OnShow", ns.Safe(function()
+        if not filled then
+            filled = true
+            fillPage(frame, p, isMain)
+        end
+        refreshAll()
+    end))
     return frame
 end
 
@@ -211,7 +223,7 @@ local function build()
     local modern = Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory
     for _, p in ipairs(ns.Settings.pages) do
         local isMain = p.key == "main"
-        local frame = buildPage(p, isMain)
+        local frame = newPage(p, isMain)
         local entry = { key = p.key, def = p, frame = frame }
         if modern then
             if isMain then
@@ -227,7 +239,6 @@ local function build()
         Panel.pages[#Panel.pages + 1] = entry
     end
     if modern and mainCategory then Settings.RegisterAddOnCategory(mainCategory) end
-    refreshAll()
 end
 
 ---@return boolean found the page was known

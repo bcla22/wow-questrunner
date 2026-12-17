@@ -63,7 +63,7 @@ local function targetIsCurrent()
     return name ~= nil and name == currentName
 end
 
-button:SetScript("PostClick", function(_, _, down)
+button:SetScript("PostClick", ns.Safe(function(_, _, down)
     -- The button fires on key down or up depending on the ActionButtonUseKeyDown CVar; react once.
     if down ~= GetCVarBool("ActionButtonUseKeyDown") then return end
     if not ns.Settings:On("targetButton") then return end
@@ -104,7 +104,7 @@ button:SetScript("PostClick", function(_, _, down)
     elseif ns.Settings:Get("targetNotify") then
         ns.Print(L["%s is not in range yet."]:format(currentName))
     end
-end)
+end))
 
 -- Soft targeting ------------------------------------------------------------------------
 

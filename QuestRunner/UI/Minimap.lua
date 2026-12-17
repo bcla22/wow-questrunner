@@ -2,20 +2,18 @@
 -- are placed the way HereBeDragons places pins (HBDPins:GetMinimapView), so they meet. The line is
 -- checked 20 times a second but drawn again only when something it depends on changed.
 local _, ns = ...
+local Common = ns.UICommon
+local COLOR = Common.COLOR
 
 local MinimapUI = {}
 ns.MinimapUI = MinimapUI
 
-local PIN_TEX = "Interface\\AddOns\\QuestRunner\\Media\\pin.png"
 local REF = "QuestRunner"
 
 local MAX_DOTS = 40
-local pool, used = {}, 0
-local dots, usedDots = {}, 0
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local EDGE = 0.9 -- of the minimap's half-width: where HereBeDragons floats a pin on the edge
 local lineFrame
-local lines, usedLines = {}, 0
 local nextPin, nextTarget, nextAlpha
 local edgePin -- the next stop's pin where the walking path leaves the minimap
 local lineDirty = true -- the line must be drawn again whatever changed
@@ -27,54 +25,47 @@ local function newPin()
     pin:SetSize(14, 14)
     pin.tex = pin:CreateTexture(nil, "ARTWORK")
     pin.tex:SetAllPoints()
-    pin.tex:SetTexture(PIN_TEX)
+    pin.tex:SetTexture(Common.PIN_TEX)
     pin.text = pin:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     pin.text:SetPoint("CENTER")
     pin.text:SetTextColor(0, 0, 0)
     pin.text:SetScale(0.8)
     pin:EnableMouse(true)
-    pin:SetScript("OnEnter", function(self)
+    pin:SetScript("OnEnter", ns.Safe(function(self)
         local leg = self.leg
         if not leg then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        ns.UICommon.LegTooltip(GameTooltip, leg, self.index)
+        Common.LegTooltip(GameTooltip, leg, self.index)
         GameTooltip:Show()
-    end)
+    end))
     pin:SetScript("OnLeave", GameTooltip_Hide)
     return pin
 end
 
-local function acquire()
-    used = used + 1
-    local pin = pool[used]
-    if not pin then
-        pin = newPin()
-        pool[used] = pin
-    end
-    return pin
-end
-
-local function acquireDot()
-    usedDots = usedDots + 1
-    local d = dots[usedDots]
-    if not d then
-        d = CreateFrame("Frame", nil, Minimap)
-        d:SetSize(5, 5)
-        d.tex = d:CreateTexture(nil, "ARTWORK")
-        d.tex:SetAllPoints()
-        d.tex:SetTexture(PIN_TEX)
-        d.tex:SetVertexColor(1, 0.85, 0.55, 0.9)
-        dots[usedDots] = d
-    end
+-- HereBeDragons shows and hides the pins and dots as they come into range.
+local pins = Common.Pool(newPin, true)
+local dots = Common.Pool(function()
+    local d = CreateFrame("Frame", nil, Minimap)
+    d:SetSize(5, 5)
+    d.tex = d:CreateTexture(nil, "ARTWORK")
+    d.tex:SetAllPoints()
+    d.tex:SetTexture(Common.PIN_TEX)
+    local c = COLOR.spawn
+    d.tex:SetVertexColor(c[1], c[2], c[3], 0.9)
     return d
-end
+end, true)
+local lines = Common.Pool(function()
+    local l = lineFrame:CreateLine(nil, "ARTWORK")
+    l:SetTexture(WHITE)
+    l:SetThickness(2)
+    return l
+end)
 
 function MinimapUI.Refresh()
     local Pins = ns.HBDPins
     Pins:RemoveAllMinimapIcons(REF)
-    for i = 1, used do pool[i]:Hide() end
-    for i = 1, usedDots do dots[i]:Hide() end
-    used, usedDots = 0, 0
+    pins:Clear()
+    dots:Clear()
     nextPin, nextTarget = nil, nil
     if edgePin then edgePin:Hide() end
     lineDirty = true
@@ -91,16 +82,16 @@ function MinimapUI.Refresh()
     local first = route.legs[1]
     if S:On("mapSpawns") and first.stop.kind == "objective" then
         for _, p in ipairs(ns.Util.Thin(first.cand.spawns or {}, MAX_DOTS)) do
-            Pins:AddMinimapIconWorld(REF, acquireDot(), p.inst, p.x, p.y, false)
+            Pins:AddMinimapIconWorld(REF, dots:Get(), p.inst, p.x, p.y, false)
         end
     end
     for i, leg in ipairs(route.legs) do
         if i == 1 or showPins then
-            local pin = acquire()
+            local pin = pins:Get()
             pin.index, pin.leg = i, leg
             pin.text:SetText(i)
-            if i == 1 then pin.tex:SetVertexColor(0.3, 1, 0.3)
-            elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(1, 0.62, 0.25)
+            if i == 1 then pin.tex:SetVertexColor(unpack(COLOR.go))
+            elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(unpack(COLOR.objective))
             else pin.tex:SetVertexColor(r, g, b) end
             local c = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
             Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, i == 1)
@@ -116,18 +107,10 @@ function MinimapUI.Refresh()
 end
 
 local function putLine(x1, y1, x2, y2, r, g, b)
-    usedLines = usedLines + 1
-    local l = lines[usedLines]
-    if not l then
-        l = lineFrame:CreateLine(nil, "ARTWORK")
-        l:SetTexture(WHITE)
-        l:SetThickness(2)
-        lines[usedLines] = l
-    end
+    local l = lines:Get()
     l:SetVertexColor(r, g, b, 0.8)
     l:SetStartPoint("CENTER", Minimap, x1, y1)
     l:SetEndPoint("CENTER", Minimap, x2, y2)
-    l:Show()
 end
 
 -- The view as HereBeDragons-Pins' drawMinimapPin uses it.
@@ -188,7 +171,7 @@ local function placeEdgePin(ox, oy)
     end
     if not edgePin then
         edgePin = newPin()
-        edgePin.tex:SetVertexColor(0.3, 1, 0.3)
+        edgePin.tex:SetVertexColor(unpack(COLOR.go))
         edgePin:SetFrameLevel(lineFrame:GetFrameLevel() + 1)
     end
     if edgeLeg ~= nextPin.leg then
@@ -239,7 +222,7 @@ local function updateLine()
     if not lineFrame then return end
     if sameView() then return end
     MinimapUI.stats.draws = MinimapUI.stats.draws + 1
-    usedLines = 0
+    lines:Rewind()
     local onPath, edge = false, false
     if nextPin and ns.Settings:On("minimapLine") then
         local r, g, b = ns.Settings:Color()
@@ -250,22 +233,15 @@ local function updateLine()
     elseif nextPin then
         placeEdgePin(nil)
     end
-    for i = usedLines + 1, #lines do lines[i]:Hide() end
-    MinimapUI.stats.lines, MinimapUI.stats.path, MinimapUI.stats.edge = usedLines, onPath, edge
+    lines:HideRest()
+    MinimapUI.stats.lines, MinimapUI.stats.path, MinimapUI.stats.edge = lines.used, onPath, edge
 end
 
 ns.On("LOGIN", function()
     lineFrame = CreateFrame("Frame", nil, Minimap)
     lineFrame:SetAllPoints(Minimap)
     lineFrame:SetFrameLevel(Minimap:GetFrameLevel() + 2)
-    local elapsed = 0
-    lineFrame:SetScript("OnUpdate", ns.SafeUpdate(function(_, dt)
-        elapsed = elapsed + dt
-        if elapsed > 0.05 then
-            elapsed = 0
-            updateLine()
-        end
-    end))
+    lineFrame:SetScript("OnUpdate", ns.SafeUpdate(updateLine, 0.05))
     MinimapUI.Refresh()
 end)
 

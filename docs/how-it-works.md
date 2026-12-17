@@ -31,6 +31,7 @@ flowchart LR
    (ticks). It handles both the legacy quest-log API and `C_QuestLog`.
    Live objective progress is read once and kept until the game reports a quest log change
    (`QUEST_LOG_UPDATE` and friends), since the arrow, tracker and nameplates ask for it often.
+   The list of quests itself is read at most once per frame, however many modules ask.
 2. **[`Core/Stops.lua`](../QuestRunner/Core/Stops.lua)** turns ready quests into stops: one per
    finisher, shared by quests with the same finisher. Each stop has a *candidate* position for
    every known spawn, plus dungeon entrances when **Include finishers inside dungeons** is on.
@@ -94,7 +95,8 @@ UI modules only react to messages. They never call the planner's internals.
 
 | Module | Draws / does |
 |---|---|
-| [`UI/Tracker.lua`](../QuestRunner/UI/Tracker.lua) | The stop list, next-action line, notes, summary |
+| [`UI/Tracker.lua`](../QuestRunner/UI/Tracker.lua) | The stop list, next-action line, summary |
+| [`UI/TrackerNotes.lua`](../QuestRunner/UI/TrackerNotes.lua) | The tracker's notes: the goals' lines, and quests left out and why |
 | [`UI/MapLines.lua`](../QuestRunner/UI/MapLines.lua) | World map line, pins, spawn dots (also on OpenMap's stitched map) |
 | [`UI/Minimap.lua`](../QuestRunner/UI/Minimap.lua) | Minimap pins, line, spawn dots |
 | [`UI/TaxiMap.lua`](../QuestRunner/UI/TaxiMap.lua) | The planned flight on the flight master's map |
@@ -104,7 +106,7 @@ UI modules only react to messages. They never call the planner's internals.
 | [`UI/Alerts.lua`](../QuestRunner/UI/Alerts.lua) | On-screen alerts, sounds, run summary |
 | [`UI/Broker.lua`](../QuestRunner/UI/Broker.lua) | Minimap button and data broker entry |
 | [`UI/Menu.lua`](../QuestRunner/UI/Menu.lua) | Right-click menus (MenuUtil, or UIDropDownMenu on older clients) |
-| [`UI/Common.lua`](../QuestRunner/UI/Common.lua) | Shared tooltips, next-action text, alert output |
+| [`UI/Common.lua`](../QuestRunner/UI/Common.lua) | Shared tooltips, next-action text, colours, widget pools, alert output |
 | [`UI/SettingsPanel.lua`](../QuestRunner/UI/SettingsPanel.lua) | The options pages, generated from `Core/Settings.lua` |
 | [`Auto/TurnIn.lua`](../QuestRunner/Auto/TurnIn.lua) | Completing quests and choosing rewards at the finisher |
 

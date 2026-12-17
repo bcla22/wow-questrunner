@@ -128,7 +128,7 @@ function Stops.Build(ready, playerInst)
         if f then
             local stop = byKey[f.key]
             if not stop then
-                stop = { key = f.key, fkey = f.key, name = f.name, isObject = f.isObject, quests = {}, cands = f.cands }
+                stop = { kind = "turnin", key = f.key, fkey = f.key, name = f.name, isObject = f.isObject, quests = {}, cands = f.cands }
                 byKey[f.key] = stop
                 stops[#stops + 1] = stop
             end
@@ -140,6 +140,21 @@ function Stops.Build(ready, playerInst)
         end
     end
     return stops, unknown, skipped
+end
+
+---Adds a quest to pick up at a place (Stops.Entities) to its stop, which is made on first use.
+---@param stops table[] the stops made so far, also by place key in byKey
+---@param prefix string tells the stop's key apart from other kinds of stop there
+function Stops.AddPickup(stops, byKey, prefix, place, cands, questID, title)
+    local stop = byKey[place.key]
+    if not stop then
+        stop = { kind = "pickup", key = prefix .. place.key, fkey = place.key, name = place.name,
+            isObject = place.isObject, quests = {}, pickups = {}, cands = cands }
+        byKey[place.key] = stop
+        stops[#stops + 1] = stop
+    end
+    stop.pickups[#stop.pickups + 1] = { questID = questID, title = title, pickup = true }
+    return stop
 end
 
 -- Quest data read again (Questie reloaded it): places may have moved.

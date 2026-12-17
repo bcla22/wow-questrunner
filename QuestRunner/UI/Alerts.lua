@@ -7,35 +7,31 @@ ns.Alerts = Alerts
 
 local CHECK_EVERY = 0.5
 local FLIGHT_MASTER_REACH = 15 -- yd
--- Re-plans the player asked for themselves; no "new next stop" alert for those.
-local SILENT_REASONS = { ["manual next stop"] = true, ["skipped a stop"] = true, ["restored skipped stops"] = true,
-    ["skipped a quest"] = true, ["restored a skipped quest"] = true, ["ticked a quest"] = true }
 
 local announced = {} -- keys alerted during this run
 
-local function S() return ns.Settings end
-local function C() return ns.UICommon end
+local S, C = ns.Settings, ns.UICommon
+local COLOR = C.COLOR
 
 local function check()
-    local s = S()
-    if not s:Get("enabled") or not s:Get("alertArrival") then return end
+    if not S:Get("enabled") or not S:Get("alertArrival") then return end
     local leg = ns.Route.Next()
     if not leg or ns.Flights.InFlightTo() then return end
     local key = "at:" .. leg.stop.key
-    if C().Arrived(leg) then
+    if C.Arrived(leg) then
         if not announced[key] then
             announced[key] = true
-            C().Alert("arrival", C().ActionText(leg))
+            C.Alert("arrival", C.ActionText(leg))
         end
         return
     end
     local t = leg.transit
     if t and t.kind == "flight" and not leg.viaHearth then
         local fmKey = "fm:" .. leg.stop.key .. ":" .. (t.from.name or "")
-        local d = C().DistanceTo(t.from)
+        local d = C.DistanceTo(t.from)
         if d and d <= FLIGHT_MASTER_REACH and not announced[fmKey] then
             announced[fmKey] = true
-            C().Alert("arrival", L["Fly to %s"]:format(t.to.name), 0.45, 0.8, 1)
+            C.Alert("arrival", L["Fly to %s"]:format(t.to.name), unpack(COLOR.flight))
         end
     end
 end
@@ -49,8 +45,8 @@ ns.On("LOGIN", function()
 end)
 
 ns.On("OBJECTIVE_DONE", function(entry)
-    if not S():On("alertObjective") then return end
-    C().Alert("objective", L["Done: %s (%s)"]:format(entry.name, entry.quests[1] or "?"), 0.3, 1, 0.3)
+    if not S:On("alertObjective") then return end
+    C.Alert("objective", L["Done: %s (%s)"]:format(entry.name, entry.quests[1] or "?"), unpack(COLOR.go))
 end)
 
 local lastLegs = 0
@@ -59,26 +55,24 @@ ns.On("ROUTE_UPDATED", function(route)
     if lastLegs == 0 and n > 0 then Alerts.Reset() end
     lastLegs = n
     local ch = route and route.change
-    if not (ch and ch.nextChanged and n > 0) or SILENT_REASONS[route.reason or ""] then return end
-    if not S():On("alertNext") then return end
-    C().Alert("change", L["New next stop: %s"]:format(route.legs[1].stop.name), 0.45, 0.8, 1)
+    if not (ch and ch.nextChanged and n > 0) or route.quiet then return end
+    if not S:On("alertNext") then return end
+    C.Alert("change", L["New next stop: %s"]:format(route.legs[1].stop.name), unpack(COLOR.flight))
 end)
 
 ns.On("ROUTE_COMPLETE", function(sm)
-    local s = S()
-    if not s:Get("enabled") then return end
-    if s:Get("alertComplete") then C().Alert("complete", L["Route done."], 0.3, 1, 0.3) end
-    if s:Get("summary") then ns.Print(L["run summary: %s."]:format(ns.UICommon.SummaryText(sm))) end
+    if not S:Get("enabled") then return end
+    if S:Get("alertComplete") then C.Alert("complete", L["Route done."], unpack(COLOR.go)) end
+    if S:Get("summary") then ns.Print(L["run summary: %s."]:format(C.SummaryText(sm))) end
 end)
 
 ns.On("GOAL_CHANGED", function(event, state)
     if event ~= "ready" or not state then return end
-    local s = S()
-    if not s:Get("enabled") then return end
-    if s:Get("alertComplete") then
+    if not S:Get("enabled") then return end
+    if S:Get("alertComplete") then
         local many = state.dungeons and #state.dungeons > 1
-        C().Alert("complete", (many and L["Ready for %s: %s. Head for the entrances."] or L["Ready for %s: %s. Head for the entrance."])
-            :format(state.name, ns.Util.Plural(state.have, "quest")), 0.3, 1, 0.3)
+        C.Alert("complete", (many and L["Ready for %s: %s. Head for the entrances."] or L["Ready for %s: %s. Head for the entrance."])
+            :format(state.name, ns.Util.Plural(state.have, "quest")), unpack(COLOR.go))
     end
     if state.fullLeft then
         ns.Print(L["your quest log is full, so these were left out: %s. Make room and they join the route."]:format(state.fullLeft))

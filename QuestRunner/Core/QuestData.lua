@@ -319,12 +319,31 @@ local function hasFlag(flags, flag)
 end
 QuestData.HasFlag = hasFlag
 
+-- Calls visit(id) for every id, a few ms per frame, then done(). after: a scan to wait for.
+local function scan(frame, list, visit, done, after)
+    local i = 1
+    frame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
+        if after and after:IsShown() then return end
+        local stop = debugprofilestop() + SCAN_BUDGET_MS
+        while i <= #list and debugprofilestop() < stop do
+            local id = list[i]
+            i = i + 1
+            visit(id)
+        end
+        if i > #list then
+            self:SetScript("OnUpdate", nil)
+            self:Hide()
+            done()
+        end
+    end))
+    frame:Show()
+end
+
 local scanFrame = CreateFrame("Frame")
 scanFrame:Hide()
 
 local function cacheKey()
-    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    return ("%s|%s|%s"):format(tostring(getMeta("QuestieDB", "Version")), tostring(GetLocale and GetLocale()),
+    return ("%s|%s|%s"):format(tostring(ns.AddonMeta("QuestieDB", "Version")), tostring(GetLocale and GetLocale()),
         tostring(DB.contractVersion))
 end
 
@@ -346,26 +365,14 @@ local function scanFlightMasters()
         ns.Data.flightMasters = saved.list
         return
     end
-    local all = DB.Npc.GetAllIds()
-    local found, i = {}, 1
-    scanFrame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
-        local stop = debugprofilestop() + SCAN_BUDGET_MS
-        while i <= #all and debugprofilestop() < stop do
-            local id = all[i]
-            i = i + 1
-            local flags = npcGet(id, "npcFlags")
-            if flags and hasFlag(flags, flag) then
-                local sp = convertSpawns(npcGet(id, "spawns"), nil)
-                if sp then found[id] = { npcGet(id, "name"), npcGet(id, "friendlyToFaction"), sp } end
-            end
+    local found = {}
+    scan(scanFrame, DB.Npc.GetAllIds(), function(id)
+        local flags = npcGet(id, "npcFlags")
+        if flags and hasFlag(flags, flag) then
+            local sp = convertSpawns(npcGet(id, "spawns"), nil)
+            if sp then found[id] = { npcGet(id, "name"), npcGet(id, "friendlyToFaction"), sp } end
         end
-        if i > #all then
-            self:SetScript("OnUpdate", nil)
-            self:Hide()
-            finishScan(found, key)
-        end
-    end))
-    scanFrame:Show()
+    end, function() finishScan(found, key) end)
 end
 
 -- Dungeons and zones ------------------------------------------------------------------------------
@@ -540,16 +547,14 @@ local function scanQuestIndex()
     end
     local dungeons = dungeonTable() or {}
     -- Questie's own version too: its corrections (zoneOrSort) and ZoneDB (dungeons) decide the index.
-    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local key = cacheKey() .. "|" .. tostring(getMeta("Questie", "Version"))
+    local key = cacheKey() .. "|" .. tostring(ns.AddonMeta("Questie", "Version"))
     local saved = QuestRunnerDB and QuestRunnerDB.questIndex
     if saved and saved.key == key and type(saved.dungeons) == "table" and type(saved.zones) == "table"
         and type(saved.levels) == "table" then
         finishIndex(key, saved.dungeons, saved.zones, saved.levels)
         return
     end
-    local all = DB.Quest.GetAllIds()
-    local found, zones, levels, i = {}, {}, {}, 1
+    local found, zones, levels = {}, {}, {}
     local npcMaps, objMaps = {}, {}
     local function addGivers(into, givers, cache, get)
         for _, gid in ipairs(givers or {}) do
@@ -560,40 +565,26 @@ local function scanQuestIndex()
             end
         end
     end
-    indexFrame:SetScript("OnUpdate", ns.SafeUpdate(function(self)
-        if scanFrame:IsShown() then return end -- after the flight masters
-        local stop = debugprofilestop() + SCAN_BUDGET_MS
-        while i <= #all and debugprofilestop() < stop do
-            local id = all[i]
-            i = i + 1
-            local d = dungeonOf(DB.Quest.Get(id, "zoneOrSort"), dungeons)
-            if d then
-                found[d] = found[d] or {}
-                table.insert(found[d], id)
-            end
-            local s = DB.Quest.Get(id, "startedBy")
-            if s then
-                local maps = {}
-                addGivers(maps, s[1], npcMaps, npcGet)
-                addGivers(maps, s[2], objMaps, objGet)
-                if next(maps) then
-                    local ql = DB.Quest.Get(id, "questLevel")
-                    if not ql or ql <= 0 then ql = DB.Quest.Get(id, "requiredLevel") or 0 end
-                    levels[id] = ql
-                    for m in pairs(maps) do
-                        zones[m] = zones[m] or {}
-                        table.insert(zones[m], id)
-                    end
-                end
-            end
+    scan(indexFrame, DB.Quest.GetAllIds(), function(id)
+        local d = dungeonOf(DB.Quest.Get(id, "zoneOrSort"), dungeons)
+        if d then
+            found[d] = found[d] or {}
+            table.insert(found[d], id)
         end
-        if i > #all then
-            self:SetScript("OnUpdate", nil)
-            self:Hide()
-            finishIndex(key, found, zones, levels)
+        local s = DB.Quest.Get(id, "startedBy")
+        if not s then return end
+        local maps = {}
+        addGivers(maps, s[1], npcMaps, npcGet)
+        addGivers(maps, s[2], objMaps, objGet)
+        if not next(maps) then return end
+        local ql = DB.Quest.Get(id, "questLevel")
+        if not ql or ql <= 0 then ql = DB.Quest.Get(id, "requiredLevel") or 0 end
+        levels[id] = ql
+        for m in pairs(maps) do
+            zones[m] = zones[m] or {}
+            table.insert(zones[m], id)
         end
-    end))
-    indexFrame:Show()
+    end, function() finishIndex(key, found, zones, levels) end, scanFrame)
 end
 
 -- Startup ------------------------------------------------------------------------------------
@@ -659,9 +650,8 @@ function QuestData.Start()
 end
 
 function QuestData.Describe()
-    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local base = ("Questie %s, QuestieDB %s"):format(tostring(getMeta("Questie", "Version")),
-        tostring(getMeta("QuestieDB", "Version")))
+    local base = ("Questie %s, QuestieDB %s"):format(tostring(ns.AddonMeta("Questie", "Version")),
+        tostring(ns.AddonMeta("QuestieDB", "Version")))
     if QuestData.status == "ready" then return base end
     if QuestData.status == "waiting" then return base .. " (waiting for Questie to finish loading)" end
     return QuestData.problem or QuestData.status

@@ -6,7 +6,7 @@ local L = ns.L
 local TurnIn = {}
 ns.TurnIn = TurnIn
 
-local S
+local S = ns.Settings
 local attempted = {}      -- questID -> true during one conversation, so a failing quest is not retried in a loop
 local sessionActive = true
 
@@ -203,7 +203,6 @@ local function warnQuestie()
     end
 end
 
-ns.On("INIT", function() S = ns.Settings end)
 ns.On("LOGIN", function()
     ns.RegisterEvent("GOSSIP_SHOW", onGossipShow)
     ns.RegisterEvent("QUEST_GREETING", onQuestGreeting)

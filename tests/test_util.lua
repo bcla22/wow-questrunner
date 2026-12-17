@@ -31,6 +31,10 @@ eq(Util.Money(504), "5s 4c", "silver and copper")
 eq(Util.Plural(1, "quest"), "1 quest", "singular")
 eq(Util.Plural(3, "stop"), "3 stops", "plural")
 
+eq(Util.ProgressText({ have = 3, need = 8 }), " 3/8", "progress")
+eq(Util.ProgressText({ have = 0, need = 1 }), "", "a single step shows no count")
+eq(Util.ProgressText(nil), "", "no progress known")
+
 local A = Util.ActionText
 eq(A({ kind = "turnin", name = "Marshal Dughan", quests = 2 }), "Turn in 2 quests at Marshal Dughan", "turn-in")
 eq(A({ kind = "turnin", name = "Marshal Dughan", quests = 1, arrived = true }), "Talk to Marshal Dughan to turn in 1 quest", "arrived at NPC")

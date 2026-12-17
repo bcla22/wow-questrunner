@@ -384,6 +384,30 @@ do
     check(legs[1].stop == 1 and legs[2].stop == 2, "a seed against the precedence is not followed")
 end
 
+-- The totals the solver gave before its scoring was indexed by number (v1.8.0). A change meant only to
+-- make it faster keeps them; one meant to find better routes records them again.
+do
+    local V180 = { 3246.505, 4931.118, 3048.760, 5813.126, 9726.464, 4213.699, 5845.239, 8069.802, 4448.242, 7262.990,
+        6328.109, 5249.333, 6779.174, 3156.949, 7877.384, 4266.090, 4166.990, 4467.599, 5313.547, 9252.180, 4927.470,
+        5683.563, 6268.152, 8759.051 }
+    seed = 2024
+    for trial, expected in ipairs(V180) do
+        local n = trial == 24 and 44 or 10 + trial % 14
+        local input = randomInput(n, 4, trial % 2 == 0, trial % 5 == 0)
+        if trial % 3 ~= 0 then
+            for s = 3, n, 3 do input.stops[s].after = { s - 2, s - 1 } end
+        end
+        if trial % 4 == 0 then input.fixedFirst = 1 end
+        if trial % 6 == 1 then input.prefer = { stop = 2, cand = 1, slack = 100 } end
+        if trial % 7 == 2 then
+            input.seed, input.seedSlack = {}, 50
+            for s = 1, n do input.seed[s] = s end
+        end
+        local _, total = Solver.Solve(input)
+        check(math.abs(total - expected) < 1e-3, ("trial %d: the same total as before (%.3f, was %.3f)"):format(trial, total, expected))
+    end
+end
+
 local BENCH_STOPS, BENCH_LIMIT = 30, 800
 -- Speed, counted in work steps (Solver.Yield's calls) so the result is the same on every machine
 -- and under make coverage. Raise the limit only for a change that is meant to do more work.

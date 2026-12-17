@@ -44,6 +44,18 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)`. UI modules listen
 `ROUTE_UPDATED` and never reach into the planner. The full list is in
 [How it works](how-it-works.md#internal-messages).
 
+## Shared UI pieces
+
+[`UI/Common.lua`](../QuestRunner/UI/Common.lua) holds what several UI modules need. Use it rather
+than a copy:
+
+| Use | For |
+|---|---|
+| `Common.COLOR`, `Common.Colored(name, text)` | What each colour means (objective, next stop, flight, ...) |
+| `Common.Pool(create)` | Widgets that are reused between redraws |
+| `Common.SavePosition`, `Common.RestorePosition` | Windows the player can drag |
+| `Common.Reach(cand)`, `Common.Arrived(leg)` | How close counts as arrived |
+
 ## Errors are contained
 
 One broken module must not break the others. All of these live in
@@ -51,15 +63,17 @@ One broken module must not break the others. All of these live in
 
 | Use | For |
 |---|---|
-| `ns.RegisterEvent(event, fn)` | Game events. Runs `fn` under `pcall`, and skips events the client doesn't have, which would otherwise raise an error. |
-| `ns.On(msg, fn)` | Internal messages, also under `pcall` |
+| `ns.RegisterEvent(event, fn)` | Game events. Runs `fn` under `xpcall`, and skips events the client doesn't have, which would otherwise raise an error. |
+| `ns.RegisterPlayerEvent(event, fn)` | `UNIT_*` events about the player only, so the client doesn't call the addon for every other unit's |
+| `ns.On(msg, fn)` | Internal messages, also under `xpcall` |
 | `ns.After(sec, fn)`, `ns.NewTicker(sec, fn)` | Timers, in place of bare `C_Timer` |
 | `ns.Safe(fn)` | Hooks and widget scripts |
-| `ns.SafeUpdate(fn)` | `OnUpdate` scripts: each distinct error reaches the error handler once, not every frame |
+| `ns.SafeUpdate(fn, every)` | `OnUpdate` scripts, every frame or every `every` seconds: each distinct error reaches the error handler once, not every frame |
 | `ns.Throttle(sec, fn)` | Coalescing bursts of events |
 
 Errors are printed to chat once per distinct message, since most players have Lua error popups
-off, and passed to `geterrorhandler()`.
+off, and passed to `geterrorhandler()`. The handler runs where the error happened, so error addons
+show the failing line's stack.
 
 ## Settings
 
@@ -69,7 +83,8 @@ Every optional feature has a `def({...})` entry in
 `page(...)` and `section(...)`. Pages are grouped by what the player is doing, not by module.
 From those entries:
 
-- [`UI/SettingsPanel.lua`](../QuestRunner/UI/SettingsPanel.lua) builds the options pages,
+- [`UI/SettingsPanel.lua`](../QuestRunner/UI/SettingsPanel.lua) builds the options pages, each
+  when it is first opened,
 - `/qr set`, `/qr get` and `/qr config` work,
 - `make docs` writes the [settings reference](settings-reference.md).
 

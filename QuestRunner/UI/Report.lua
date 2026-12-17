@@ -36,7 +36,7 @@ local function window()
     edit:SetAutoFocus(false)
     edit:SetFontObject(ChatFontNormal)
     edit:SetWidth(510)
-    edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    edit:SetScript("OnEscapePressed", ns.Safe(function() f:Hide() end))
     -- Typing doesn't change the report: put the text back.
     edit:SetScript("OnTextChanged", ns.Safe(function(self, user)
         if user then self:SetText(f.text); self:HighlightText() end

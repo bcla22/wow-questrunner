@@ -7,16 +7,20 @@ local TaxiMap = {}
 ns.TaxiMap = TaxiMap
 TaxiMap.stats = { segments = 0 }
 
-local COLOR = { 0.45, 0.8, 1 }
+local COLOR = ns.UICommon.COLOR.flight
 local RING_TEX = "Interface\\AddOns\\QuestRunner\\Media\\ring.png"
 
 local overlay
-local lines, used = {}, 0
 local ring, label
 
+local lines = ns.UICommon.Pool(function()
+    local line = overlay:CreateLine(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 1)
+    return line
+end)
+
 local function hideAll()
-    for i = 1, #lines do lines[i]:Hide() end
-    used = 0
+    lines:Clear()
     if ring then ring:Hide() end
     if label then label:Hide() end
     if overlay then overlay:Hide() end
@@ -40,26 +44,14 @@ local function ensureOverlay(parent, level)
     return overlay
 end
 
-local function acquireLine()
-    used = used + 1
-    local line = lines[used]
-    if not line then
-        line = overlay:CreateLine(nil, "ARTWORK")
-        line:SetColorTexture(1, 1, 1, 1)
-        lines[used] = line
-    end
-    line:Show()
-    return line
-end
-
 local function link(a, b)
     TaxiMap.stats.segments = TaxiMap.stats.segments + 1
-    local under = acquireLine()
+    local under = lines:Get()
     under:SetVertexColor(0, 0, 0, 0.75)
     under:SetThickness(7)
     under:SetStartPoint("CENTER", a)
     under:SetEndPoint("CENTER", b)
-    local top = acquireLine()
+    local top = lines:Get()
     top:SetVertexColor(COLOR[1], COLOR[2], COLOR[3], 1)
     top:SetThickness(4)
     top:SetStartPoint("CENTER", a)

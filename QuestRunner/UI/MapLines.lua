@@ -7,9 +7,9 @@ local L = ns.L
 local MapLines = {}
 ns.MapLines = MapLines
 
-local PIN_TEX = "Interface\\AddOns\\QuestRunner\\Media\\pin.png"
+local Common = ns.UICommon
+local COLOR = Common.COLOR
 local AREA_TEX = "Interface\\AddOns\\QuestRunner\\Media\\area.png"
-local OBJECTIVE_COLOR = { 1, 0.62, 0.25 }
 local PIN_SIZE = 20
 local LINE_LEVEL = 2012 -- Questie draws its patrol lines at 2015
 local PIN_LEVEL = 2200
@@ -21,57 +21,11 @@ local MAX_DOTS = 80         -- spawn dots for the next objective
 local DOT_SIZE = 6          -- screen pixels
 
 local driver, lineLayer, pinLayer
-local linePool, pinPool, areaPool, dotPool = {}, {}, {}, {}
-local usedLines, usedPins, usedAreas, usedDots = 0, 0, 0, 0
 local dirty = true
 local shownMap, shownW, shownH, shownScale
 local sincePlayer = 0
 local drawnX, drawnY, drawnInst -- where the player stood at the last drawing
 MapLines.stats = { lines = 0, pins = 0, skippedLegs = 0, draws = 0 }
-
-local function hideAll()
-    for i = 1, #linePool do linePool[i]:Hide() end
-    for i = 1, #pinPool do pinPool[i]:Hide() end
-    for i = 1, #areaPool do areaPool[i]:Hide() end
-    for i = 1, #dotPool do dotPool[i]:Hide() end
-    usedLines, usedPins, usedAreas, usedDots = 0, 0, 0, 0
-end
-
-local function acquireDot()
-    usedDots = usedDots + 1
-    local tex = dotPool[usedDots]
-    if not tex then
-        tex = lineLayer:CreateTexture(nil, "OVERLAY")
-        tex:SetTexture(PIN_TEX)
-        dotPool[usedDots] = tex
-    end
-    tex:Show()
-    return tex
-end
-
-local function acquireArea()
-    usedAreas = usedAreas + 1
-    local tex = areaPool[usedAreas]
-    if not tex then
-        tex = lineLayer:CreateTexture(nil, "ARTWORK")
-        tex:SetTexture(AREA_TEX)
-        areaPool[usedAreas] = tex
-    end
-    tex:Show()
-    return tex
-end
-
-local function acquireLine()
-    usedLines = usedLines + 1
-    local line = linePool[usedLines]
-    if not line then
-        line = lineLayer:CreateLine(nil, "OVERLAY")
-        line:SetColorTexture(1, 1, 1, 1)
-        linePool[usedLines] = line
-    end
-    line:Show()
-    return line
-end
 
 local function pinOnEnter(self)
     local leg = self.leg
@@ -91,7 +45,7 @@ local function pinOnEnter(self)
         GameTooltip:AddLine(L["Hearthstone"])
         GameTooltip:AddLine(GetBindLocation() or "", 1, 1, 1)
     else
-        ns.UICommon.LegTooltip(GameTooltip, leg, self.index, { clickable = true })
+        Common.LegTooltip(GameTooltip, leg, self.index, { clickable = true })
     end
     GameTooltip:Show()
 end
@@ -105,27 +59,34 @@ local function pinOnClick(self, button)
     end
 end
 
-local function acquirePin()
-    usedPins = usedPins + 1
-    local pin = pinPool[usedPins]
-    if not pin then
-        pin = CreateFrame("Button", nil, pinLayer)
-        pin:SetSize(PIN_SIZE, PIN_SIZE)
-        pin.tex = pin:CreateTexture(nil, "ARTWORK")
-        pin.tex:SetAllPoints()
-        pin.tex:SetTexture(PIN_TEX)
-        pin.text = pin:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        pin.text:SetPoint("CENTER", 0, 0)
-        pin.text:SetTextColor(0, 0, 0)
-        pin:SetScript("OnEnter", pinOnEnter)
-        pin:SetScript("OnLeave", GameTooltip_Hide)
-        pin:SetScript("OnClick", pinOnClick)
-        pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        pinPool[usedPins] = pin
-    end
-    pin:Show()
-    return pin
+local function texturePool(layer, path)
+    return Common.Pool(function()
+        local tex = lineLayer:CreateTexture(nil, layer)
+        tex:SetTexture(path)
+        return tex
+    end)
 end
+local dots, areas = texturePool("OVERLAY", Common.PIN_TEX), texturePool("ARTWORK", AREA_TEX)
+local lines = Common.Pool(function()
+    local line = lineLayer:CreateLine(nil, "OVERLAY")
+    line:SetColorTexture(1, 1, 1, 1)
+    return line
+end)
+local pins = Common.Pool(function()
+    local pin = CreateFrame("Button", nil, pinLayer)
+    pin:SetSize(PIN_SIZE, PIN_SIZE)
+    pin.tex = pin:CreateTexture(nil, "ARTWORK")
+    pin.tex:SetAllPoints()
+    pin.tex:SetTexture(Common.PIN_TEX)
+    pin.text = pin:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    pin.text:SetPoint("CENTER", 0, 0)
+    pin.text:SetTextColor(0, 0, 0)
+    pin:SetScript("OnEnter", ns.Safe(pinOnEnter))
+    pin:SetScript("OnLeave", GameTooltip_Hide)
+    pin:SetScript("OnClick", ns.Safe(pinOnClick))
+    pin:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    return pin
+end)
 
 local function openMapStitched()
     local OM = OpenMapAPI
@@ -156,186 +117,222 @@ local function applyLevels(stitched)
     return pinLevel
 end
 
+-- The map being drawn on and how: set by readView for the drawing functions below.
+-- { mapID, project, lo, hi (how far off the map still counts), w, h, scale, pinBase (frame level),
+-- color, alpha, thick, highlight, dashed }
+local view = {}
+
+local function canvasScale()
+    return WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
+end
+
+local function readView(mapID)
+    local S, stats = ns.Settings, MapLines.stats
+    local stitched = openMapStitched()
+    view.mapID, view.project = mapID, stitched and toOpenMap or toMap
+    view.pinBase = applyLevels(stitched)
+    -- The stitched view shows well beyond its host map's rectangle, so cull pins far more loosely.
+    view.lo, view.hi = -0.02, 1.02
+    if stitched then view.lo, view.hi = -4, 5 end
+    local canvas = WorldMapFrame:GetCanvas()
+    view.w, view.h = canvas:GetWidth(), canvas:GetHeight()
+    local scale = canvasScale()
+    if not scale or scale <= 0 then scale = 1 end
+    view.scale = scale
+    local r, g, b, a = S:Color()
+    view.color, view.alpha = { r, g, b }, a
+    view.thick = S:Get("lineThickness") / scale
+    view.highlight, view.dashed = S:Get("highlightNext"), S:Get("mapDashed")
+    stats.mapID, stats.w, stats.h, stats.scale = mapID, view.w, view.h, scale
+end
+
+-- Where a point is on the map (0-1), or nil when it is off it.
+local function onMap(p)
+    local x, y = view.project(view.mapID, p)
+    local lo, hi = view.lo, view.hi
+    if not x or x < lo or x > hi or y < lo or y > hi then return nil end
+    return x, y
+end
+
+---@param extra table? { step = a travel step } or { hearth = true }, for a pin that isn't the stop
+local function pinAt(p, label, index, leg, color, extra)
+    local x, y = onMap(p)
+    if not x then return end
+    local scale = view.scale
+    local pin = pins:Get()
+    pin:SetScale(1 / scale)
+    pin:ClearAllPoints()
+    pin:SetPoint("CENTER", pinLayer, "TOPLEFT", x * view.w * scale, -y * view.h * scale)
+    pin.text:SetText(label)
+    pin.tex:SetVertexColor(color[1], color[2], color[3])
+    pin.index, pin.leg = index, leg
+    pin.isHearth = extra ~= nil and extra.hearth == true
+    pin.step = extra and extra.step or nil
+    pin:SetFrameLevel(view.pinBase + (100 - math.min(index, 99)))
+    MapLines.stats.pins = MapLines.stats.pins + 1
+end
+
+local function areaAt(p, i)
+    local x, y = onMap(p)
+    local x2 = view.project(view.mapID, { x = p.x + (p.radius or 60), y = p.y, inst = p.inst })
+    if not (x and x2) then return end
+    local size = math.max(6, math.abs(x2 - x) * view.w * 2)
+    local tex, c = areas:Get(), COLOR.objective
+    tex:ClearAllPoints()
+    tex:SetSize(size, size)
+    tex:SetPoint("CENTER", lineLayer, "TOPLEFT", x * view.w, -y * view.h)
+    tex:SetVertexColor(c[1], c[2], c[3], (view.highlight and i ~= 1) and 0.5 or 0.8)
+    MapLines.stats.areas = MapLines.stats.areas + 1
+end
+
+local function spawnDots(c)
+    local size, color = DOT_SIZE / view.scale, COLOR.spawn
+    for _, p in ipairs(ns.Util.Thin(c.spawns or {}, MAX_DOTS)) do
+        local x, y = onMap(p)
+        if x then
+            local tex = dots:Get()
+            tex:ClearAllPoints()
+            tex:SetSize(size, size)
+            tex:SetPoint("CENTER", lineLayer, "TOPLEFT", x * view.w, -y * view.h)
+            tex:SetVertexColor(color[1], color[2], color[3], 0.95)
+            MapLines.stats.dots = MapLines.stats.dots + 1
+        end
+    end
+end
+
+local function putLine(ax, ay, bx, by, color, alpha, thick)
+    local line = lines:Get()
+    line:SetVertexColor(color[1], color[2], color[3], alpha)
+    line:SetThickness(thick)
+    line:SetStartPoint("TOPLEFT", lineLayer, ax, -ay)
+    line:SetEndPoint("TOPLEFT", lineLayer, bx, -by)
+    MapLines.stats.lines = MapLines.stats.lines + 1
+end
+
+-- kind: "walk", "objective" (a walk to one), "flight", "boat" or "zeppelin".
+local function segment(p1, p2, i, kind)
+    local isFlight = kind == "flight"
+    local isBoat = kind == "boat" or kind == "zeppelin"
+    local x1, y1 = view.project(view.mapID, p1)
+    local x2, y2 = view.project(view.mapID, p2)
+    if not (x1 and x2) then
+        MapLines.stats.skippedLegs = MapLines.stats.skippedLegs + 1
+        return
+    end
+    local color, alpha, thick = view.color, view.alpha, view.thick
+    if kind == "objective" then color = COLOR.objective end
+    if isFlight then color, thick = COLOR.flight, thick * 0.8 end
+    if isBoat then color, thick, alpha = COLOR.boat, thick * 0.8, alpha * 0.8 end
+    if p1.inst ~= p2.inst and not isBoat then alpha = view.alpha * 0.35 end
+    if view.highlight then
+        if i == 1 then thick = thick * 1.7 else alpha = alpha * math.max(0.3, 0.8 ^ (i - 1)) end
+    end
+    local w, h, scale = view.w, view.h, view.scale
+    if view.dashed and (isFlight or isBoat) then
+        for _, d in ipairs(ns.Util.Dashes(x1 * w, y1 * h, x2 * w, y2 * h, DASH / scale, GAP / scale, MAX_DASHES)) do
+            putLine(d[1], d[2], d[3], d[4], color, alpha, thick)
+        end
+    else
+        putLine(x1 * w, y1 * h, x2 * w, y2 * h, color, alpha, thick)
+    end
+end
+
+-- The walk from where you stand follows the live path from the stretch you are on.
+local function walkSegment(p1, p2, i, kind, fromHere)
+    local pts, first
+    if fromHere then
+        pts = ns.Walks.LivePath(p2)
+        if pts then first = ns.Util.PathAhead(pts, p1.x, p1.y) or #pts end
+    else
+        pts, first = ns.Walks.Path(p1, p2), 2
+    end
+    if not pts then
+        segment(p1, p2, i, kind)
+        return
+    end
+    local last = p1
+    for k = first, #pts - 1 do
+        segment(last, pts[k], i, kind)
+        last = pts[k]
+    end
+    segment(last, p2, i, kind)
+end
+
+local function drawLegLines(leg, i, from, landing)
+    local walkKind = leg.stop.kind == "objective" and "objective" or "walk"
+    if landing then
+        segment(from, landing, i, "flight")
+        walkSegment(landing, leg.cand, i, walkKind)
+    elseif leg.steps then
+        for k, st in ipairs(leg.steps) do
+            -- The first leg's opening walk starts where you are now, not where it was planned.
+            local here = k == 1 and i == 1 and st.kind == "walk"
+            local p1 = here and from or st.from
+            if st.kind == "walk" then
+                walkSegment(p1, st.to, i, walkKind, here)
+            else
+                segment(p1, st.to, i, st.kind)
+            end
+        end
+    else
+        walkSegment(from, leg.cand, i, walkKind, i == 1 and not leg.viaHearth)
+    end
+end
+
+local function drawLegPins(leg, i, hearth, landing)
+    if leg.viaHearth and hearth then pinAt(hearth, "H", i, leg, COLOR.hearth, { hearth = true }) end
+    if not landing then
+        for _, st in ipairs(leg.steps or {}) do
+            if st.kind == "flight" then
+                pinAt(st.from, "F", i, leg, COLOR.flight, { step = st })
+            elseif st.kind ~= "walk" then
+                pinAt(st.from, "B", i, leg, COLOR.boat, { step = st })
+            end
+        end
+    end
+    local color = leg.stop.kind == "objective" and COLOR.objective or view.color
+    pinAt(leg.cand, tostring(i), i, leg, i == 1 and COLOR.go or color)
+end
+
 local function draw()
-    hideAll()
     local stats = MapLines.stats
-    stats.lines, stats.pins, stats.skippedLegs = 0, 0, 0
+    stats.lines, stats.pins, stats.skippedLegs, stats.areas, stats.dots = 0, 0, 0, 0, 0
     stats.draws = stats.draws + 1
     local S = ns.Settings
     local route = ns.Route.current
     local showLine, showPins = S:On("mapLine"), S:On("mapPins")
     if not route or #route.legs == 0 or not (showLine or showPins) then return end
-
     local mapID = WorldMapFrame:GetMapID()
     if not mapID then return end
-    local stitched = openMapStitched()
-    local project = stitched and toOpenMap or toMap
-    local pinBase = applyLevels(stitched)
-    -- The stitched view shows well beyond its host map's rectangle, so cull pins far more loosely.
-    local lo, hi = -0.02, 1.02
-    if stitched then lo, hi = -4, 5 end
-    stats.stitched = stitched
-    local canvas = WorldMapFrame:GetCanvas()
-    local w, h = canvas:GetWidth(), canvas:GetHeight()
-    local scale = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
-    if not scale or scale <= 0 then scale = 1 end
-    stats.mapID, stats.w, stats.h, stats.scale = mapID, w, h, scale
-
-    local r, g, b, a = S:Color()
-    local thick = S:Get("lineThickness") / scale
-    local highlight = S:Get("highlightNext")
-    local dashed = S:Get("mapDashed")
-    local showSpawns = S:Get("mapSpawns")
+    readView(mapID)
 
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
     drawnX, drawnY, drawnInst = px, py, pinst
     local prev = px and { x = px, y = py, inst = pinst } or route.start
-
-    local function pinAt(p, label, index, leg, extra, color)
-        local x, y = project(mapID, p)
-        if not x or x < lo or x > hi or y < lo or y > hi then return end
-        local pin = acquirePin()
-        pin:SetScale(1 / scale)
-        pin:ClearAllPoints()
-        pin:SetPoint("CENTER", pinLayer, "TOPLEFT", x * w * scale, -y * h * scale)
-        pin.text:SetText(label)
-        pin.tex:SetVertexColor(color[1], color[2], color[3])
-        pin.index, pin.leg = index, leg
-        pin.isHearth = extra == true
-        pin.step = type(extra) == "table" and extra or nil
-        pin:SetFrameLevel(pinBase + (100 - math.min(index, 99)))
-        stats.pins = stats.pins + 1
-    end
-
-    local FLIGHT_COLOR = { 0.45, 0.8, 1 }
-    local BOAT_COLOR = { 0.92, 0.92, 0.92 }
-    local function areaAt(p, i)
-        local x, y = project(mapID, p)
-        local x2 = project(mapID, { x = p.x + (p.radius or 60), y = p.y, inst = p.inst })
-        if not (x and x2) or x < lo or x > hi or y < lo or y > hi then return end
-        local size = math.abs(x2 - x) * w * 2
-        if size < 6 then size = 6 end
-        local tex = acquireArea()
-        tex:ClearAllPoints()
-        tex:SetSize(size, size)
-        tex:SetPoint("CENTER", lineLayer, "TOPLEFT", x * w, -y * h)
-        tex:SetVertexColor(OBJECTIVE_COLOR[1], OBJECTIVE_COLOR[2], OBJECTIVE_COLOR[3], (highlight and i ~= 1) and 0.5 or 0.8)
-        stats.areas = (stats.areas or 0) + 1
-    end
-
-    local function segment(p1, p2, i, kind)
-        local isFlight = kind == "flight"
-        local isBoat = kind == "boat" or kind == "zeppelin"
-        local x1, y1 = project(mapID, p1)
-        local x2, y2 = project(mapID, p2)
-        if not (x1 and x2) then
-            stats.skippedLegs = stats.skippedLegs + 1
-            return
-        end
-        local la, t = a, thick
-        local cr, cg, cb = r, g, b
-        if kind == "objective" then cr, cg, cb = OBJECTIVE_COLOR[1], OBJECTIVE_COLOR[2], OBJECTIVE_COLOR[3] end
-        if isFlight then cr, cg, cb = FLIGHT_COLOR[1], FLIGHT_COLOR[2], FLIGHT_COLOR[3]; t = thick * 0.8 end
-        if isBoat then cr, cg, cb = BOAT_COLOR[1], BOAT_COLOR[2], BOAT_COLOR[3]; t = thick * 0.8; la = a * 0.8 end
-        if p1.inst ~= p2.inst and not isBoat then la = a * 0.35 end
-        if highlight then
-            if i == 1 then t = t * 1.7 else la = la * math.max(0.3, 0.8 ^ (i - 1)) end
-        end
-        local function draw1(ax, ay, bx, by)
-            local line = acquireLine()
-            line:SetVertexColor(cr, cg, cb, la)
-            line:SetThickness(t)
-            line:SetStartPoint("TOPLEFT", lineLayer, ax, -ay)
-            line:SetEndPoint("TOPLEFT", lineLayer, bx, -by)
-            stats.lines = stats.lines + 1
-        end
-        if dashed and (isFlight or isBoat) then
-            for _, d in ipairs(ns.Util.Dashes(x1 * w, y1 * h, x2 * w, y2 * h, DASH / scale, GAP / scale, MAX_DASHES)) do
-                draw1(d[1], d[2], d[3], d[4])
-            end
-        else
-            draw1(x1 * w, y1 * h, x2 * w, y2 * h)
-        end
-    end
-
-    -- The walk from where you stand follows the live path from the stretch you are on.
-    local function walkSegment(p1, p2, i, kind, fromHere)
-        local pts, first
-        if fromHere then
-            pts = ns.Walks.LivePath(p2)
-            if pts then first = ns.Util.PathAhead(pts, p1.x, p1.y) or #pts end
-        else
-            pts, first = ns.Walks.Path(p1, p2), 2
-        end
-        if not pts then
-            segment(p1, p2, i, kind)
-            return
-        end
-        local last = p1
-        for k = first, #pts - 1 do
-            segment(last, pts[k], i, kind)
-            last = pts[k]
-        end
-        segment(last, p2, i, kind)
-    end
-
-    local function spawnDots(c)
-        local size = DOT_SIZE / scale
-        for _, p in ipairs(ns.Util.Thin(c.spawns or {}, MAX_DOTS)) do
-            local x, y = project(mapID, p)
-            if x and x >= lo and x <= hi and y >= lo and y <= hi then
-                local tex = acquireDot()
-                tex:ClearAllPoints()
-                tex:SetSize(size, size)
-                tex:SetPoint("CENTER", lineLayer, "TOPLEFT", x * w, -y * h)
-                tex:SetVertexColor(1, 0.85, 0.55, 0.95)
-                stats.dots = (stats.dots or 0) + 1
-            end
-        end
-    end
-
-    stats.areas, stats.dots = 0, 0
     for i, leg in ipairs(route.legs) do
         local from = (leg.viaHearth and route.hearth) or prev
-        local isObj = leg.stop.kind == "objective"
-        local walkKind = isObj and "objective" or "walk"
-        if showLine and from then
-            local landing = (i == 1) and ns.Flights.InFlightTo() or nil
-            if landing then
-                segment(from, landing, i, "flight")
-                walkSegment(landing, leg.cand, i, walkKind)
-            elseif leg.steps then
-                for k, st in ipairs(leg.steps) do
-                    -- The first leg's opening walk starts where you are now, not where it was planned.
-                    local here = k == 1 and i == 1 and st.kind == "walk"
-                    local p1 = here and from or st.from
-                    if st.kind == "walk" then
-                        walkSegment(p1, st.to, i, walkKind, here)
-                    else
-                        segment(p1, st.to, i, st.kind)
-                    end
-                end
-            else
-                walkSegment(from, leg.cand, i, walkKind, i == 1 and not leg.viaHearth)
-            end
+        local landing = (i == 1) and ns.Flights.InFlightTo() or nil
+        if showLine and from then drawLegLines(leg, i, from, landing) end
+        if leg.stop.kind == "objective" then
+            areaAt(leg.cand, i)
+            if i == 1 and S:Get("mapSpawns") then spawnDots(leg.cand) end
         end
-        if isObj and (showLine or showPins) then areaAt(leg.cand, i) end
-        if isObj and i == 1 and showSpawns then spawnDots(leg.cand) end
-        if showPins then
-            if leg.viaHearth and route.hearth then pinAt(route.hearth, "H", i, leg, true, { 0.4, 0.8, 1 }) end
-            if leg.steps and not (i == 1 and ns.Flights.InFlightTo()) then
-                for _, st in ipairs(leg.steps) do
-                    if st.kind == "flight" then
-                        pinAt(st.from, "F", i, leg, st, FLIGHT_COLOR)
-                    elseif st.kind ~= "walk" then
-                        pinAt(st.from, "B", i, leg, st, BOAT_COLOR)
-                    end
-                end
-            end
-            pinAt(leg.cand, tostring(i), i, leg, false, i == 1 and { 0.3, 1, 0.3 } or (isObj and OBJECTIVE_COLOR or { r, g, b }))
-        end
+        if showPins then drawLegPins(leg, i, route.hearth, landing) end
         prev = leg.cand
     end
+end
+
+-- The lines and dots still needed stay shown. The pins are hidden and shown again, so that one under
+-- the mouse gets its new tooltip.
+local function redraw()
+    pins:Clear()
+    local reused = { lines, areas, dots }
+    for _, pool in ipairs(reused) do pool:Rewind() end
+    if not xpcall(draw, ns.ReportError) then
+        pins:Clear()
+        for _, pool in ipairs(reused) do pool:Rewind() end
+    end
+    for _, pool in ipairs(reused) do pool:HideRest() end
 end
 
 local function playerMoved()
@@ -350,7 +347,7 @@ local function update(_, elapsed)
     local canvas = WorldMapFrame:GetCanvas()
     local mapID = WorldMapFrame:GetMapID()
     local w, h = canvas:GetWidth(), canvas:GetHeight()
-    local scale = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
+    local scale = canvasScale()
     sincePlayer = sincePlayer + (elapsed or 0)
     local moved = false
     if sincePlayer > PLAYER_REFRESH and ns.Route.current then
@@ -361,12 +358,12 @@ local function update(_, elapsed)
         dirty = false
         sincePlayer = 0
         shownMap, shownW, shownH, shownScale = mapID, w, h, scale
-        local ok, err = pcall(draw)
-        if not ok then
-            ns.ReportError(err)
-            hideAll()
-        end
+        redraw()
     end
+end
+
+function MapLines.Redraw()
+    dirty = true
 end
 
 local function setup()
@@ -379,8 +376,8 @@ local function setup()
     pinLayer:SetAllPoints(canvas)
     pinLayer:SetFrameLevel(PIN_LEVEL)
     driver = CreateFrame("Frame", nil, canvas)
-    driver:SetScript("OnUpdate", update)
-    driver:SetScript("OnShow", function() dirty = true end)
+    driver:SetScript("OnUpdate", ns.SafeUpdate(update))
+    driver:SetScript("OnShow", MapLines.Redraw)
 
     -- OpenMap's stitched view moves without a map change; redraw when it does.
     local OM = OpenMapAPI
@@ -389,10 +386,6 @@ local function setup()
         pcall(OM.RegisterCallback, MapLines, "OpenMap_ViewChanged", invalidate)
         pcall(OM.RegisterCallback, MapLines, "OpenMap_StitchedChanged", invalidate)
     end
-end
-
-function MapLines.Redraw()
-    dirty = true
 end
 
 function MapLines.Diagnose()

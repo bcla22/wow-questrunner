@@ -24,7 +24,7 @@ local net            -- built network, see Flights.Network
 local nameToIds      -- flight point name -> { ids }
 local continentMaps  -- instance -> continent uiMapID
 
-local function S() return ns.Settings end
+local S = ns.Settings
 
 local function nodesData() return ns.Data.flights and ns.Data.flights.nodes or {} end
 
@@ -109,7 +109,7 @@ function Flights.Invalidate()
 end
 
 function Flights.GroundSpeed()
-    local mode = S():Get("travelSpeed")
+    local mode = S:Get("travelSpeed")
     if mode == "auto" then
         mode = (UnitLevel("player") or 1) >= 40 and "mount" or "run"
     end
@@ -118,7 +118,7 @@ end
 
 ---Speed divided by the ground path factor, since real paths wind while we measure straight lines.
 function Flights.WalkSpeed()
-    return Flights.GroundSpeed() / (S():Get("walkFactor") or 1)
+    return Flights.GroundSpeed() / (S:Get("walkFactor") or 1)
 end
 
 function Flights.KnownCount()
@@ -132,7 +132,7 @@ local CONTINENT_NAMES = { [0] = L["Eastern Kingdoms"], [1] = L["Kalimdor"] }
 -- The game only reports known flight points while a flight master's map is open, and only for that
 -- continent, so a continent stays unknown until you've opened one there.
 function Flights.UnknownContinent(inst)
-    if not inst or not S():Get("useFlights") or S():Get("flightsAssumeAll") then return nil end
+    if not inst or not S:Get("useFlights") or S:Get("flightsAssumeAll") then return nil end
     local k, any = known(), false
     for id, n in pairs(nodesData()) do
         if n[2] == inst and factionOk(n) and classOk(n) then
@@ -175,8 +175,8 @@ end
 function Flights.Network()
     local gs = Flights.WalkSpeed()
     if net and net.gs == gs then return net end
-    local useFlights = S():Get("useFlights")
-    local assumeAll = S():Get("flightsAssumeAll")
+    local useFlights = S:Get("useFlights")
+    local assumeAll = S:Get("flightsAssumeAll")
     local k = known()
     local nodes, flightIndex = {}, {}
 
