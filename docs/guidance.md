@@ -48,7 +48,7 @@ Bind **Target next turn-in NPC (or objective mob)** under Key Bindings > AddOns 
 Pressing it targets:
 
 - the next stop's NPC, for a turn-in,
-- the mob most common in the area, for a kill objective,
+- the mob most common in the area, for a kill objective, or the NPC to talk to or use something on,
 - the flight master, when the next leg is a flight.
 
 When there's nothing to target, it says so in chat, for example "next stop is an object (...); it

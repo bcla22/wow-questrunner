@@ -14,6 +14,8 @@ local sqrt, huge, floor = math.sqrt, math.huge, math.floor
 
 local TYPE_KIND = { m = "kill", k = "kill", o = "object", i = "item", e = "event", r = "rep", s = "spell" }
 Objectives.TYPE_KIND = TYPE_KIND
+-- NPC credit that isn't a kill; "other" is anything only the quest's own text can name.
+local ACTION_KIND = { talk = "talk", interact = "other", event = "other" }
 
 local function maybeYield()
     if ns.Solver.Yield then ns.Solver.Yield() end
@@ -123,7 +125,11 @@ local function findAreas(od, where)
             if e then
                 anySource = true
                 if e[3] then inDungeon = true end
-                addPoints(points, e[2], e[1], false, where, id)
+                if od[6] == "event" and not e[4] then -- an invisible credit marker: only its place counts
+                    addPoints(points, e[2], nil, true, where)
+                else
+                    addPoints(points, e[2], e[1], false, where, id)
+                end
             end
         end
     end
@@ -166,6 +172,17 @@ local function objectiveAreas(od, where)
         byPlace[key] = hit
     end
     return hit[1], hit[2], hit[3]
+end
+
+-- The one NPC an objective is about: { name, id|nil (several NPCs can share the name) }, else nil.
+local function soleNpc(od)
+    local name, id
+    for i, npcId in ipairs(od[2] or {}) do
+        local e = ns.Data.mobs[npcId]
+        if not e or (name and e[1] ~= name) then return nil end
+        name, id = e[1], i == 1 and npcId or nil
+    end
+    return name and { name = name, id = id } or nil
 end
 
 ---@param open table[] from QuestLog.GetOpen
@@ -212,7 +229,8 @@ function Objectives.Build(open, playerInst, force, zone, elsewhere)
                         for _, c in ipairs(areas) do if not c.isObject then allObjects = false end end
                         g.stops[#g.stops + 1] = {
                             kind = "objective", key = ("o%d.%d"):format(q.questID, ob.index), name = name,
-                            quest = q, objIndex = ob.index, otype = TYPE_KIND[code] or "kill", quests = {},
+                            quest = q, objIndex = ob.index, otype = ACTION_KIND[od[6]] or TYPE_KIND[code], quests = {},
+                            npc = od[6] and soleNpc(od),
                             cands = areas, isObject = allObjects, need = ob.need, have = ob.have,
                             work = (code == "e") and EVENT_WORK or remaining * secs,
                         }

@@ -35,11 +35,16 @@ local A = Util.ActionText
 eq(A({ kind = "turnin", name = "Marshal Dughan", quests = 2 }), "Turn in 2 quests at Marshal Dughan", "turn-in")
 eq(A({ kind = "turnin", name = "Marshal Dughan", quests = 1, arrived = true }), "Talk to Marshal Dughan to turn in 1 quest", "arrived at NPC")
 eq(A({ kind = "turnin", name = "Wanted Poster", quests = 1, arrived = true, isObject = true }), "Click Wanted Poster to turn in 1 quest", "arrived at object")
-eq(A({ kind = "objective", otype = "kill", name = "Murloc", have = 4, need = 10, where = "Elwynn Forest" }),
+eq(A({ kind = "objective", otype = "kill", name = "Murloc slain", npcName = "Murloc", have = 4, need = 10, where = "Elwynn Forest" }),
     "Kill Murloc 4/10 in Elwynn Forest", "objective")
 eq(A({ kind = "objective", otype = "item", name = "Gnoll Paw", have = 1, need = 8, where = "Elwynn Forest", arrived = true }),
     "Collect Gnoll Paw 1/8", "objective in the area")
 eq(A({ kind = "objective", otype = "event", name = "Find the camp", need = 1 }), "Explore Find the camp", "explore")
+eq(A({ kind = "objective", otype = "talk", name = "Hear the tale", npcName = "Old Sage", need = 1, where = "Westfall" }), "Talk to Old Sage in Westfall", "talk")
+eq(A({ kind = "objective", otype = "other", name = "Town Bank", need = 1, where = "Westfall" }), "Town Bank in Westfall", "no verb")
+eq(A({ kind = "objective", otype = "kill", name = "Lizards slain", have = 1, need = 4 }), "Lizards slain 1/4", "a kill without one mob's name")
+eq(A({ kind = "objective", name = "Town Bank", need = 1, flyingTo = "Lakeshire" }),
+    "Flying to Lakeshire, then Town Bank", "a name keeps its capital")
 eq(A({ kind = "turnin", name = "Guard", quests = 1, transit = { kind = "flight", from = "Stormwind", to = "Lakeshire" } }),
     "Fly Stormwind to Lakeshire", "flight")
 eq(A({ kind = "turnin", name = "Guard", quests = 1, transit = { kind = "zeppelin", from = "Orgrimmar", to = "Grom'gol" } }),
