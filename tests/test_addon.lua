@@ -2224,7 +2224,7 @@ do
     local P = ns.SettingsPanel
     check(G.QuestRunnerDB.settings.expRetired == nil, "a removed experiment's stored value is dropped at load")
     local d = S.byKey.expTest
-    check(d.experiment and d.page == "experiments" and d.parent == "experiments" and d.default == false,
+    check(d.page == "experiments" and d.parent == "experiments" and d.default == false,
         "an experiment is an off-by-default switch under the master switch, on the Experiments page")
     check(S.Page("experiments") == S.pages[#S.pages], "the Experiments page comes last")
     check(S:Get("experiments") and not S:Experiment("expTest"), "experiments start off")
@@ -2253,16 +2253,16 @@ do
         "Affects picks out the changes that matter to an experiment (" .. table.concat(changes, ",") .. ")")
     check(not pcall(S.Experiment, S, "trackerScale") and not pcall(S.Experiment, S, "nonsense"),
         "only experiments are read as experiments")
-    H.prints = {}
+    local mark = #H.prints + 1
     G.SlashCmdList.QUESTRUNNER("debug")
-    check(H.Printed("experiments on: expTest"), "/qr debug lists the experiments that are on")
+    check(H.Printed("experiments on: expTest", mark), "/qr debug lists the experiments that are on")
     G.SlashCmdList.QUESTRUNNER("config experiments")
     check(H.opened == "Experiments", "/qr config experiments opens the page")
     S:ResetPage("experiments")
     check(not S:Get("expTest") and S:Get("experiments"), "resetting the page turns experiments back off")
-    H.prints = {}
+    mark = #H.prints + 1
     G.SlashCmdList.QUESTRUNNER("debug")
-    check(H.Printed("experiments on: none"), "/qr debug says when none are on")
+    check(H.Printed("experiments on: none", mark), "/qr debug says when none are on")
     P.pages[#P.pages].frame:Hide()
 end
 noErrors("experiments")

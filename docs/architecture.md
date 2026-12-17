@@ -90,7 +90,8 @@ From those entries:
 
 So a new setting needs only its `def` and a `make docs`. Read values with `S:Get(key)`, or
 `S:On(key)` (which is true only when the addon is also enabled). React to `SETTING_CHANGED`, so
-changes apply without a reload. Stored values that no longer validate are dropped at load.
+changes apply without a reload: `S:Affects(changed, key)` is true when the changed key is the
+setting itself, a switch it sits under, `enabled` or `"*"`. Stored values that no longer validate are dropped at load.
 
 ### Experiments
 
@@ -105,7 +106,7 @@ That makes an on/off setting, off by default, under the **Allow experiments** ma
 (`experiments`), with its widget, `/qr set` key, settings reference row and `/qr debug` line. In
 code, read it only with `S:Experiment(key)`: true when the experiment, the master switch and the
 addon are all on. React to changes with `S:Affects(key, "smartRest")` in a `SETTING_CHANGED`
-listener, which is true for the experiment's own key, the master switch, `enabled` and `"*"`.
+listener, which covers the master switch too.
 `S:Experiment` raises an error for a key that isn't an experiment, so a call left behind after the
 experiment graduates or is removed fails in `make test` instead of quietly reading the wrong thing.
 

@@ -27,26 +27,28 @@ end
 
 -- `empty` is shown in place of the settings while a section has none.
 local function section(name, empty)
-    currentSection = { name = L[name], empty = empty and L[empty], defs = {} }
+    currentSection = { page = currentPage.key, name = L[name], empty = empty and L[empty], defs = {} }
     table.insert(currentPage.sections, currentSection)
 end
 
-local function def(t)
-    assert(not S.byKey[t.key], "duplicate setting " .. tostring(t.key))
+local function def(t, sec)
+    sec = sec or currentSection
+    if S.byKey[t.key] then error("duplicate setting " .. tostring(t.key), 2) end
     t.label, t.tip = L[t.label], t.tip and L[t.tip]
-    t.page, t.section = currentPage.key, currentSection.name
+    t.page, t.section = sec.page, sec.name
     table.insert(S.defs, t)
-    table.insert(currentSection.defs, t)
+    table.insert(sec.defs, t)
     S.byKey[t.key] = t
 end
 
--- An experiment is an on/off switch for a feature still being tried out: off by default and
--- under the "experiments" master switch. Code reads it with S:Experiment(key) only.
+-- An experiment is an on/off switch for a feature still being tried out, on the Experiments
+-- page: off by default and under the "experiments" master switch. Read it with S:Experiment(key).
+local experimentSection
 local function experiment(t)
-    assert(currentPage.key == "experiments", "experiments go on the Experiments page")
-    t.type, t.default, t.parent, t.experiment = "bool", false, "experiments", true
-    def(t)
+    t.type, t.default, t.parent = "bool", false, "experiments"
+    def(t, experimentSection)
 end
+S.DefineExperiment = experiment -- for tests, which declare their own after load
 
 local function choices(...)
     local list = {}
@@ -228,18 +230,11 @@ section("All experiments")
 def({ key = "experiments", type = "bool", default = true, label = "Allow experiments",
     tip = "Off switches every experiment below off at once, whatever its own setting says." })
 section("Turn experiments on or off", "No experiments to try in this version.")
-S.experimentSection = currentSection
+experimentSection = currentSection
 -- Declare experiments here: experiment({ key = "...", label = "...", tip = "..." }).
 -- See docs/architecture.md#experiments for adding, graduating and removing one.
 
 currentPage, currentSection = nil, nil
-
--- Tests only: declares an experiment after load, as experiment() above does.
-function S.DefineExperiment(t)
-    currentPage, currentSection = S.Page("experiments"), S.experimentSection
-    experiment(t)
-    currentPage, currentSection = nil, nil
-end
 
 function S.Page(key)
     for _, p in ipairs(S.pages) do if p.key == key then return p end end
@@ -339,21 +334,28 @@ end
 -- True when the experiment is on and so are its master switch and the addon.
 function S:Experiment(key)
     local d = S.byKey[key]
-    if not (d and d.experiment) then error("QuestRunner: not an experiment: " .. tostring(key), 2) end
+    if not (d and d.parent == "experiments") then error("QuestRunner: not an experiment: " .. tostring(key), 2) end
     return self:On(key) and self:ParentOn(key)
 end
 
 -- The keys of the experiments that are on, in the order they are declared.
 function S:ActiveExperiments()
     local on = {}
-    for _, d in ipairs(S.defs) do
-        if d.experiment and self:Experiment(d.key) then on[#on + 1] = d.key end
+    for _, d in ipairs(experimentSection.defs) do
+        if self:Experiment(d.key) then on[#on + 1] = d.key end
     end
     return on
 end
 
+function S:ParentOn(key)
+    local d = S.byKey[key]
+    if not (d and d.parent) then return true end
+    local v = self:Get(d.parent)
+    return v ~= false and v ~= "off" and self:ParentOn(d.parent)
+end
+
 -- Whether a SETTING_CHANGED for `changed` can change what `key` means: the key itself, a switch
--- it sits under, the master switch, or "*".
+-- it sits under (at any depth), "enabled" or "*".
 function S:Affects(changed, key)
     if changed == "*" or changed == "enabled" then return true end
     local d = S.byKey[key]
@@ -362,13 +364,6 @@ function S:Affects(changed, key)
         d = d.parent and S.byKey[d.parent]
     end
     return false
-end
-
-function S:ParentOn(key)
-    local d = S.byKey[key]
-    if not (d and d.parent) then return true end
-    local v = self:Get(d.parent)
-    return v ~= false and v ~= "off" and self:ParentOn(d.parent)
 end
 
 function S:Color()

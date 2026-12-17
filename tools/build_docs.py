@@ -85,7 +85,7 @@ def render_reference(pages):
             out.append(f"### {p['name']}: {s['name']}")
             out.append("")
             if not s["defs"]:
-                out.append(f"*{s['empty'] or 'Nothing here yet.'}*")
+                out.append(f"*{s['empty']}*")
                 continue
             out.append("| Setting | Key | Default | Values | What it does |")
             out.append("|---|---|---|---|---|")
