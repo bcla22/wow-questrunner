@@ -1685,6 +1685,26 @@ do
         local _, along1 = ns.Walks.Steer(target)
         check(shown and dir and shown.status == ("%d yards away"):format(along1) and shown.title == wp.title,
             ("TomTom's distance is the yards left along the path: %s (along %d)"):format(shown and shown.status or "nothing shown", along1))
+        -- The arrow looks ahead along the path, or straight at the stop with that setting, and only its
+        -- direction differs.
+        local function bearingTo(x, y)
+            local angle = G.__HBD:GetWorldVector(0, H.player.x, H.player.y, x, y)
+            return (angle + math.pi) % (2 * math.pi) - math.pi
+        end
+        local function points(x, y) return dir and math.abs(dir - bearingTo(x, y)) < 0.01 end
+        local ax, ay = ns.Walks.Aim(target)
+        check(ax and points(ax, ay) and not points(target.x, target.y), "TomTom's arrow points ahead along the path")
+        local status, path = shown.status, ns.Walks.LivePath(target)
+        S:Set("arrowDirection", "stop")
+        hijack(nil, 0.1)
+        check(points(ax, ay), "a new direction doesn't jump")
+        for _ = 1, 20 do
+            H.Advance(0.1)
+            if hijack then hijack(nil, 0.1) end
+        end
+        check(hijack and points(target.x, target.y), "set to the destination, it turns to point straight at the stop")
+        check(shown.status == status and ns.Walks.LivePath(target) == path, "with the same yards left and the same path on the maps")
+        S:Set("arrowDirection", "path")
         H.player = { x = H.player.x + 3, y = H.player.y + 5, inst = 0 }
         H.Advance(0.6)
         if hijack then hijack(nil, 0.1) end
@@ -1731,6 +1751,11 @@ do
         local left = wp and tonumber(wp.title:match("(%d+) yd to go$"))
         check(not hijack and left and math.abs(left - along2) <= 10,
             ("without the API TomTom's title gives the yards left: %s (along %d)"):format(wp and wp.title or "no waypoint", along2))
+        check(wp and not (wp.x == mx and wp.y == my), "with its waypoint on the bend")
+        S:Set("arrowDirection", "stop")
+        H.Advance(0.6)
+        check(wp and wp.x == mx and wp.y == my and wp.title:find("yd to go$"), "or on the stop, when set to the destination")
+        S:Set("arrowDirection", "path")
         -- At the stop the path ends: the arrow goes back to TomTom, with the waypoint on the stop.
         G.TomTom.HijackCrazyArrow = function(_, fn) hijack = fn end
         H.Advance(0.6)

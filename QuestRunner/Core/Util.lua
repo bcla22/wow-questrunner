@@ -237,6 +237,58 @@ function Util.PathAhead(points, px, py, idx)
     return k
 end
 
+-- Whether points[first..last] all lie within slack of the segment from (ax, ay) to (bx, by).
+local function nearLine(points, first, last, ax, ay, bx, by, slack)
+    local dx, dy = bx - ax, by - ay
+    local len2 = dx * dx + dy * dy
+    for i = first, last do
+        local p = points[i]
+        local t = 0
+        if len2 > 0 then t = max(0, min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / len2)) end
+        local ex, ey = p.x - ax - dx * t, p.y - ay - dy * t
+        if ex * ex + ey * ey > slack * slack then return false end
+    end
+    return true
+end
+
+local AIM_STEP = 2 -- yd between the spots PathAim tries
+
+---Where to head along a path: the farthest spot, up to `reach` yards on, that a straight line gets
+---to while staying within `slack` of the path, so small kinks don't turn you and real corners do.
+---Never nearer than `least` yards on. A path that is straight to its end gives the end, however far.
+---idx, sx, sy: PathProgress's nearest segment and spot. Lines are measured from that spot rather
+---than from the player, so walking beside a straight path still looks ahead along it.
+---@return number x, number y, boolean atEnd
+function Util.PathAim(points, idx, sx, sy, reach, slack, least)
+    local n = #points
+    local goal = points[n]
+    if nearLine(points, idx + 1, n - 1, sx, sy, goal.x, goal.y, slack) then return goal.x, goal.y, true end
+    local bestX, bestY
+    local x, y, k, gone, nextTry = sx, sy, idx + 1, 0, least
+    while k <= n do
+        local p = points[k]
+        local dx, dy = p.x - x, p.y - y
+        local len = sqrt(dx * dx + dy * dy)
+        while nextTry <= gone + len and nextTry <= reach do
+            local t = len > 0 and (nextTry - gone) / len or 0
+            local tx, ty = x + dx * t, y + dy * t
+            if not bestX or nearLine(points, idx + 1, k - 1, sx, sy, tx, ty, slack) then bestX, bestY = tx, ty end
+            nextTry = nextTry + AIM_STEP
+        end
+        if nextTry > reach then break end
+        x, y, k, gone = p.x, p.y, k + 1, gone + len
+    end
+    if not bestX then return goal.x, goal.y, true end
+    return bestX, bestY, false
+end
+
+---An angle (radians) turned from `from` toward `to` the short way round, over dt seconds.
+---rate: how fast it closes in; about 3 / rate seconds for 95% of the turn.
+function Util.EaseAngle(from, to, dt, rate)
+    local diff = (to - from + math.pi) % (2 * math.pi) - math.pi
+    return from + diff * (1 - math.exp(-dt * rate))
+end
+
 -- One edge of the Liang-Barsky clip: narrows [t0, t1], or nil when the segment misses.
 local function clipEdge(p, q, t0, t1)
     if p == 0 then

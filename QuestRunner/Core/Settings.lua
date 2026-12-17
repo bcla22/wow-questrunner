@@ -167,6 +167,9 @@ section("Arrow")
 def({ key = "arrow", type = "bool", default = true, label = "Arrow to the next stop" })
 def({ key = "arrowSource", type = "choice", default = "tomtom", parent = "arrow", label = "Arrow source",
     choices = choices("tomtom", "TomTom when installed", "builtin", "Always built-in") })
+def({ key = "arrowDirection", type = "choice", default = "path", parent = "arrow", label = "Arrow direction",
+    choices = choices("path", "Along the path (smoothed)", "stop", "Straight at the destination"),
+    tip = "Only matters with Shortest Path Forever's walking paths. Along the path: looks ahead and leads you round mountains and walls, without turning for small kinks. Straight at the destination: ignores what's in the way, so follow the line on the map. The distance counts the way round either way." })
 def({ key = "arrivalDistance", type = "number", default = 10, min = 3, max = 50, step = 1, label = "Arrival distance (yards)",
     tip = "How close counts as being at a stop, for the arrow, the tracker's next step and the arrival alert." })
 section("Keys and buttons")

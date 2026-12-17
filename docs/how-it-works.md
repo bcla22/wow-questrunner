@@ -131,7 +131,7 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `HEARTH_USED` | | The player arrived by hearthstone |
 | `GOAL_CHANGED` | `event, state` | A dungeon was added to or taken off the goal, or a zone picked (`"changed"`), the dungeon goal or the zone goal was cleared (`"cleared"`), or everything for the dungeons is done (`"ready"`, with the goal's state) |
 | `DUNGEONS_READY` | | QuestData finished indexing quests by dungeon and by the zone their giver stands in (or read the indexes from their cache) |
-| `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the bend the arrow heads for changed (maps and arrow redraw) |
+| `WALKS_UPDATED` | | Shortest Path Forever found a walking path, or the next bend on it changed (maps and arrow redraw) |
 
 ## When planning happens
 

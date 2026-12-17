@@ -151,7 +151,10 @@ itself doesn't change. It still only calls `cost(a, b)`.
   (at most every 3 s), or when you stray more than 20 yd from it. `Util.PathAhead` skips bends
   you've already passed (beyond them both along the way in and the way out).
   `Walks.Steer(target)` returns the next such bend at least 12 yd ahead and the yards left along
-  the path. The arrow, the minimap line and the first leg's time use it.
+  the path, for the first leg's time and for TomTom's waypoint when its arrow can't be steered.
+  `Walks.Aim(target)` is where the arrow points: `Util.PathAim` takes the farthest spot within 70 yd
+  along the path whose straight line from your nearest spot on the path stays within 8 yd of every
+  bend between, and at least 12 yd on. The minimap line draws the live path itself.
 
 ## Holding the first stop
 

@@ -138,6 +138,32 @@ eq(Util.PathAhead(zig, 8, 1), 2, "short of the corner: the corner is next")
 eq(Util.PathAhead(walk, 12, 11), 4, "cut two corners: the end")
 eq(Util.PathAhead({ { x = 0, y = 0 } }, 0, 0), nil, "no path to follow")
 
+-- Where the arrow aims: kinks within the slack are looked past, real corners are not.
+local function aim(points, px, py)
+    local _, i, nx, ny = Util.PathProgress(points, px, py)
+    local x, y, atEnd = Util.PathAim(points, i, nx, ny, 70, 8, 12)
+    return ("%.0f %.0f"):format(x, y) .. (atEnd and " end" or "")
+end
+eq(aim({ { x = 0, y = 0 }, { x = 300, y = 0 } }, 0, 0), "300 0 end", "a straight path: its end, however far")
+local kinks = { { x = 0, y = 0 }, { x = 15, y = 6 }, { x = 30, y = -1 }, { x = 45, y = 5 }, { x = 200, y = 0 } }
+eq(aim(kinks, 0, 0), "200 0 end", "small kinks: still the end")
+eq(aim(kinks, 14, 15), "200 0 end", "beside a kink: not back at it")
+local corner = { { x = 0, y = 0 }, { x = 100, y = 0 }, { x = 100, y = 200 } }
+eq(aim(corner, 0, 0), "70 0", "a far corner: as far as it looks ahead")
+eq(aim(corner, 30, 20), "100 0", "beside the path: on along it, not back to it")
+local nx, ny = aim(corner, 60, 0):match("^(%S+) (%S+)$")
+eq(nx == "100" and tonumber(ny) > 0 and tonumber(ny) <= 9, true, "near a corner: only just round it")
+eq(aim(corner, 110, 4), "100 200 end", "overrun a corner: on, not back to it")
+local back = { { x = 0, y = 0 }, { x = 100, y = 0 }, { x = 100, y = 30 }, { x = -200, y = 30 } }
+eq(aim(back, 40, 0):match("^(%S+)"), "100", "a path that doubles back is followed to its turn")
+local x, y, atEnd = Util.PathAim({ { x = 0, y = 0 }, { x = 1, y = 5 }, { x = 2, y = 0 } }, 1, 0, 0, 70, 1, 12)
+eq(x == 2 and y == 0 and atEnd, true, "a path shorter than the least look ahead: its end")
+
+local function turned(from, to, dt) return ("%.2f"):format(Util.EaseAngle(from, to, dt, 8)) end
+eq(turned(1, 2, 0), "1.00", "no time, no turn")
+eq(turned(1, 2, 10), "2.00", "settles on the new angle")
+eq(Util.EaseAngle(0.1, 2 * math.pi - 0.1, 0.05, 8) < 0.1, true, "turns the short way round")
+
 -- Clipping to the minimap's view.
 local function clip(...)
     local x1, y1, x2, y2 = Util.ClipSegment(...)

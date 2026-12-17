@@ -19,19 +19,29 @@ again.
 |---|---|
 | **Arrow to the next stop** (`arrow`) | On or off |
 | **Arrow source** (`arrowSource`) | **TomTom when installed** (the default) uses TomTom's arrow and waypoint. **Always built-in** uses QuestRunner's own small arrow even when TomTom is installed. |
+| **Arrow direction** (`arrowDirection`) | **Along the path (smoothed)** (the default) or **Straight at the destination**. Only matters while there's a walking path, see below. |
 
 With [Shortest Path Forever](travel.md#walking-paths-from-shortest-path-forever) installed and
-**Use Shortest Path Forever's walking paths** on, the arrow points at the next bend of the way
-round instead of straight at the stop. The path is found again from where you are every
-25 yards or so, so cutting a corner or taking your own line doesn't send you back to a bend you've
-passed. If you leave the path, the arrow points straight again until a new path arrives a few
-seconds later. Both arrows show the yards left along the whole path, not the straight line.
+**Use Shortest Path Forever's walking paths** on, the arrow leads you along the way round. It looks
+up to 70 yards ahead along the path and points at the farthest spot you can head straight for while
+staying close to the path, so small kinks don't turn it but a real way round does. If the rest of
+the path is nearly straight, it points right at the stop. It turns to a new direction over a moment
+instead of jumping. The path is found again from where you are every 25 yards or so, so cutting a
+corner or taking your own line doesn't send you back to a bend you've passed. If you leave the path,
+the arrow points straight at the stop until a new path arrives a few seconds later.
+
+To have the arrow always point at the stop itself, set **Arrow direction** to **Straight at the
+destination**. It then points through mountains and walls, so follow the line on the map or minimap
+for the way round. The lines, the route and the distance don't change.
+
+Both arrows show the yards left along the whole path, not the straight line.
 QuestRunner steers TomTom's arrow itself while you follow a path, so TomTom's distance (in the
 units set in TomTom) and arrival time count the way round. Its waypoint stays on the stop. A
 waypoint of your own (`/way`, a map click) takes the arrow back until the route moves on to the
 next stop. If
 another addon is already steering TomTom's arrow, or your TomTom is too old to allow it, the
-waypoint moves from bend to bend instead. TomTom's distance is then to the next bend, and the
+waypoint moves from bend to bend instead, without the smoothing (or stays on the stop, with
+**Straight at the destination**). TomTom's distance is then to its waypoint, and the
 yards left are at the end of the title ("... - 340 yd to go"). Once you're inside an objective's
 area, or close to the stop, both arrows point straight at it again.
 
