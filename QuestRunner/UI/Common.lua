@@ -266,13 +266,45 @@ end
 
 local DESC_MAX = 260 -- characters of the quest's description shown in tooltips
 
+---Opens the world map through the client, so Blizzard's own event handler does the work. Calling its
+---map Lua (OpenWorldMap, WorldMapFrame:SetMapID, QuestMapFrame_OpenToQuestDetails) from here would
+---taint the map and the quest cache it shares with the objective tracker, which then errors on
+---secret auras in combat.
+function Common.OpenMap(map)
+    if C_Map and C_Map.OpenWorldMap then
+        if InCombatLockdown() then
+            ns.Print(L["the map can't be opened from here in combat. Open it with its key."])
+            return false
+        end
+        C_Map.OpenWorldMap(map)
+        return true
+    end
+    if not WorldMapFrame then return false end
+    if not WorldMapFrame:IsShown() and ToggleWorldMap then ToggleWorldMap() end
+    if map and WorldMapFrame.SetMapID then WorldMapFrame:SetMapID(map) end
+    return true
+end
+
+-- The client's plain answer can be a neighbouring zone on the way to the quest (its waypoint), so ask
+-- for the quest's own map first, then the route's stop for it.
+local function questMap(questID)
+    local map = GetQuestUiMapID and GetQuestUiMapID(questID, true)
+    if map and map ~= 0 then return map end
+    local index = ns.Route.StopOf(questID)
+    map = index and ns.Route.current.legs[index].cand.map
+    if map then return map end
+    map = GetQuestUiMapID and GetQuestUiMapID(questID)
+    if map and map ~= 0 then return map end
+    return C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player") or nil
+end
+
 function Common.OpenQuest(questID)
     local QL = ns.QuestLog
-    if QuestMapFrame_OpenToQuestDetails then
-        if pcall(QuestMapFrame_OpenToQuestDetails, questID) then return true end
-    end
     local i = QL.LogIndex(questID)
     if not i then ns.Print(L["that quest is no longer in your quest log."]); return false end
+    -- Not its details page: only Blizzard's Lua opens that (see OpenMap). Nor is the quest selected,
+    -- as the log's Abandon button acts on the selected quest, whichever one it shows.
+    if C_Map and C_Map.OpenWorldMap then return Common.OpenMap(questMap(questID)) end
     if QuestLog_OpenToQuest then
         if pcall(QuestLog_OpenToQuest, i) then return true end
     end
@@ -350,7 +382,7 @@ function Common.QuestTooltip(tt, q, opts)
     end
     if opts and opts.reason then add(tt, L["Not in the route: %s"]:format(opts.reason), 1, 0.5, 0.3) end
     if opts and opts.clickable then
-        add(tt, L["Click: open it in the quest log"], 0.5, 1, 0.5)
+        add(tt, L["Click: show its zone on the world map"], 0.5, 1, 0.5)
         add(tt, L["Right-click: more options"], 0.5, 1, 0.5)
     end
 end
@@ -372,19 +404,33 @@ local function playSound(kind)
     end
 end
 
+-- Our own frame: RaidWarningFrame, where raid warnings show, belongs to Edit Mode, and a message
+-- added from an addon taints it.
+local banner
+local function showBanner(text, r, g, b)
+    if not banner then
+        banner = CreateFrame("MessageFrame", nil, UIParent)
+        banner:SetSize(800, 100)
+        banner:SetPoint("TOP", 0, -182)
+        banner:SetFrameStrata("HIGH")
+        banner:SetFontObject("GameFontNormalHuge")
+        banner:SetJustifyH("CENTER")
+        banner:SetInsertMode("TOP")
+        banner:SetTimeVisible(5)
+        banner:SetFadeDuration(3)
+        banner:EnableMouse(false)
+    end
+    banner:AddMessage(text, r, g, b)
+end
+
 ---@param kind "arrival"|"objective"|"complete"|"change"
 function Common.Alert(kind, text, r, g, b)
     local S = ns.Settings
     if S:Get("alertSound") then playSound(kind) end
     r, g, b = r or 1, g or 0.82, b or 0
     if S:Get("alertBanner") then
-        if RaidNotice_AddMessage and RaidWarningFrame then
-            RaidNotice_AddMessage(RaidWarningFrame, text, { r = r, g = g, b = b })
-            return
-        elseif UIErrorsFrame and UIErrorsFrame.AddMessage then
-            UIErrorsFrame:AddMessage(text, r, g, b)
-            return
-        end
+        showBanner(text, r, g, b)
+        return
     end
     ns.Print(text)
 end

@@ -39,12 +39,7 @@ end
 
 function Menu.ShowOnMap(c)
     if not (c and c.map) then return end
-    if OpenWorldMap then
-        OpenWorldMap(c.map)
-    elseif WorldMapFrame then
-        if not WorldMapFrame:IsShown() and ToggleWorldMap then ToggleWorldMap() end
-        if WorldMapFrame.SetMapID then WorldMapFrame:SetMapID(c.map) end
-    end
+    ns.UICommon.OpenMap(c.map)
 end
 
 -- Menu contents ---------------------------------------------------------------------------
@@ -202,7 +197,7 @@ end
 function Menu.QuestItems(q, withTitle)
     local items = {}
     if withTitle ~= false then items[1] = { text = q.title, title = true } end
-    items[#items + 1] = { text = L["Show in the quest log"], func = function() ns.UICommon.OpenQuest(q.questID) end }
+    items[#items + 1] = { text = L["Show the quest's zone on the world map"], func = function() ns.UICommon.OpenQuest(q.questID) end }
     local QL = ns.QuestLog
     if QL.InLog(q.questID) and not QL.IsTracked(q.questID) then
         items[#items + 1] = { text = L["Tick it (bring it into the route)"], func = function() ns.UICommon.TickQuest(q) end }

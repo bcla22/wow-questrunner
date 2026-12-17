@@ -57,7 +57,7 @@ None are bound by default.
 |---|---|---|
 | Tracker title | Left / right | Collapse or expand / route menu |
 | Tracker stop | Left / right | Go here next / stop menu |
-| Tracker quest | Left / right | Open in quest log / quest menu |
+| Tracker quest | Left / right | Show the quest's zone on the world map / quest menu |
 | World map pin | Left / right | Go here next / stop menu |
 | Minimap button | Left / right / Shift | Show or hide the tracker / route menu / re-plan |
 | Quest item button | Shift-drag | Move it |

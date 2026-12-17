@@ -42,6 +42,11 @@ assuming it is.
   "target next" key is a `SecureActionButtonTemplate` macro button whose macro is only rewritten
   outside `InCombatLockdown()` (`UI/TargetButton.lua`). Never call protected functions from
   timers or event handlers.
+- **Taint.** Calling Blizzard's Lua functions that store state (`OpenWorldMap`,
+  `WorldMapFrame:SetMapID`, `QuestMapFrame_OpenToQuestDetails`) taints that state for the session, and
+  the objective tracker shares some of it: it then errors on secret auras, blaming QuestRunner. Go
+  through a `C_*` function that makes the client fire an event instead (`UICommon.OpenMap`). Don't add
+  messages to `RaidWarningFrame` either (an Edit Mode frame): alerts have their own frame.
 - **Coordinates.** Data is stored per `uiMapID` as 0–100 map percentages. It is converted to
   world coordinates (yards plus a continent/instance id) with HereBeDragons, and the solver and
   travel costs work in world yards.
