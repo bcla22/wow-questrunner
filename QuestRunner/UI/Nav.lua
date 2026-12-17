@@ -1,9 +1,10 @@
 -- Arrow to the next stop: TomTom's when installed and chosen, else a built-in one. Along a walking
 -- path, TomTom's arrow is taken over through its HijackCrazyArrow API, since it would otherwise
 -- count straight-line yards to its waypoint. Without that API, or when another addon holds the
--- arrow, the waypoint goes on the next bend with the yards left in its title. A waypoint of the
--- player's own keeps the arrow until the route moves to another stop. While you're dead there is no
--- arrow: the way back to your corpse belongs to the addons that guide it.
+-- arrow, the waypoint goes on the next bend (or stays on the stop, by the arrowDirection setting)
+-- with the yards left in its title. A waypoint of the player's own keeps the arrow until the route
+-- moves to another stop. While you're dead there is no arrow: the way back to your corpse belongs
+-- to the addons that guide it.
 local _, ns = ...
 local L = ns.L
 
@@ -93,6 +94,30 @@ local function legTitle(leg, label)
     return L["QuestRunner: %s (%s)"]:format(leg.stop.name, ns.Util.Plural(n, "quest"))
 end
 
+-- Where the arrow points while there is a walking path to target, and the yards left along it.
+local function aimFor(target, px, py, pinst)
+    local x, y, along = ns.Walks.Aim(target, px, py, pinst)
+    if x and ns.Settings:Get("arrowDirection") == "stop" then x, y = target.x, target.y end
+    return x, y, along
+end
+
+-- Turns the arrow to a new bearing over a moment. The bearing is the world's, not relative to you,
+-- so the arrow still follows your own turning at once.
+local TURN_RATE = 8
+local TURN_GAP = 0.5 -- s without an update after which the arrow starts afresh
+local bearing, bearingAt = nil, 0
+local function easeBearing(angle)
+    local now = GetTime()
+    local dt = now - bearingAt
+    if not bearing or dt > TURN_GAP then
+        bearing = angle
+    else
+        bearing = ns.Util.EaseAngle(bearing, angle, dt, TURN_RATE)
+    end
+    bearingAt = now
+    return bearing
+end
+
 local BEND_ARRIVAL = 10 -- yd: TomTom's arrival distance at a bend of the path (no hijack API)
 local ALONG_STEP = 10   -- yd: the yards left in TomTom's title are rounded to this (no hijack API)
 local PI, PI2 = math.pi, 2 * math.pi
@@ -123,21 +148,22 @@ local function arrowColor(rel)
 end
 
 local MIN_SPEED = 1 -- yd/s; walking is 2.5
--- The held arrow lets go when there is no bend ahead or another waypoint has it.
+-- The held arrow lets go when there is no path to follow or another waypoint has it.
 local hijackElapsed, shownTitle, shownYards, shownEta = 0, nil, nil, nil
 local function hijackUpdate(_, dt)
     hijackElapsed = hijackElapsed + dt
     if hijackElapsed < 0.04 then return end
     hijackElapsed = 0
     local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-    local bend, along
-    if px and hijackTarget and not othersTarget() then bend, along = ns.Walks.Steer(hijackTarget, px, py, pinst) end
-    if not bend then
+    local ax, ay, along
+    if px and hijackTarget and not othersTarget() then ax, ay, along = aimFor(hijackTarget, px, py, pinst) end
+    if not ax then
         release()
         Nav.Refresh()
         return
     end
-    local angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y)
+    local angle = ns.HBD:GetWorldVector(pinst, px, py, ax, ay)
+    if angle then angle = easeBearing(angle) end
     local facing = ns.Plain(GetPlayerFacing())
     -- Without a facing (some instances) the direction stays, but the yards left still count down.
     if angle and facing then
@@ -163,15 +189,15 @@ local function setTomTom(leg)
     local target, label = ns.Route.NavTarget(leg)
     local arrival = Common.Reach(target)
     local title = legTitle(leg, label)
-    local bend, along = ns.Walks.Steer(target)
-    local hijack = bend and canHijack()
+    local hijack = ns.Walks.Aim(target) and canHijack()
     alongShown = nil
     if hijack then
         hijackTarget = target
     else
         release()
+        local bend, along = ns.Walks.Steer(target)
         if bend then
-            target, arrival = bend, BEND_ARRIVAL
+            if ns.Settings:Get("arrowDirection") ~= "stop" then target, arrival = bend, BEND_ARRIVAL end
             if along then
                 alongShown = max(1, floor(along / ALONG_STEP + 0.5)) * ALONG_STEP
                 title = L["%s - %s to go"]:format(title, ns.Util.Yards(alongShown))
@@ -256,8 +282,9 @@ local function createArrow()
             return
         end
         local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
-        local bend, along = ns.Walks.Steer(c, px, py, pinst)
-        if bend then angle = ns.HBD:GetWorldVector(pinst, px, py, bend.x, bend.y) end
+        local ax, ay, along = aimFor(c, px, py, pinst)
+        if ax then angle = ns.HBD:GetWorldVector(pinst, px, py, ax, ay) end
+        if angle then angle = easeBearing(angle) end
         local facing = ns.Plain(GetPlayerFacing())
         if not angle or not facing then
             self.arrow:Hide()

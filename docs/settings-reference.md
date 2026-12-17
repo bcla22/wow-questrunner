@@ -169,6 +169,7 @@ The arrow, key bindings and buttons, and route info on units in the world. In ga
 |---|---|---|---|---|
 | Arrow to the next stop | `arrow` | on | on, off |  |
 | Arrow source | `arrowSource` | `tomtom` | `tomtom`: TomTom when installed<br>`builtin`: Always built-in | *Used only while "Arrow to the next stop" is on.* |
+| Arrow direction | `arrowDirection` | `path` | `path`: Along the path (smoothed)<br>`stop`: Straight at the destination | Only matters with Shortest Path Forever's walking paths. Along the path: looks ahead and leads you round mountains and walls, without turning for small kinks. Straight at the destination: ignores what's in the way, so follow the line on the map. The distance counts the way round either way. *Used only while "Arrow to the next stop" is on.* |
 | Arrival distance (yards) | `arrivalDistance` | 10 | 3 to 50, steps of 1 | How close counts as being at a stop, for the arrow, the tracker's next step and the arrival alert. |
 
 ### Guidance: Keys and buttons

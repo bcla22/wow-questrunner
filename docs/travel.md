@@ -37,8 +37,8 @@ With walking paths on:
   Forever then measures the walks in the background. Where a walk turns out much longer than
   guessed, the route is planned again, at most every 20 seconds.
 - The walk from where you stand, and the next few legs, are drawn on the world map along their
-  bends ([Maps and minimap](maps.md#walking-paths)). The arrow and the minimap line point at the
-  next bend instead of straight at the stop ([Guidance](guidance.md#the-arrow)).
+  bends ([Maps and minimap](maps.md#walking-paths)). The minimap line follows the path, and the
+  arrow leads you along it instead of straight at the stop ([Guidance](guidance.md#the-arrow)).
 - The ground path factor still applies wherever Shortest Path Forever has no answer: inside
   dungeons, before a walk is measured, or where it finds no way on foot.
 - Shortest Path Forever doesn't answer during combat. Measuring carries on when combat ends.

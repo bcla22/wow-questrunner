@@ -20,6 +20,8 @@ local LIVE_MOVE = 25       -- yd moved since the live path was asked for before 
 local LIVE_GAP = 3         -- s between live path requests
 local LIVE_FAILED_GAP = 15 -- s before asking again for a live path SPF could not find
 local AHEAD = 12           -- yd: a bend this close counts as reached
+local AIM_REACH = 70       -- yd along the path the arrow looks ahead
+local AIM_SLACK = 8        -- yd the straight line to the arrow's aim may leave the path by
 local SHORT = 30           -- yd: a target this close needs no path
 Walks.REFINE_REASON = "walking paths"
 
@@ -475,16 +477,36 @@ function Walks.LivePath(target)
     return live.points
 end
 
----The live path's next bend ahead, the yards left along the path and the bend's index. A nil bend
----means head straight for target. px, py, pinst: your position, when the caller has it.
----@return table? bend, number? yards, integer? index
-function Walks.Steer(target, px, py, pinst)
+-- The live path toward target and PathProgress's answer for where you are, unless you're far off it.
+local function whereOnPath(target, px, py, pinst)
     local pts = Walks.LivePath(target)
     if not pts then return nil end
     if not px then px, py, pinst = ns.HBD:GetPlayerWorldPosition() end
     if not px or pinst ~= target.inst then return nil end
-    local off, idx, _, _, remaining = ns.Util.PathProgress(pts, px, py)
+    local off, idx, sx, sy, remaining = ns.Util.PathProgress(pts, px, py)
     if not off or off > OFF_PATH * 2 then return nil end
+    return pts, px, py, idx, sx, sy, remaining
+end
+
+---Where the arrow points on the way to target, and the yards left along the path. Unlike Steer's
+---bends this moves along smoothly. nil means head straight for target.
+---@return number? x, number? y, number? yards
+function Walks.Aim(target, px, py, pinst)
+    local pts, _, _, idx, sx, sy, remaining = whereOnPath(target, px, py, pinst)
+    if not pts or remaining <= AHEAD then return nil end
+    local x, y, atEnd = ns.Util.PathAim(pts, idx, sx, sy, AIM_REACH, AIM_SLACK, AHEAD)
+    -- The path can end a little beside the stop, at the nearest ground SPF knows.
+    if atEnd then x, y = target.x, target.y end
+    return x, y, remaining
+end
+
+---The live path's next bend ahead, the yards left along the path and the bend's index. A nil bend
+---means head straight for target. px, py, pinst: your position, when the caller has it.
+---@return table? bend, number? yards, integer? index
+function Walks.Steer(target, px, py, pinst)
+    local pts, idx, remaining, _
+    pts, px, py, idx, _, _, remaining = whereOnPath(target, px, py, pinst)
+    if not pts then return nil end
     for j = ns.Util.PathAhead(pts, px, py, idx), #pts - 1 do
         local b = pts[j]
         local dx, dy = b.x - px, b.y - py
