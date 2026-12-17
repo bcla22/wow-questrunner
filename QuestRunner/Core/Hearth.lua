@@ -10,8 +10,8 @@ local HEARTHSTONE_SPELL = 8690
 -- Marks a place learned by seeing the teleport. Places saved without it may be where the player left from.
 local RECORD_VERSION = 2
 local ARRIVAL_YARDS = 100 -- further than anyone rides between two checks
-local ARRIVAL_CHECK = 0.5 -- seconds
-local ARRIVAL_CHECKS = 120
+local CHECK_EVERY = 0.5 -- seconds
+local MAX_CHECKS = 60 / CHECK_EVERY -- give up after a minute
 
 local GetItemCooldown = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
 local GetItemCount = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -59,14 +59,14 @@ ns.RegisterPlayerEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, _, spellID)
     if arrival then arrival:Cancel() end
     local lastX, lastY, lastInst = ns.HBD:GetPlayerWorldPosition()
     local checks = 0
-    arrival = ns.NewTicker(ARRIVAL_CHECK, function()
+    arrival = ns.NewTicker(CHECK_EVERY, function()
         checks = checks + 1
         local x, y, inst = ns.HBD:GetPlayerWorldPosition()
         -- No last position: the hearth was cast inside an instance.
         local jumped = x and (not lastX or inst ~= lastInst
             or (x - lastX) ^ 2 + (y - lastY) ^ 2 > ARRIVAL_YARDS ^ 2)
         if x then lastX, lastY, lastInst = x, y, inst end
-        if not jumped and checks < ARRIVAL_CHECKS then return end
+        if not jumped and checks < MAX_CHECKS then return end
         arrival:Cancel()
         arrival = nil
         -- Never jumped: hearthed from close to home, where nothing new can be told.

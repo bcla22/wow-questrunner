@@ -1301,14 +1301,6 @@ do
     H.player = { x = 700, y = 700, inst = 0 }
     H.Advance(1)
     check(hear("HEARTH_USED") == used + 5 and DB.hearth.x == 700, "hearthing out of a dungeon learns the place")
-    Hearth.DropOutdated()
-    check(DB.hearth, "a place learned by the teleport is kept at login")
-    DB.hearth = { bind = "Razor Hill", x = 1, y = 2, inst = 0 }
-    Hearth.DropOutdated()
-    check(not DB.hearth and H.Printed("Use your hearthstone once"), "a place an older version saved is dropped, and the player told")
-    H.player = { x = 500, y = 500, inst = 1 }
-    H.Fire("HEARTHSTONE_BOUND")
-    H.Advance(0.6)
     H.itemCooldown = { H.now - 60, 3600 }
     _, why = Hearth.GetUsable()
     check(why == "on cooldown (59 min)", "on cooldown: " .. tostring(why))
@@ -1321,7 +1313,12 @@ do
     _, why = Hearth.GetUsable()
     check(why == "off in settings", "switched off: " .. tostring(why))
     S:Set("useHearth", true)
-    G.GetBindLocation, DB.hearth = realBind, nil
+    Hearth.DropOutdated()
+    check(DB.hearth, "a place learned by the teleport is kept at login")
+    DB.hearth = { bind = "Razor Hill", x = 1, y = 2, inst = 0 }
+    Hearth.DropOutdated()
+    check(not DB.hearth and H.Printed("Use your hearthstone once"), "a place an older version saved is dropped, and the player told")
+    G.GetBindLocation = realBind
     H.player = { x = 100, y = 100, inst = 0 }
     Route.Plan("test")
     H.Advance(2.5)
