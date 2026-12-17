@@ -1269,14 +1269,38 @@ do
     check(hear("HEARTH_USED") == used + 1 and h.bind == "Razor Hill" and h.x == 600, "hearthing learns where it went")
     H.Advance(0.5)
     check(Route.current.reason == "hearth used", "and plans again from there: " .. tostring(Route.current.reason))
-    -- To another continent: a loading screen, and the place is read after it.
+    -- A slow teleport: the place the player leaves from is never taken for home, even while riding.
     H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", 8690)
+    for _ = 1, 10 do
+        H.player = { x = H.player.x + 14, y = 620, inst = 0 }
+        H.Advance(1)
+    end
+    check(hear("HEARTH_USED") == used + 1 and DB.hearth == h, "before the teleport, nothing is learned")
+    H.player = { x = 5000, y = 620, inst = 0 }
+    H.Advance(1)
+    check(hear("HEARTH_USED") == used + 2 and DB.hearth.x == 5000, "after a slow teleport, the new place is learned")
+    -- Hearthing from next to home: no jump to see, so the known place stays.
+    h = DB.hearth
+    H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-5", 8690)
+    H.player = { x = 5020, y = 620, inst = 0 }
+    H.Advance(61)
+    check(hear("HEARTH_USED") == used + 3 and DB.hearth == h, "a hearth without a jump ends, and learns nothing")
+    -- To another continent: a loading screen, and the place is read after it.
+    H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-6", 8690)
     H.Advance(0.5)
     H.player = { x = 500, y = 500, inst = 1 }
     H.Fire("PLAYER_ENTERING_WORLD")
     H.Advance(4)
-    check(hear("HEARTH_USED") == used + 2 and DB.hearth.inst == 1, "hearthing across a loading screen learns it once")
+    check(hear("HEARTH_USED") == used + 4 and DB.hearth.inst == 1, "hearthing across a loading screen learns it once")
     check(Hearth.GetUsable() == DB.hearth, "usable where it was learned")
+    -- Out of a dungeon, where there is no position.
+    H.player = { inst = 36 }
+    H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-7", 8690)
+    H.Advance(5)
+    check(hear("HEARTH_USED") == used + 4, "still inside, the hearth isn't over")
+    H.player = { x = 700, y = 700, inst = 0 }
+    H.Advance(1)
+    check(hear("HEARTH_USED") == used + 5 and DB.hearth.x == 700, "hearthing out of a dungeon learns the place")
     H.itemCooldown = { H.now - 60, 3600 }
     _, why = Hearth.GetUsable()
     check(why == "on cooldown (59 min)", "on cooldown: " .. tostring(why))
@@ -1289,7 +1313,12 @@ do
     _, why = Hearth.GetUsable()
     check(why == "off in settings", "switched off: " .. tostring(why))
     S:Set("useHearth", true)
-    G.GetBindLocation, DB.hearth = realBind, nil
+    Hearth.DropOutdated()
+    check(DB.hearth, "a place learned by the teleport is kept at login")
+    DB.hearth = { bind = "Razor Hill", x = 1, y = 2, inst = 0 }
+    Hearth.DropOutdated()
+    check(not DB.hearth and H.Printed("Use your hearthstone once"), "a place an older version saved is dropped, and the player told")
+    G.GetBindLocation = realBind
     H.player = { x = 100, y = 100, inst = 0 }
     Route.Plan("test")
     H.Advance(2.5)

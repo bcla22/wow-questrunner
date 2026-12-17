@@ -605,6 +605,7 @@ L["that quest is no longer in your quest log."] = true
 L["the NPC"] = true
 L["the dungeon"] = true
 L["the saved list of the game's functions is removed."] = true
+L["the saved place of your hearthstone could be wrong, so it was cleared. Use your hearthstone once, or bind at an inn, so the route knows where it takes you."] = true
 L["this client has no menus; use /qr commands instead."] = true
 L["this quest giver"] = true
 L["this version of Questie works differently from what QuestRunner knows, so no route can be planned. Update QuestRunner, or tell us which Questie version you have."] = true
