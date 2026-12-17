@@ -61,6 +61,7 @@ Which quests go into the route, and how travel between them is priced. In game: 
 | Skip quests unticked in the map's quest log | `respectTracking` | on | on, off | Untick a quest in the world map's quest list to leave it out of the route for now; tick it again to bring it back. |
 | Include finishers on other continents | `crossContinent` | on | on, off |  |
 | Include finishers inside dungeons (routes to the entrance) | `includeDungeons` | on | on, off |  |
+| Only stops in the zone you're in | `currentZoneOnly` | off | on, off | Leaves turn-ins and objectives in other zones out of the route, and follows you when you change zone. Stops for a dungeon you prepare for or a zone you quest in always stay. |
 
 ### Route planning: Open quest objectives
 
@@ -84,7 +85,7 @@ Which quests go into the route, and how travel between them is priced. In game: 
 |---|---|---|---|---|
 | Quest levels above yours | `zoneAbove` | 2 | 0 to 10, steps of 1 | While you quest in a zone, the route picks up its quests up to this many levels above yours. |
 | Quest levels below yours | `zoneBelow` | `green` | `green`: Down to grey quests (the game's own line)<br>`3`: Up to 3 levels below<br>`5`: Up to 5 levels below<br>`10`: Up to 10 levels below<br>`all`: Any level, grey quests too | While you quest in a zone, the lowest quests the route still picks up. Grey quests give little experience. |
-| Only that zone's quests while questing in a zone | `zoneOnly` | off | on, off | While you quest in a zone, the route leaves out your other turn-ins and objectives. They come back when you stop. |
+| Only quests given in that zone while questing in a zone | `zoneOnly` | off | on, off | While you quest in a zone, the route leaves out quests given anywhere else. They come back when you stop. |
 
 ### Route planning: Travel
 

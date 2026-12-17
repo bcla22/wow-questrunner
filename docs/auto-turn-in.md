@@ -25,7 +25,7 @@ a loop.
 
 | Choice | Turns in |
 |---|---|
-| **Only quests in the route** (`route`, default) | Quests that are in the current route |
+| **Only quests in the route** (`route`, default) | Quests that are in the current route, and those left out only because their stops are in [another zone](route-planning.md#only-the-zone-youre-in) |
 | **Any completed quest** (`any`) | Every completed quest the NPC takes, routed or not |
 
 It never auto-completes:

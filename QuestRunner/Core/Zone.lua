@@ -32,6 +32,14 @@ function Zone.Here()
     return map and ns.QuestData.ZoneMap(map)
 end
 
+---The zone you're in, or nil where the map is a whole continent's (at sea) and says nothing.
+function Zone.Standing()
+    local here = Zone.Here()
+    local info = here and C_Map.GetMapInfo and C_Map.GetMapInfo(here)
+    if info and info.mapType and info.mapType < ns.QuestData.ZONE_TYPE then return nil end
+    return here
+end
+
 -- Levels -------------------------------------------------------------------------------------
 
 local function greyRange()
@@ -180,8 +188,8 @@ function Zone.Build(px, py, pinst, player, taken, used)
             local info = ns.Data.questInfo[id]
             local place, whyCode = ns.Stops.Entities(info.npcStarters, info.objectStarters, pinst)
             local cands, near = {}, math.huge
-            for _, c in ipairs(place and place.cands or {}) do
-                if ns.QuestData.ZoneMap(c.map) == z.map and not c.dungeon then
+            for _, c in ipairs(place and ns.Stops.InZone(place.cands, z.map) or {}) do
+                if not c.dungeon then
                     cands[#cands + 1] = c
                     near = math.min(near, dist2(c, px, py, pinst))
                 end

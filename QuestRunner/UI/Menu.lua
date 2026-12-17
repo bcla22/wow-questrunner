@@ -131,7 +131,7 @@ function Menu.ZoneItems()
     for n = def.min, def.max do above[#above + 1] = { value = n, label = n == 0 and L["Up to your level"] or L["Up to %d above yours"]:format(n) } end
     items[#items + 1] = { text = L["Quest levels above yours"], sub = settingRadios("zoneAbove", above) }
     items[#items + 1] = { text = L["Quest levels below yours"], sub = settingRadios("zoneBelow", S.byKey.zoneBelow.choices) }
-    items[#items + 1] = { text = L["Only this zone's quests"],
+    items[#items + 1] = { text = L["Only quests given in this zone"],
         checked = function() return S:Get("zoneOnly") end,
         func = function() S:Set("zoneOnly", not S:Get("zoneOnly")) end }
     if z then
@@ -146,6 +146,8 @@ function Menu.RouteItems()
         { text = "QuestRunner", title = true },
         { text = L["Re-plan the route now"], func = function() ns.Route.Replan("menu") end },
         { text = L["Open quest objectives"], sub = settingRadios("objectives", S.byKey.objectives.choices) },
+        { text = L["Only stops in the zone you're in"], checked = function() return S:Get("currentZoneOnly") end,
+            func = function() S:Set("currentZoneOnly", not S:Get("currentZoneOnly")) end },
         { text = L["Quest in a zone"], sub = Menu.ZoneItems() },
         { text = L["Prepare for a dungeon"], sub = Menu.DungeonItems() },
         { text = L["Compact tracker"], checked = function() return S:Get("trackerCompact") end,

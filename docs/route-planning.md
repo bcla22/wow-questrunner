@@ -73,6 +73,29 @@ under the stop instead.
   inside a dungeon is routed to the dungeon's entrance. The stop's tooltip says "Inside a
   dungeon: the route goes to the entrance."
 
+## Only the zone you're in
+
+Tick **Only stops in the zone you're in** in the route menu (right-click the tracker title), or
+turn on the setting of the same name (`currentZoneOnly`, off by default), to see just what you can
+do where you are:
+
+- **What stays:** turn-ins and objectives with a place in your zone. A mob that lives in two zones
+  is hunted in this one. A cave or a town inside a zone counts as that zone; a capital city is a
+  zone of its own.
+- **What's left out:** everything elsewhere, even just over the border. A quest with its objectives
+  here and its turn-in in another zone keeps the objectives. A note at the bottom of the tracker
+  counts the quests with stops in other zones; hover it for which and where, click it to route
+  every zone again.
+- **It follows you:** the route is planned again once you've been in another zone for about 5
+  seconds, so walking along a border doesn't keep changing it. Re-planning yourself uses the zone
+  you're in right away.
+- **Goals stay:** the stops for a [dungeon you prepare for](#preparing-for-a-dungeon) and a
+  [zone you quest in](#questing-in-a-zone) are kept wherever they are.
+
+It adds no new quests, and the route is usually slower overall, since a turn-in just over the border
+waits for another trip. To pick up a zone's quests as well, see
+[Questing in a zone](#questing-in-a-zone).
+
 ## Preparing for a dungeon
 
 Before a dungeon run you want every quest for it in your log, and the quests that lead to them
@@ -143,9 +166,11 @@ on join as you hand in the ones before them.
 - **Taken quests are always done.** A quest you took in that zone has its objectives and turn-in
   routed even with objectives set to Turn-ins or Along the way, so nothing you picked up is left
   behind.
-- **Only that zone's quests:** tick **Only this zone's quests** in the zone menu (or turn on
-  **Only that zone's quests while questing in a zone**, `zoneOnly`) to leave your other turn-ins
-  and objectives out until you stop.
+- **Only that zone's quests:** tick **Only quests given in this zone** in the zone menu (or turn on
+  **Only quests given in that zone while questing in a zone**, `zoneOnly`) to leave quests from
+  anywhere else out until you stop. This goes by where a quest was given, so its turn-in may still
+  be in another zone; to go by where the stops are, see
+  [Only the zone you're in](#only-the-zone-youre-in).
 - **A quest giver that doesn't offer a quest:** Questie's data sometimes lists a quest an NPC
   doesn't give on WoW Forever. When you talk to a quest giver on the route and it doesn't offer a
   quest you were sent there for, chat says so and that pickup is left out until you `/reload`.
@@ -172,6 +197,7 @@ QuestRunner plans:
 - when an objective is finished, or a quest is ticked, unticked, abandoned or skipped,
 - when you change continent, step off a boat or zeppelin, land from a flight, or use your
   hearthstone,
+- when you settle in another zone, with **Only stops in the zone you're in** on,
 - when you leave an objective's area without finishing it (it's weighed again from where you
   are),
 - when you learn new flight points, or change a setting that affects the route,

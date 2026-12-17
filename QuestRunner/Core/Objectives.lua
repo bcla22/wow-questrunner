@@ -25,14 +25,21 @@ function Objectives.HasData()
     return ns.QuestData.ready
 end
 
-local function addPoints(out, sp, name, isObject, playerInst, crossContinent, id)
+-- where: { inst = the only continent wanted?, zone = the only zone wanted? }. Spawns in other zones
+-- leave out.elsewhere, the map with the most of them.
+local function addPoints(out, sp, name, isObject, where, id)
     local HBD = ns.HBD
     for map, coords in pairs(sp or {}) do
+        local outside = where.zone and ns.QuestData.ZoneMap(map) ~= where.zone
         for i = 1, #coords - 1, 2 do
             if #out >= MAX_POINTS then return end
             local mx, my = coords[i] / 100, coords[i + 1] / 100
             local x, y, inst = HBD:GetWorldCoordinatesFromZone(mx, my, map)
-            if x and (crossContinent or not playerInst or inst == playerInst) then
+            if x and (not where.inst or inst == where.inst) then
+                if outside then
+                    if #coords > (out.elsewhereN or 0) then out.elsewhere, out.elsewhereN = map, #coords end
+                    break
+                end
                 out[#out + 1] = { x = x, y = y, inst = inst, map = map, mx = mx, my = my, name = name, isObject = isObject,
                     id = id }
             end
@@ -102,10 +109,11 @@ function Objectives.Cluster(points, radius)
     return keep
 end
 
--- od (an objective's data table) -> { ["continent|crossContinent"] = { areas, why } }.
+-- od (an objective's data table) -> { ["continent|zone"] = { areas, why, elsewhere } }.
 local areaCache = setmetatable({}, { __mode = "k" })
 
-local function findAreas(od, playerInst, crossContinent)
+-- areas, or nil and why not, or nil, nil and the map they're on when only other zones have any.
+local function findAreas(od, where)
     local Data = ns.Data
     local code = od[1]
     if code == "r" then return nil, L["reputation objective"] end
@@ -118,9 +126,9 @@ local function findAreas(od, playerInst, crossContinent)
                 anySource = true
                 if e[3] then inDungeon = true end
                 if od[6] == "event" and not e[4] then -- an invisible credit marker: only its place counts
-                    addPoints(points, e[2], nil, true, playerInst, crossContinent)
+                    addPoints(points, e[2], nil, true, where)
                 else
-                    addPoints(points, e[2], e[1], false, playerInst, crossContinent, id)
+                    addPoints(points, e[2], e[1], false, where, id)
                 end
             end
         end
@@ -131,39 +139,39 @@ local function findAreas(od, playerInst, crossContinent)
             if e then
                 anySource = true
                 if e[3] then inDungeon = true end
-                addPoints(points, e[2], e[1], true, playerInst, crossContinent)
+                addPoints(points, e[2], e[1], true, where)
             end
         end
     end
     fromNpcs(od[2] or nil)
     fromObjects(od[3] or nil)
-    if #points == 0 then fromNpcs(od[4] or nil) end -- vendors, when it cannot be looted
+    if #points == 0 and not points.elsewhere then fromNpcs(od[4] or nil) end -- vendors, when it cannot be looted
     if od[5] then
         anySource = true
-        addPoints(points, od[5], nil, true, playerInst, crossContinent)
+        addPoints(points, od[5], nil, true, where)
     end
     if #points == 0 then
+        if points.elsewhere then return nil, nil, points.elsewhere end
         if inDungeon then return nil, L["inside a dungeon"] end
-        if anySource and not crossContinent then return nil, L["on another continent"] end
+        if anySource and where.inst then return nil, L["on another continent"] end
         return nil, L["no known location"]
     end
     return Objectives.Cluster(points, code == "e" and 60 or CLUSTER_RADIUS)
 end
 
-local function objectiveAreas(od, playerInst, crossContinent)
+local function objectiveAreas(od, where)
     local byPlace = areaCache[od]
     if not byPlace then
         byPlace = {}
         areaCache[od] = byPlace
     end
-    local key = crossContinent and "all" or tostring(playerInst)
+    local key = tostring(where.inst) .. "|" .. tostring(where.zone)
     local hit = byPlace[key]
     if not hit then
-        local areas, why = findAreas(od, playerInst, crossContinent)
-        hit = { areas, why }
+        hit = { findAreas(od, where) }
         byPlace[key] = hit
     end
-    return hit[1], hit[2]
+    return hit[1], hit[2], hit[3]
 end
 
 -- The one NPC an objective is about: { name, id|nil (several NPCs can share the name) }, else nil.
@@ -179,9 +187,11 @@ end
 
 ---@param open table[] from QuestLog.GetOpen
 ---@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
+---@param zone number? the only zone (uiMapId) to route in, except for the forced quests
+---@param elsewhere table[] { quest, map } is added for each quest left out because it's in another zone
 ---@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
 ---@return table[] left { quest, text, reason } objectives that cannot be routed
-function Objectives.Build(open, playerInst, force)
+function Objectives.Build(open, playerInst, force, zone, elsewhere)
     local S = ns.Settings
     local groups, left = {}, {}
     if not Objectives.HasData() then
@@ -190,13 +200,16 @@ function Objectives.Build(open, playerInst, force)
         end
         return groups, left
     end
-    local crossContinent = S:Get("crossContinent")
+    local inst = not S:Get("crossContinent") and playerInst or nil
+    local anywhere, inZone = { inst = inst }, { inst = inst, zone = zone }
     local secs = S:Get("objectiveSeconds")
     local skipGroup = S:Get("objectiveSkipGroup")
     for _, q in ipairs(open) do
         maybeYield()
         local data = ns.Data.objectives[q.questID]
-        if skipGroup and q.group and not (force and force[q.questID]) then
+        local forced = force and force[q.questID]
+        local where = forced and anywhere or inZone
+        if skipGroup and q.group and not forced then
             left[#left + 1] = { quest = q, text = q.title, reason = ns.QuestLog.GroupText(q.group) }
         elseif not data then
             left[#left + 1] = { quest = q, text = q.title, reason = L["not in the data"] }
@@ -207,8 +220,8 @@ function Objectives.Build(open, playerInst, force)
                 if not ob.done then
                     local od = data[ob.index]
                     local name = ns.Util.ObjectiveName(ob.text)
-                    local areas, why
-                    if od then areas, why = objectiveAreas(od, playerInst, crossContinent) else why = L["not in the data"] end
+                    local areas, why, otherMap
+                    if od then areas, why, otherMap = objectiveAreas(od, where) else why = L["not in the data"] end
                     if areas and #areas > 0 then
                         local code = od[1]
                         local remaining = math.max(1, (ob.need or 1) - (ob.have or 0))
@@ -221,6 +234,9 @@ function Objectives.Build(open, playerInst, force)
                             cands = areas, isObject = allObjects, need = ob.need, have = ob.have,
                             work = (code == "e") and EVENT_WORK or remaining * secs,
                         }
+                    elseif otherMap then
+                        missing = missing or L["%s: %s"]:format(name, L["in another zone"])
+                        elsewhere[#elsewhere + 1] = { quest = q, map = otherMap }
                     else
                         missing = missing or L["%s: %s"]:format(name, why or L["no known location"])
                         left[#left + 1] = { quest = q, text = name, reason = why or L["no known location"] }
@@ -231,9 +247,13 @@ function Objectives.Build(open, playerInst, force)
                 g.noTurnin = missing
             else
                 local f, why = ns.Stops.Finisher(q, playerInst)
-                if f then
+                local cands = f and ns.Stops.InZone(f.cands, where.zone)
+                if f and #cands == 0 then
+                    g.noTurnin = L["turn-in: %s"]:format(L["in another zone"])
+                    elsewhere[#elsewhere + 1] = { quest = q, map = f.cands[1].map }
+                elseif f then
                     g.turnin = { kind = "pending", key = "p" .. q.questID, fkey = f.key, name = f.name,
-                        isObject = f.isObject, quests = { q }, cands = f.cands }
+                        isObject = f.isObject, quests = { q }, cands = cands }
                 else
                     g.noTurnin = L["turn-in: %s"]:format(ns.Stops.REASON_TEXT[why] or L["finisher not in the data"])
                 end

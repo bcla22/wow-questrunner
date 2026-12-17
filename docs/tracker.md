@@ -36,7 +36,9 @@ mode lists at most three, and leaves out finished stops.
 
 When the route is finished, the tracker says "All quests turned in." with the run's summary under
 it: "14 quests, 12,400 xp, 1g 20s in 9m 05s (planned 10 min)". If quests are left that the route
-can't take you to, it says "Nothing left the route can take you to; see below." instead.
+can't take you to, it says "Nothing left the route can take you to; see below." instead. With
+**Only stops in the zone you're in** on and quests left elsewhere, it says "No stops in Westfall; see
+below.", and the run goes on in the next zone.
 
 With objectives on **Along the way** and nothing to turn in, the route starts where you stand, so
 every open quest further than the detour limit is left out and the route is empty. Rather than
@@ -79,9 +81,10 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 
 - Re-plan the route now
 - Open quest objectives: Off / Along the way / All open quests
+- Only stops in the zone you're in ([what it does](route-planning.md#only-the-zone-youre-in))
 - Quest in a zone: the zone you're in first, then the zones with quests in your level range,
   lowest first, each a checkbox ("Westfall (10-15): 8 quests"); the level range above and below
-  yours; Only this zone's quests; Stop questing in ...
+  yours; Only quests given in this zone; Stop questing in ...
 - Prepare for a dungeon: the dungeons near your level, lowest first, each a checkbox with its
   level range and the quests you can take ("The Deadmines (17-22): 4 quests"). With two or more
   ticked: the order of their entrances, and Stop preparing for all of them
@@ -116,6 +119,7 @@ objectives switch, without quest names or finished stops. Toggle it from the tit
 | **Not in QuestRunner's quest data** | Questie's data doesn't say who takes these quests | Turn them in yourself (the quest text usually names the NPC). `/qr debug` prints the quest IDs to report. |
 | **Left out of the route** | The finisher is known, but not somewhere the route can go | Hover for the reason. "on another continent": turn on **Include finishers on other continents**. "inside a dungeon": turn on **Include finishers inside dungeons**. "no known location": the data names the NPC but not where it stands, so turn these in yourself. |
 | **Objectives not in route** | Open quests whose objectives were left out, each with a reason ("too far (+7 min)", "elite or group quest", "no known location", ...) | Switch objectives to **All open quests**, raise the detour, or do them yourself |
+| **Only stops in ...** | **Only stops in the zone you're in** is on, and these quests have an objective or turn-in in another zone | Click to route every zone again, or go there |
 | **Unticked in the quest log** | The quest is untracked, and the route leaves unticked quests out | Click to tick it (or **Tick all of them**), or turn off **Skip quests unticked in the map's quest log** |
 | **Skipped by you** | You skipped these from a menu | Click to bring one back, or **Bring them all back** |
 | **Kalimdor flights unknown: open a flight master** | No flight points known on that continent yet | Talk to any flight master there once. See [Travel](travel.md#how-flight-points-are-learned). |
