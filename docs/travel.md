@@ -101,7 +101,8 @@ QuestRunner never guesses where your hearthstone goes. It is used only when **al
 true:
 
 - you have bound at an innkeeper, or arrived somewhere by hearthstone, since installing
-  QuestRunner (that's how it learns the spot);
+  QuestRunner (that's how it learns the spot). Spots saved by version 1.9.0 or older could be
+  wrong, so they are cleared once, with a message in chat;
 - you haven't bound somewhere new since then. If you have, hearth once to teach it the new spot;
 - the hearthstone is in your bags;
 - it's not on cooldown.

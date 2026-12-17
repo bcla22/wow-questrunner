@@ -67,7 +67,8 @@ flowchart LR
    `GOSSIP_SHOW` and `QUEST_GREETING`: a planned pickup the quest giver doesn't offer (by quest id,
    in a list where every quest has one) goes into `Route.notOffered` until `/reload`.
 7. **[`Core/Hearth.lua`](../QuestRunner/Core/Hearth.lua)** says whether the hearthstone can be
-   used now and where it goes.
+   used now and where it goes. After a hearthstone cast it waits for the player's position to jump
+   before saving the place, because the cast succeeds before the teleport.
 8. **[`Core/Solver.lua`](../QuestRunner/Core/Solver.lua)** orders the stops, picks one candidate
    per stop, and places the hearth. It's pure Lua with no game API. See
    [How the solver works](route-solver.md).
