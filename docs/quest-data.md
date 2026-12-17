@@ -35,7 +35,7 @@ The cost: Questie is a hard dependency (`## Dependencies: Questie` in the `.toc`
 3. It registers with `Questie.API.RegisterOnReady`, so reading starts only once Questie has
    loaded and applied its corrections.
 4. When Questie is ready, it imports two Questie internals (see below), marks the data ready,
-   fires `DATA_READY`, and starts the flight master scan.
+   loads the cached flight masters (or starts the scan for them), and fires `DATA_READY`.
 
 Until then `QuestData.ready` is false, every lookup returns `nil`, and `Route.Plan` waits for
 `DATA_READY`.
@@ -108,6 +108,11 @@ Linking flight points to their flight master NPCs (for the target key's flight l
 of every NPC for the flight master flag. It runs in the background after login, 4 ms per frame.
 The result is cached in `QuestRunnerDB.flightMasters`, keyed by QuestieDB version, locale and
 contract version, so it runs again only when one of those changes.
+
+The cached list is loaded before `DATA_READY`, because that message plans a route at once and the
+travel network takes the names when it is built. A scan finishes later and fires
+`FLIGHT_MASTERS_READY`: `Core/Flights.lua` then names the flight points of the network in place, which
+the current route's legs share, and the target key updates without a new plan.
 
 ## Dungeon and zone quests
 

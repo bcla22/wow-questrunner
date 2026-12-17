@@ -508,6 +508,11 @@ ns.On("LOGIN", function()
     end)
 end)
 
+-- Names the nodes in place: the current route's legs share them, so it needs no new plan.
+ns.On("FLIGHT_MASTERS_READY", function()
+    if net then linkFlightMasters(net.nodes) end
+end)
+
 ns.On("SETTING_CHANGED", function(key)
     if key == "flightsAssumeAll" or key == "useFlights" or key == "travelSpeed" or key == "walkFactor" or key == "*" then
         Flights.Invalidate()

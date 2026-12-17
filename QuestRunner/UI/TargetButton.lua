@@ -140,6 +140,7 @@ ns.On("LOGIN", function()
     applySoftInteract()
 end)
 ns.On("ROUTE_UPDATED", TargetButton.Update)
+ns.On("FLIGHT_MASTERS_READY", TargetButton.Update) -- after Flights.lua has named the route's nodes
 ns.On("SETTING_CHANGED", function(key)
     TargetButton.Update()
     if key == "softInteract" or key == "enabled" or key == "*" then

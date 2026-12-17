@@ -106,7 +106,8 @@ dist/  .venv/            local, untracked
   messages are `INIT`, `LOGIN`, `SETTING_CHANGED` (key, value; key `"*"` means everything may
   have changed), `ROUTE_UPDATED` (route or nil; a route that replaced another carries `.change`),
   `PROGRESS_UPDATED`, `OBJECTIVE_DONE` (progress entry), `ROUTE_COMPLETE` (run summary),
-  `FLIGHTS_CHANGED`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
+  `FLIGHTS_CHANGED`, `FLIGHT_MASTERS_READY` (the flight master scan finished), `FLIGHT_STARTED`,
+  `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED` (new
   walking paths, or a new bend for the arrow), `DATA_READY` (the
   quest data can be read), `GOAL_CHANGED` (event `"changed"|"cleared"|"ready"`, state; the dungeon
   goal or the zone goal) and `DUNGEONS_READY` (quests are indexed by dungeon and by zone). UI modules listen for `ROUTE_UPDATED`

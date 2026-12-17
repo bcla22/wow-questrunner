@@ -126,6 +126,7 @@ Modules talk through `ns.On(msg, fn)` and `ns.Fire(msg, ...)` (in
 | `OBJECTIVE_DONE` | `entry` | An objective in the route was completed |
 | `ROUTE_COMPLETE` | `summary` | The route became empty after stops were done |
 | `FLIGHTS_CHANGED` | | New flight points were learned |
+| `FLIGHT_MASTERS_READY` | | The flight master scan finished (not fired when the list comes from its cache, which is loaded before `DATA_READY`) |
 | `FLIGHT_STARTED`, `FLIGHT_LANDED` | | Taxi flight began or ended |
 | `HEARTH_USED` | | The player arrived by hearthstone |
 | `GOAL_CHANGED` | `event, state` | A dungeon was added to or taken off the goal, or a zone picked (`"changed"`), the dungeon goal or the zone goal was cleared (`"cleared"`), or everything for the dungeons is done (`"ready"`, with the goal's state) |

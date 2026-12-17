@@ -350,7 +350,7 @@ end
 local function finishScan(found, key)
     ns.Data.flightMasters = found
     QuestRunnerDB.flightMasters = { key = key, list = found }
-    if ns.Flights then ns.Flights.Invalidate() end
+    ns.Fire("FLIGHT_MASTERS_READY")
     local n = 0
     for _ in pairs(found) do n = n + 1 end
     ns.Debug("flight masters read from Questie:", n)
@@ -617,8 +617,8 @@ local function onQuestieReady()
     QuestData.status, QuestData.problem, QuestData.ready = "ready", nil, true
     dungeonQuests, zoneQuests, zoneLevels = nil, nil, nil
     wipe(kindCache)
+    scanFlightMasters() -- first: DATA_READY plans at once, and the flight legs need the cached names
     ns.Fire("DATA_READY")
-    scanFlightMasters()
     scanQuestIndex()
 end
 
