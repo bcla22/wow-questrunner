@@ -51,7 +51,7 @@ def settings_keys():
     for p in build_docs.load_settings():
         out += [p["name"] if p["key"] != "main" else None, p["desc"]]
         for s in p["sections"]:
-            out.append(s["name"])
+            out += [s["name"], s["empty"]]
             for d in s["defs"]:
                 out += [d["label"], d["tip"]] + [lbl for _, lbl in d["choices"]]
     return [t for t in out if t]

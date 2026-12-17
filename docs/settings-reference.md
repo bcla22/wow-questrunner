@@ -233,6 +233,20 @@ What happens when you talk to a quest finisher. In game: `/qr config turnin`.
 |---|---|---|---|---|
 | Reward choice | `rewardRule` | `vendor` | `vendor`: Highest sell price<br>`upgrade`: Item-level upgrade, else sell price<br>`manual`: I choose (stop at rewards) | *Used only while "Auto turn-in when you talk to a finisher" is on.* |
 
+## Experiments
+
+New features still being tried out. Each is off until you turn it on, and may change, misbehave or go away in a later version. In game: `/qr config experiments`.
+
+### Experiments: All experiments
+
+| Setting | Key | Default | Values | What it does |
+|---|---|---|---|---|
+| Allow experiments | `experiments` | on | on, off | Off switches every experiment below off at once, whatever its own setting says. |
+
+### Experiments: Being tried out
+
+*No experiments to try in this version.*
+
 <!-- END GENERATED -->
 
 ## See also

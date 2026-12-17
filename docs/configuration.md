@@ -19,6 +19,7 @@ route menu. It has a main page and one sub-page per topic:
 | Guidance | `guidance` | The arrow, target key, quest item button, tooltips and nameplates. See [Guidance](guidance.md). |
 | Alerts | `alerts` | On-screen messages, sounds and the run summary. See [Alerts](alerts.md). |
 | Auto turn-in | `turnin` | Turning in at finishers and choosing rewards. See [Auto turn-in](auto-turn-in.md). |
+| Experiments | `experiments` | New features still being tried out, each off until you turn it on. See [Experiments](#experiments). |
 
 <!-- screenshot: images/options.png (the Route planning options page) -->
 
@@ -71,6 +72,21 @@ character knows, its hearthstone location, and whether its first-login tips were
 on, and the shared account settings otherwise. Resetting doesn't forget learned flight points or
 the hearth location. To clear those too, delete the `QuestRunner.lua` saved variable files: see
 [Installation](installation.md#where-settings-are-saved).
+
+## Experiments
+
+New features sometimes ship as **experiments** first, so they can be tried in real play before
+everyone gets them. Each one is a switch on the **Experiments** page (`/qr config experiments`),
+and each is off until you turn it on. An experiment can change, misbehave or be removed in a later
+version. If it works out, it moves to its normal page as an ordinary setting, and stays on for you
+if you had turned it on.
+
+**Allow experiments** (`experiments`) at the top of the page turns every experiment off at once,
+without forgetting which ones you picked. Try that first if something odd starts after you turn an
+experiment on. `/qr get experiments` lists them all, and `/qr debug` and `/qr report` say which
+are on, so please keep that line when you report a problem.
+
+When a version has nothing to try, the page says so.
 
 ## Turning QuestRunner off
 

@@ -198,8 +198,15 @@ local function dumpRoute()
 end
 
 
+local function experimentsLine()
+    local on = ns.Settings:ActiveExperiments()
+    ns.Print("experiments on: " .. (#on > 0 and table.concat(on, ", ") or "none")
+        .. (ns.Settings:Get("experiments") and "" or " (all switched off)"))
+end
+
 local function debugDump()
     dumpRoute()
+    experimentsLine()
     ns.MapLines.Diagnose()
     ns.Walks.Diagnose()
 end

@@ -171,6 +171,12 @@ local function fillPage(frame, p, isMain)
             Panel.widgets[d.key] = w
             y = y - h
         end
+        if #sec.defs == 0 and sec.empty then
+            local note = content:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+            note:SetPoint("TOPLEFT", 20, y - 4)
+            note:SetText(sec.empty)
+            y = y - 24
+        end
         -- The main page lists the other pages after its first section.
         if isMain and si == 1 then
             header(L["Pages"])

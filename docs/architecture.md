@@ -92,6 +92,34 @@ So a new setting needs only its `def` and a `make docs`. Read values with `S:Get
 `S:On(key)` (which is true only when the addon is also enabled). React to `SETTING_CHANGED`, so
 changes apply without a reload. Stored values that no longer validate are dropped at load.
 
+### Experiments
+
+An experiment is a feature that ships switched off, for players to opt into while it's tried out.
+Declare it in `Core/Settings.lua` under the Experiments page's "Being tried out" section:
+
+```lua
+experiment({ key = "smartRest", label = "Plan rest stops", tip = "What it does, for players." })
+```
+
+That makes an on/off setting, off by default, under the **Allow experiments** master switch
+(`experiments`), with its widget, `/qr set` key, settings reference row and `/qr debug` line. In
+code, read it only with `S:Experiment(key)`: true when the experiment, the master switch and the
+addon are all on. React to changes with `S:Affects(key, "smartRest")` in a `SETTING_CHANGED`
+listener, which is true for the experiment's own key, the master switch, `enabled` and `"*"`.
+`S:Experiment` raises an error for a key that isn't an experiment, so a call left behind after the
+experiment graduates or is removed fails in `make test` instead of quietly reading the wrong thing.
+
+- **Testing:** the end-to-end test runs every declared experiment through "every setting can be
+  set". Add a scenario that turns yours on and checks what it does.
+- **Graduating:** move its `def` to its real page as an ordinary setting, *keeping the key*, so
+  players who opted in stay in. Set the default you want, and change `S:Experiment(key)` to
+  `S:On(key)`.
+- **Removing:** delete the declaration and the code. Saved values for keys that no longer exist are
+  dropped at load.
+
+Commit an experiment as `feat(<area>): ... (experiment)`, so the release notes tell players
+where to switch it on.
+
 ## Text and languages
 
 Player-facing text goes through `ns.L`, keyed by the English text, with one file per language in
