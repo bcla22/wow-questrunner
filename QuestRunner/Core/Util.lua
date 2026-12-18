@@ -386,6 +386,31 @@ function Util.FindByName(list, text)
     return found
 end
 
+-- The level a mob turns grey at, and the levels below the player that take its XP to nothing
+-- (the Classic tables, which Forever's content follows).
+local function greyLevel(pl)
+    if pl <= 5 then return 0 end
+    if pl <= 39 then return pl - floor(pl / 10) - 5 end
+    if pl <= 59 then return pl - floor(pl / 5) - 1 end
+    return pl - 9
+end
+
+local ZERO_DIFF = { { 7, 5 }, { 9, 6 }, { 11, 7 }, { 15, 8 }, { 19, 9 }, { 29, 11 }, { 39, 12 }, { 44, 13 },
+    { 49, 14 }, { 54, 15 }, { 59, 16 } }
+
+---XP for killing a normal mob of mobLevel at playerLevel, rested XP aside.
+function Util.MobXP(mobLevel, playerLevel)
+    local pl, ml = playerLevel, mobLevel
+    local base = pl * 5 + 45
+    if ml >= pl then return floor(base * (1 + 0.05 * min(ml - pl, 4))) end
+    if ml <= greyLevel(pl) then return 0 end
+    local zd = 17
+    for _, row in ipairs(ZERO_DIFF) do
+        if pl <= row[1] then zd = row[2]; break end
+    end
+    return max(0, floor(base * (1 - (pl - ml) / zd)))
+end
+
 function Util.Thin(list, n)
     if #list <= n then return list end
     local out = {}

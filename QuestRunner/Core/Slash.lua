@@ -147,6 +147,10 @@ local function dumpRoute()
         if st.kind == "objective" then
             titles[1] = ("objective %d of %s [%d], %s area of %d spawns, r %d yd"):format(st.objIndex, st.quest.title,
                 st.quest.questID, c.name or "?", c.count or 1, c.radius or 0)
+            if st.xpPerMin then
+                titles[1] = titles[1] .. (", %s XP/min"):format(ns.Util.Number(st.xpPerMin))
+                    .. (st.chainName and (", for %s +%s XP"):format(st.chainName, ns.Util.Number(st.chainXp)) or "")
+            end
         end
         for _, q in ipairs(st.quests) do
             titles[#titles + 1] = q.title .. " [" .. q.questID .. "]" .. (q.objectives and " (after its objectives)" or "")
@@ -190,6 +194,11 @@ local function dumpRoute()
     for _, s in ipairs(r.skipped or {}) do ns.Print("skipped:", s.quest.title, "[" .. s.quest.questID .. "] -", s.reason) end
     ns.Print(("objectives: %s%s"):format(ns.Settings:Describe("objectives"),
         ns.Objectives.HasData() and "" or " - quest data not loaded yet"))
+    if ns.Settings:Experiment("xpWeighting") then
+        ns.Print(("xp: open quests average %s, Questie quest XP %s"):format(
+            r.xpAverage and ns.Util.Number(r.xpAverage) .. " XP/min" or "n/a",
+            ns.QuestData.HasQuestXP() and "found" or "not found"))
+    end
     for _, l in ipairs(r.objLeft or {}) do
         ns.Print("objective not in route:", l.quest.title, "[" .. l.quest.questID .. "]",
             l.text ~= l.quest.title and ("(" .. l.text .. ")") or "", "-", l.reason)

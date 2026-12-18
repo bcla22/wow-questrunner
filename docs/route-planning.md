@@ -35,7 +35,7 @@ right-click menu:
 
 | Mode | What happens |
 |---|---|
-| **Along the way** (`along`, default) | QuestRunner first plans the turn-ins alone, then tries each open quest, cheapest first. A quest joins when fitting in its objectives and turn-in adds at most **Most detour per quest** minutes of travel (default 3). If the turn-in is too far but the objectives alone fit, the objectives join and the turn-in comes later, once the quest is done. Quests turned down are listed as "too far (+N min)". |
+| **Along the way** (`along`, default) | QuestRunner first plans the turn-ins alone, then tries each open quest, cheapest first. A quest joins when fitting in its objectives and turn-in adds at most **Most detour per quest** minutes of travel (default 3). If the turn-in is too far but the objectives alone fit, the objectives join and the turn-in comes later, once the quest is done. Quests turned down are listed as "too far (+N min)". With the [Pick Along the way quests by XP](#picking-along-the-way-quests-by-xp) experiment on, XP per minute decides which quests join instead. |
 | **All open quests** (`all`) | Every open quest with a known location joins, however far away. |
 | **Off** (`off`) | Only quests ready to turn in. |
 
@@ -50,6 +50,46 @@ dungeon, raid or PvP, or that suggest a group of two or more. Quests that lead t
 > [!TIP]
 > Hover an objective stop in the tracker to see why it's in the route, for example "In the route
 > because it adds only about 2 min of travel."
+
+### Picking Along the way quests by XP
+
+**Pick Along the way quests by XP** (`xpWeighting`) is an [experiment](configuration.md#experiments):
+switch it on from the Experiments page (`/qr config experiments`). It changes only which open
+quests **Along the way** adds to the route. The order of the stops is still the fastest way round,
+turn-ins are always included, and **All open quests** and **Turn-ins** work as before.
+
+Instead of a fixed detour limit, each open quest is valued by the XP it gives per minute of the
+time it adds, and the poor ones for their time are left out:
+
+- **XP** is the quest's reward, plus the kills its objectives need (at the level of the mobs,
+  against yours; an item that mobs drop counts one kill each), plus the
+  [quests it leads to](#follow-up-quests).
+- **Time** is the travel it adds to the route plus doing its objectives (from **Seconds per kill or
+  item**).
+- The **average** is over your open quests with objectives within 15 minutes of travel, including
+  the ones a [dungeon](#preparing-for-a-dungeon) or [zone goal](#questing-in-a-zone) always routes.
+  Quests further away would drag it down with their long travel, so they only count when no quest
+  is that close. Comparing
+  quests with each other, not with your past play, means the same quest log in the same place
+  gives the same route.
+- **Within your detour limit** (**Most detour per quest**), a quest joins unless it gives under half
+  the average. **Beyond it**, up to 15 minutes of travel, it joins only if it beats the average, so
+  a long detour has to be worth it.
+- Quests best for their time are tried first. With no other quest to compare with, the detour limit
+  decides as usual.
+
+#### Follow-up quests
+
+A quest that gives little XP but leads to a rich one nearby joins for it: QuestRunner prices the
+quest together with up to three of the quests that follow it (their XP from Questie), and takes
+the best. The follow-up itself joins the route once you've picked it up. Follow-ups you can't take
+yet (too high, for another race or class, elite or group, a dungeon) aren't counted.
+
+Quests without XP, and every quest at the level cap, follow the detour limit as before. Quests
+turned down say "little XP for the time: N XP/min, while your open quests average M", or "too far
+for its XP" beyond the detour limit. The stop tooltip says how much XP per minute a quest gives, or
+which follow-up it leads to, and `/qr debug` shows each routed quest's XP per minute and the
+average.
 
 ## Leaving quests out
 

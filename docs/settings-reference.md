@@ -245,7 +245,9 @@ New features still being tried out. Each is off until you turn it on, and may ch
 
 ### Experiments: Turn experiments on or off
 
-*No experiments to try in this version.*
+| Setting | Key | Default | Values | What it does |
+|---|---|---|---|---|
+| Pick Along the way quests by XP | `xpWeighting` | off | on, off | Along the way only: open quests are compared by the XP they give for their time. Within your detour limit a quest joins unless it gives under half the average of your open quests; beyond it, up to 15 minutes, only if it beats the average. XP counts the reward, the kills and the quests it leads to; time counts the travel it adds and doing its objectives. The route's order is still the fastest way round, and turn-ins and goal quests are always included. With nothing to compare, or no XP, the detour limit decides as usual. *Used only while "Allow experiments" is on.* |
 
 <!-- END GENERATED -->
 

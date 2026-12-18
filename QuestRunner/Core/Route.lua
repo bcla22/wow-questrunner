@@ -312,7 +312,7 @@ local function buildResult(plan, input, legs, total, method, objLeft)
         legs = out, total = total, method = method, unknown = plan.unknown, skipped = plan.skipped,
         hearth = input.hearth, hearthWhy = input.hearthWhy, start = input.start,
         reason = plan.reason, quiet = plan.quiet, plannedAt = GetTime(), mode = plan.mode,
-        hidden = plan.only and {} or plan.hidden, openHidden = plan.openHidden, objLeft = objLeft or {},
+        hidden = plan.only and {} or plan.hidden, openHidden = plan.openHidden, objLeft = objLeft or {}, xpAverage = input.xpAverage,
         fixedFirstKey = plan.fixedFirstKey, goal = plan.goal, zone = plan.zone,
         onlyZone = plan.onlyZone and ns.Zone.Name(plan.onlyZone), elsewhere = elsewhereQuests(plan.elsewhere),
     }
@@ -526,6 +526,7 @@ local function withObjectives(plan, chosen)
         for _, st in ipairs(c.stops) do
             local copy = copyOf(st)
             copy.detour = c.detour
+            copy.xpPerMin, copy.chainXp, copy.chainName = c.xpPerMin, c.chainXp, c.chainName
             copy.chosenBy = c.forced and "goal" or plan.mode
             if c.forced then
                 local area = plan.goal and plan.goal.questFor[c.group.quest.questID]
@@ -556,7 +557,8 @@ local function solve(plan, input)
     if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
     if #groups == 0 then return input, legs, total, method, objLeft end
 
-    local chosen, turnedDown = ns.Objectives.Select(input, legs, groups, plan.mode, S:Get("objectiveDetour") * 60, plan.force)
+    local chosen, turnedDown, xpAverage = ns.Objectives.Select(input, legs, groups, plan.mode, S:Get("objectiveDetour") * 60, plan.force)
+    input.xpAverage = xpAverage
     for _, l in ipairs(turnedDown) do objLeft[#objLeft + 1] = l end
     if #chosen == 0 then return input, legs, total, method, objLeft end
 
@@ -1076,7 +1078,7 @@ ns.On("HEARTH_USED", function()
 end)
 
 ns.On("SETTING_CHANGED", function(key)
-    if not REPLAN_KEYS[key] then return end
+    if not (REPLAN_KEYS[key] or S:Affects(key, "xpWeighting")) then return end
     if not S:Get("enabled") then Route.Clear(); return end
     if Route.current or S:Get("autoPlan") then Route.Plan("settings changed") end
 end)

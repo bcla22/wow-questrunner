@@ -213,5 +213,13 @@ do
     eq(Util.ObjectiveName(nil), "?", "no text")
 end
 
+eq(Util.MobXP(30, 30), 195, "same level: level x 5 + 45")
+eq(Util.MobXP(32, 30), 214, "higher: +5% a level")
+eq(Util.MobXP(40, 30), 234, "higher counts at most four levels")
+eq(Util.MobXP(25, 30), 113, "lower: less, by the zero-difference table")
+eq(Util.MobXP(22, 30), 0, "grey: nothing")
+eq(Util.MobXP(3, 5), 42, "low levels have no grey mobs")
+eq(Util.MobXP(51, 60), 0, "at 60, nine levels below is grey")
+
 print(("util: %d checks, %d failures"):format(checks, failures))
 return failures

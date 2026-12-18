@@ -21,7 +21,9 @@ end
 local FQ = {
     quests = {
         [1] = { finishedBy = { { 100 } } }, [2] = { finishedBy = { { 100 } } }, [3] = { finishedBy = { { 101 } } },
-        [4] = { finishedBy = { { 102 } }, objectives = { { { 200 } } } },
+        [4] = { name = "Murloc Trouble", finishedBy = { { 102 } }, objectives = { { { 200 } } }, nextQuestInChain = 80 },
+        -- 4's follow-up, from the same NPC: only weighed by XP, from Questie's QuestXP.
+        [80] = { name = "Murloc Chief", startedBy = { { 102 } }, finishedBy = { { 102 } }, requiredLevel = 20, objectives = { { { 200 } } } },
         [5] = { finishedBy = { { 103 } } },
         -- The dungeon goal: dungeon area 99 ("Test Depths"). 40 leads to 41; 42 can be taken now;
         -- 43 is above the player's level, 44 starts from an item, Questie says no to 46.
@@ -59,7 +61,7 @@ local FQ = {
         [101] = { name = "Guard Thomas", friendlyToFaction = "A", spawns = { [12] = { { 88, 88 } } } },
         [102] = { name = "Farmer Ray", friendlyToFaction = "A", spawns = { [12] = { { 25, 25 } } } },
         [103] = { name = "Kalimdor Scout", friendlyToFaction = "AH", spawns = { [14] = { { 50, 50 } } } },
-        [200] = { name = "Murloc Forager", spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
+        [200] = { name = "Murloc Forager", minLevel = 28, maxLevel = 29, spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
         [300] = { name = "Gryphon Master Test", friendlyToFaction = "A", npcFlags = 8192 + 2, spawns = { [12] = { { 49.6, 50.4 } } } },
         [301] = { name = "Far Point Flier", friendlyToFaction = "A", npcFlags = 8192, spawns = { [12] = { { 88.1, 88.1 } } } },
         [110] = { name = "Crypt Warden", friendlyToFaction = "A", spawns = { [12] = { { 60, 40 } } } },
@@ -72,7 +74,7 @@ local FQ = {
         [123] = { name = "Horde Agent", friendlyToFaction = "H", spawns = { [12] = { { 46, 56 } } } },
         [124] = { name = "Foreman Pick", friendlyToFaction = "A", spawns = { [13] = { { 50, 50 } } } },
         [125] = { name = "Patroller", friendlyToFaction = "A", waypoints = { [14] = { { { 50, 50 }, { 51, 51 } } } } },
-        [202] = { name = "Gnoll", spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
+        [202] = { name = "Gnoll", minLevel = 30, maxLevel = 31, spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
     },
     objects = {}, items = {},
 }
@@ -129,6 +131,8 @@ local modules = {
     },
     QuestieDB = { IsDoable = function(id) return id ~= 46 end,
         IsRepeatable = function(id) return id == 64 end, IsGroupQuest = function(id) return id == 65 end },
+    QuestXP = { db = {}, xp = { [80] = 20000 },
+        GetQuestLogRewardXP = function(self, id) return self.xp[id] or 0 end },
     AutoQuesting = { private = { disallowedNPCs = { [666] = true }, disallowedQuests = { accept = {}, turnIn = { [777] = true } } } },
 }
 G.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
@@ -3289,6 +3293,170 @@ do
     check(not pcall(function() L["no route."] = "x" end), "ns.L can't be written to")
 end
 noErrors("translations")
+
+-- The xpWeighting experiment, picking Along the way quests by XP: a quest's value is its reward, its
+-- kills and its follow-ups for the travel and work it adds, and it joins unless it's under half the
+-- average of the open quests in reach. Off (the default, or under the master switch), nothing changes.
+do
+    local wasQuests = H.quests
+    local QL = ns.QuestLog
+    local function objectiveLeg(id)
+        for _, leg in ipairs(Route.current.legs) do
+            if leg.stop.kind == "objective" and leg.stop.quest.questID == id then return leg end
+        end
+    end
+    local function leftReason(id)
+        for _, l in ipairs(Route.current.objLeft or {}) do if l.quest.questID == id then return l.reason end end
+    end
+    local function tooltip(leg)
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
+        return table.concat(G.GameTooltip._lines or {}, "\n")
+    end
+    local function replan()
+        QL.ClearRewardCache()
+        Route.Replan("test")
+        H.Advance(1)
+    end
+    -- Murloc Trouble: 900 XP and eight kills of level-28 murlocs. Gnoll Menace: 5,000 XP for one
+    -- gnoll close by. Next to the gnolls, the murlocs are poor for their time.
+    H.quests = {}
+    H.player, H.mapID = { x = 500, y = 500, inst = 0 }, nil
+    take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(4).xp, H.QuestByID(60).xp = 900, 5000
+    local questXP = modules.QuestXP.xp
+    modules.QuestXP.xp = {} -- no follow-up XP yet
+    S:Set("objectives", "along")
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+    local leg = objectiveLeg(4)
+    check(not S:Experiment("xpWeighting") and leg and objectiveLeg(60) and leg.stop.xpPerMin == nil,
+        "experiment off: the detour limit lets both quests in, as before")
+    local mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(not H.Printed("xp: open quests average", mark), "experiment off: /qr debug has no XP line")
+
+    S:Set("xpWeighting", true)
+    H.Advance(1)
+    -- 900 XP plus eight kills of 162 over the travel and four minutes of killing: 398 XP a minute.
+    local reason = leftReason(4) or ""
+    check(not objectiveLeg(4) and reason:find("little XP for the time: 398 XP/min", 1, true) and reason:find("average"),
+        "turning the experiment on plans again, and the poor quest stays out: " .. reason)
+    leg = objectiveLeg(60)
+    check(leg and leg.stop.xpPerMin and Route.current.xpAverage and leg.stop.xpPerMin > Route.current.xpAverage,
+        "the rich quest joins with its XP per minute: " .. tostring(leg and leg.stop.xpPerMin))
+    check(leg and tooltip(leg):find("while your open quests average", 1, true), "its tooltip says why")
+    mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp: open quests average [%d,]+ XP/min", mark),
+        "/qr debug names the experiment and the average")
+    check(H.Printed("objective 1 of Gnoll Menace %[60%].-, [%d,]+ XP/min", mark), "/qr debug gives a routed quest's XP per minute")
+    replan()
+    check(not objectiveLeg(4) and objectiveLeg(60), "the same log in the same place plans the same")
+
+    S:Set("experiments", false)
+    H.Advance(1)
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "the master switch turns it off and plans again")
+    S:Set("experiments", true)
+    H.Advance(1)
+
+    -- A poor quest with a rich follow-up nearby joins for it.
+    modules.QuestXP.xp = questXP
+    replan()
+    leg = objectiveLeg(4)
+    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp == 20000 + 4 * ns.Util.MobXP(28, 30),
+        "a poor quest joins for its follow-up, its reward and kills: " .. tostring(leg and leg.stop.chainXp))
+    check(leg and tooltip(leg):find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up")
+    mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("Murloc Trouble %[4%].-XP/min, for Murloc Chief %+[%d,]+ XP", mark), "/qr debug names the follow-up too")
+    modules.QuestXP.xp = {}
+
+    -- Beyond the detour limit a quest must beat the average, not half of it. At 2,600 XP it's about
+    -- 700 XP a minute against an average near 1,270: in at 3 minutes' detour, out at 1.
+    H.QuestByID(4).xp = 2600
+    replan()
+    check(objectiveLeg(4), "within the detour limit, half the average is enough")
+    S:Set("objectiveDetour", 1)
+    H.Advance(1)
+    reason = leftReason(4) or ""
+    check(not objectiveLeg(4) and reason:find("too far for its XP", 1, true), "beyond it, the average must be beaten: " .. reason)
+    S:Set("objectiveDetour", 3)
+    H.QuestByID(4).xp = 900
+
+    -- A quest past the cap doesn't count toward the average: its long travel would drag it down.
+    local nearAverage
+    -- Across the sea (Durotar), with the crossing made slow for this check.
+    local fallback, crossing, flights, hearth = Route.CONTINENT_COST, ns.Flights.CROSSING, S:Get("useFlights"), S:Get("useHearth")
+    Route.CONTINENT_COST, ns.Flights.CROSSING = 1000, 1000
+    S:Set("useFlights", false)
+    S:Set("useHearth", false)
+    replan()
+    nearAverage = Route.current.xpAverage
+    FQ.npcs[205] = { name = "Distant Raptor", minLevel = 30, maxLevel = 30, spawns = { [14] = { { 50, 50 } } } }
+    FQ.quests[63] = { name = "Distant Hunt", finishedBy = { { 120 } }, objectives = { { { 205 } } } }
+    take(63, "Distant Hunt", { { text = "Distant Raptor slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(63).xp = 5000
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+    check(not objectiveLeg(63) and (leftReason(63) or ""):find("too far") and nearAverage
+        and math.abs(Route.current.xpAverage - nearAverage) < 0.01,
+        ("a quest past the cap leaves the average alone: %s, %s vs %s"):format(tostring((leftReason(63))),
+            tostring(Route.current.xpAverage), tostring(nearAverage)))
+    -- With every quest past the cap, the average is over all of them rather than none.
+    H.player = { x = 500, y = 90000, inst = 0 }
+    replan()
+    check(Route.current.xpAverage and Route.current.xpAverage > 0 and not objectiveLeg(4) and not objectiveLeg(60),
+        "every quest far: an average still, and all too far: " .. tostring(Route.current.xpAverage))
+    H.player = { x = 500, y = 500, inst = 0 }
+    drop(63)
+    FQ.quests[63], FQ.npcs[205] = nil, nil
+    Route.CONTINENT_COST, ns.Flights.CROSSING = fallback, crossing
+    S:Set("useFlights", flights)
+    S:Set("useHearth", hearth)
+    H.Fire("QUEST_LOG_UPDATE")
+
+    -- On its own, with nothing to compare, a quest follows the detour limit; far away, too far.
+    drop(60)
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin and not Route.current.xpAverage,
+        "with nothing to compare, the detour limit decides")
+    H.player = { x = 500, y = 90000, inst = 0 }
+    replan()
+    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too far"), "too far is still too far: " .. tostring(leftReason(4)))
+    H.player = { x = 500, y = 500, inst = 0 }
+
+    -- A zone goal's quests are always routed, and count toward the average: the poor quest next to
+    -- them stays out even though it's the only one weighed.
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(60).xp = 5000
+    H.Fire("QUEST_LOG_UPDATE")
+    ns.Zone.Start(1429)
+    H.Advance(2)
+    replan()
+    reason = leftReason(4) or ""
+    check(objectiveLeg(60) and not objectiveLeg(4) and reason:find("little XP for the time", 1, true) and Route.current.xpAverage,
+        "goal quests count toward the average: " .. reason)
+    G.QuestRunnerCharDB.zone, ns.Zone.state = nil, nil
+    drop(60)
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+
+    -- At the level cap nothing gives XP: the detour limit decides.
+    H.level, H.QuestByID(4).xp = 60, 0
+    replan()
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "without XP, the detour limit decides")
+    H.level = nil
+
+    modules.QuestXP.xp = questXP
+    S:Set("xpWeighting", false)
+    H.quests = wasQuests
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    noErrors("weighing by XP")
+end
 
 -- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
 do

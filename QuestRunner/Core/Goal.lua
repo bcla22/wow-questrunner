@@ -90,9 +90,14 @@ local function earlierDone(info)
     return true
 end
 
+---For this player once its earlier quests are done: race and class, no exclusive quest taken.
+function Goal.ForPlayer(player, info)
+    return forPlayer(info, player.race, player.class) and not exclusiveTaken(player, info)
+end
+
 ---Open to this player now, levels aside: race and class, no exclusive quest taken, earlier quests done.
 function Goal.OpenTo(player, info)
-    return forPlayer(info, player.race, player.class) and not exclusiveTaken(player, info) and earlierDone(info)
+    return Goal.ForPlayer(player, info) and earlierDone(info)
 end
 
 -- Reasons -------------------------------------------------------------------------------------

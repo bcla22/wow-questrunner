@@ -79,11 +79,6 @@ local function friendlyGiver(info)
     return false
 end
 
--- A kind of quest the zone goal leaves out.
-local function excluded(kinds)
-    return kinds.repeatable or kinds.dungeon or kinds.raid or kinds.pvp
-        or (kinds.group and ns.Settings:Get("objectiveSkipGroup"))
-end
 
 -- Why a quest is left out, as a Goal reason, or nil if it can be taken now. A quest that isn't for
 -- you (another race, an earlier quest to do, out of range) gives false: not worth listing.
@@ -92,7 +87,7 @@ local function whyNot(id, info, player, low, high)
     if (low and ql < low) or ql > high or info.level > player.level then return false end
     if #info.npcStarters == 0 and #info.objectStarters == 0 then return false end
     if not (Goal.OpenTo(player, info) and friendlyGiver(info)) then return false end
-    if excluded((ns.QuestData.QuestKinds(id))) then return false end
+    if ns.Objectives.SkipsKind((ns.QuestData.QuestKinds(id))) then return false end
     if ns.QuestData.IsDoable(id) == false then return false end
     if ns.Route.userSkipped[id] then return Goal.Reason("skipped") end
     if ns.Route.notOffered[id] then return Goal.Reason("notoffered") end
@@ -162,7 +157,7 @@ local function checkUnloaded(pickups)
     ns.After(TAGS_WAIT, function()
         if not (Zone.Get() and ns.Settings:Get("enabled")) then return end
         for _, id in ipairs(asked) do
-            if excluded((ns.QuestData.QuestKinds(id))) then ns.Route.PlanAfterTalk("quest tags read"); return end
+            if ns.Objectives.SkipsKind((ns.QuestData.QuestKinds(id))) then ns.Route.PlanAfterTalk("quest tags read"); return end
         end
     end)
 end
