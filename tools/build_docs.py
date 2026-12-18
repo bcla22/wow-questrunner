@@ -54,7 +54,7 @@ def load_settings():
                     "tip": d.tip, "parent": d.parent, "min": d.min, "max": d.max, "step": d.step,
                     "choices": [(c.value, c.label) for c in lst(d.choices)],
                 })
-            page["sections"].append({"name": sec.name, "defs": defs})
+            page["sections"].append({"name": sec.name, "empty": sec.empty, "defs": defs})
         pages.append(page)
     return pages
 
@@ -84,6 +84,9 @@ def render_reference(pages):
             out.append("")
             out.append(f"### {p['name']}: {s['name']}")
             out.append("")
+            if not s["defs"]:
+                out.append(f"*{s['empty']}*")
+                continue
             out.append("| Setting | Key | Default | Values | What it does |")
             out.append("|---|---|---|---|---|")
             for d in s["defs"]:

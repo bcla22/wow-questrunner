@@ -25,18 +25,30 @@ local function page(key, name, desc)
     currentSection = nil
 end
 
-local function section(name)
-    currentSection = { name = L[name], defs = {} }
+-- `empty` is shown in place of the settings while a section has none.
+local function section(name, empty)
+    currentSection = { page = currentPage.key, name = L[name], empty = empty and L[empty], defs = {} }
     table.insert(currentPage.sections, currentSection)
 end
 
-local function def(t)
+local function def(t, sec)
+    sec = sec or currentSection
+    if S.byKey[t.key] then error("duplicate setting " .. tostring(t.key), 2) end
     t.label, t.tip = L[t.label], t.tip and L[t.tip]
-    t.page, t.section = currentPage.key, currentSection.name
+    t.page, t.section = sec.page, sec.name
     table.insert(S.defs, t)
-    table.insert(currentSection.defs, t)
+    table.insert(sec.defs, t)
     S.byKey[t.key] = t
 end
+
+-- An experiment is an on/off switch for a feature still being tried out, on the Experiments
+-- page: off by default and under the "experiments" master switch. Read it with S:Experiment(key).
+local experimentSection
+local function experiment(t)
+    t.type, t.default, t.parent = "bool", false, "experiments"
+    def(t, experimentSection)
+end
+S.DefineExperiment = experiment -- for tests, which declare their own after load
 
 local function choices(...)
     local list = {}
@@ -213,6 +225,15 @@ section("Rewards")
 def({ key = "rewardRule", type = "choice", default = "vendor", parent = "autoTurnIn", label = "Reward choice",
     choices = choices("vendor", "Highest sell price", "upgrade", "Item-level upgrade, else sell price", "manual", "I choose (stop at rewards)") })
 
+page("experiments", "Experiments", "New features still being tried out. Each is off until you turn it on, and may change, misbehave or go away in a later version.")
+section("All experiments")
+def({ key = "experiments", type = "bool", default = true, label = "Allow experiments",
+    tip = "Off switches every experiment below off at once, whatever its own setting says." })
+section("Turn experiments on or off", "No experiments to try in this version.")
+experimentSection = currentSection
+-- Declare experiments here: experiment({ key = "...", label = "...", tip = "..." }).
+-- See docs/architecture.md#experiments for adding, graduating and removing one.
+
 currentPage, currentSection = nil, nil
 
 function S.Page(key)
@@ -310,11 +331,39 @@ function S:ResetPage(key)
     ns.Fire("SETTING_CHANGED", "*")
 end
 
+-- True when the experiment is on and so are its master switch and the addon.
+function S:Experiment(key)
+    local d = S.byKey[key]
+    if not (d and d.parent == "experiments") then error("QuestRunner: not an experiment: " .. tostring(key), 2) end
+    return self:On(key) and self:ParentOn(key)
+end
+
+-- The keys of the experiments that are on, in the order they are declared.
+function S:ActiveExperiments()
+    local on = {}
+    for _, d in ipairs(experimentSection.defs) do
+        if self:Experiment(d.key) then on[#on + 1] = d.key end
+    end
+    return on
+end
+
 function S:ParentOn(key)
     local d = S.byKey[key]
     if not (d and d.parent) then return true end
     local v = self:Get(d.parent)
     return v ~= false and v ~= "off" and self:ParentOn(d.parent)
+end
+
+-- Whether a SETTING_CHANGED for `changed` can change what `key` means: the key itself, a switch
+-- it sits under (at any depth), "enabled" or "*".
+function S:Affects(changed, key)
+    if changed == "*" or changed == "enabled" then return true end
+    local d = S.byKey[key]
+    while d do
+        if d.key == changed then return true end
+        d = d.parent and S.byKey[d.parent]
+    end
+    return false
 end
 
 function S:Color()

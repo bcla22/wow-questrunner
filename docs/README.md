@@ -40,7 +40,7 @@ something works or how to change it.
 | Page | What's in it |
 |---|---|
 | [Commands and key bindings](commands.md) | Every `/qr` command, key binding and mouse shortcut |
-| [Configuration](configuration.md) | The options panel, settings from chat, per-character settings, resetting |
+| [Configuration](configuration.md) | The options panel, settings from chat, per-character settings, experiments, resetting |
 | [Settings reference](settings-reference.md) | Every setting with its key, default and allowed values (generated from the code) |
 | [FAQ](faq.md) | Short answers to the questions players ask most |
 | [Troubleshooting](troubleshooting.md) | No route, missing quests, reading `/qr debug`, known limitations, reporting a problem |

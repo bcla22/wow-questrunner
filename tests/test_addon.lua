@@ -181,6 +181,11 @@ local function noErrors(where)
     H.errors = {}
 end
 
+-- An experiment to exercise the Experiments harness with, and one a player turned on in a version
+-- that had it: its stored value must be dropped at load.
+S.DefineExperiment({ key = "expTest", label = "Test experiment", tip = "Only in tests." })
+G.QuestRunnerDB = { settings = { expRetired = true } }
+
 for _, msg in ipairs({ "FLIGHT_STARTED", "FLIGHT_LANDED", "FLIGHTS_CHANGED", "HEARTH_USED" }) do
     ns.On(msg, function() heard[msg] = (heard[msg] or 0) + 1 end)
 end
@@ -2175,12 +2180,12 @@ noErrors("slash")
 -- Settings pages ---------------------------------------------------------------------------------
 do
     local P = ns.SettingsPanel
-    check(#P.pages == #S.pages and #S.pages == 7, "a main options page plus six sub-pages")
+    check(#P.pages == #S.pages and #S.pages == 8, "a main options page plus seven sub-pages")
     local main = H.categories[1]
     check(main and main.name == "QuestRunner" and main.registered and not main.parent, "main category registered with the AddOns list")
     local subs = 0
     for _, c in ipairs(H.categories) do if c.parent == main then subs = subs + 1 end end
-    check(subs == 6, "six sub-categories nested under QuestRunner (" .. subs .. ")")
+    check(subs == 7, "seven sub-categories nested under QuestRunner (" .. subs .. ")")
     check(next(P.widgets) == nil, "a page's widgets wait until it is first opened")
     P.pages[2].frame:Show()
     local built = P.widgets[P.pages[2].def.sections[1].defs[1].key]
@@ -2241,6 +2246,54 @@ do
     check(H.Printed("Route planning") and H.Printed("Auto turn%-in"), "/qr get lists every page with headers")
 end
 noErrors("settings pages")
+
+-- Experiments ------------------------------------------------------------------------------------
+do
+    local P = ns.SettingsPanel
+    check(G.QuestRunnerDB.settings.expRetired == nil, "a removed experiment's stored value is dropped at load")
+    local d = S.byKey.expTest
+    check(d.page == "experiments" and d.parent == "experiments" and d.default == false,
+        "an experiment is an off-by-default switch under the master switch, on the Experiments page")
+    check(S.Page("experiments") == S.pages[#S.pages], "the Experiments page comes last")
+    check(S:Get("experiments") and not S:Experiment("expTest"), "experiments start off")
+    check(#S:ActiveExperiments() == 0, "no experiment is active by default")
+    local changes, recording = {}, true
+    ns.On("SETTING_CHANGED", function(key)
+        if recording and S:Affects(key, "expTest") then changes[#changes + 1] = key end
+    end)
+    S:Set("expTest", true)
+    check(S:Experiment("expTest") and S:ActiveExperiments()[1] == "expTest", "turning an experiment on")
+    S:Set("experiments", false)
+    check(not S:Experiment("expTest") and #S:ActiveExperiments() == 0, "the master switch turns every experiment off")
+    check(S:Get("expTest"), "and keeps each one's own setting")
+    P.Open("experiments")
+    P.pages[#P.pages].frame:Show()
+    check(P.widgets.expTest and P.widgets.expTest.enabled == false, "experiments grey out under the master switch")
+    S:Set("experiments", true)
+    check(P.widgets.expTest.enabled and S:Experiment("expTest"), "and come back with it")
+    S:Set("enabled", false)
+    check(not S:Experiment("expTest"), "experiments are off while QuestRunner is")
+    S:Set("enabled", true)
+    S:Set("trackerScale", 1.2)
+    S:Set("trackerScale", 1)
+    recording = false
+    check(table.concat(changes, ",") == "expTest,experiments,experiments,enabled,enabled",
+        "Affects picks out the changes that matter to an experiment (" .. table.concat(changes, ",") .. ")")
+    check(not pcall(S.Experiment, S, "trackerScale") and not pcall(S.Experiment, S, "nonsense"),
+        "only experiments are read as experiments")
+    local mark = #H.prints + 1
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("experiments on: expTest", mark), "/qr debug lists the experiments that are on")
+    G.SlashCmdList.QUESTRUNNER("config experiments")
+    check(H.opened == "Experiments", "/qr config experiments opens the page")
+    S:ResetPage("experiments")
+    check(not S:Get("expTest") and S:Get("experiments"), "resetting the page turns experiments back off")
+    mark = #H.prints + 1
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("experiments on: none", mark), "/qr debug says when none are on")
+    P.pages[#P.pages].frame:Hide()
+end
+noErrors("experiments")
 
 -- Every setting can be set ----------------------------------------------------------------------
 for _, d in ipairs(S.defs) do

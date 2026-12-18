@@ -134,6 +134,11 @@ dist/  .venv/            local, untracked
   for its text). Its text is English and is its own translation key. Read values with
   `S:Get(key)` / `S:On(key)`, and react to `SETTING_CHANGED` so changes apply live without a
   reload. Saved in `QuestRunnerDB` (account) and `QuestRunnerCharDB` (per character profile).
+- **Experiments.** A feature that ships off for players to opt into is declared with
+  `experiment({ key, label, tip })` on the Experiments page of `Core/Settings.lua` (an off-by-default
+  bool under the `experiments` master switch) and read only with `S:Experiment(key)`; react to it
+  with `S:Affects(changed, key)`. Graduating keeps the key and moves the `def` to its real page.
+  See docs/architecture.md#experiments.
 - **Planner pipeline.** QuestLog (what's ready or open) → Stops / Objectives (one stop per
   finisher or objective target, looked up in QuestData, which reads Questie's database, with candidate positions for every spawn) → Flights (cost
   function over the travel network) → Solver (ordering) → Route publishes `ROUTE_UPDATED`.
