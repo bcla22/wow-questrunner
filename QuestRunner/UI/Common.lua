@@ -260,6 +260,7 @@ function Common.LegTooltip(tt, leg, index, opts)
             or (t.kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"]):format(t.from.name, t.to.name)
         add(tt, leg.travelSaves and L["%s, about %s quicker than running."]:format(how, U.Duration(leg.travelSaves))
             or L["%s."]:format(how), unpack(COLOR.flight))
+        if t.via then add(tt, L["Stay aboard at %s."]:format(t.via.name), unpack(COLOR.flight)) end
     end
     local secs = ns.Route.LegTime(leg, index)
     add(tt, (index == 1 and L["About %s from here."] or L["About %s from the stop before."]):format(U.Duration(secs)), 0.7, 0.7, 0.7)

@@ -145,7 +145,7 @@ local function fixture()
     local D = ns.Data
     D.flights = { nodes = { [1] = { "Goldshire, Elwynn", 0, 495, 505, 1, nil }, [2] = { "Far Point, Elwynn", 0, 880, 880, 1, nil } },
         edges = { 1, 2, 540, 2, 1, 540 } }
-    D.transports = { { "boat", "Test Boat", 3, 0, 950, 950, 1, 500, 500 } }
+    D.transports = { { "boat", "Test Boat", 3, 0, 950, 950, 1, 500, 500 }, { "boat", "Test Boat", 3, 1, 500, 500, 0, 950, 950 } }
 end
 
 H.quests = {
@@ -1118,6 +1118,42 @@ do
     H.Advance(2)
 end
 noErrors("flight master names")
+
+-- A boat that sails a one-way loop (A -> B -> C -> A, like Menethil -> Southshore -> Auberdine):
+-- each leg goes one way only, and a trip past a dock stays aboard there, with one wait.
+do
+    local Flights, saved = ns.Flights, ns.Data.transports
+    ns.Data.transports = {
+        -- out of sailing order: legs are linked by their docks, not by their rows
+        { "boat", "Loop", 3, 0, 5000, 25000, 1, 5000, 5000 },
+        { "boat", "Loop", 3, 1, 5000, 5000, 0, 5000, 5000 },
+        { "boat", "Loop", 3, 0, 5000, 5000, 0, 5000, 25000 },
+    }
+    Flights.Invalidate()
+    local cost, explain = Flights.MakeCost(99999)
+    local A, B, C = { inst = 0, x = 5000, y = 5000 }, { inst = 0, x = 5000, y = 25000 }, { inst = 1, x = 5000, y = 5000 }
+    local function at(p, q) return p and q and p.inst == q.inst and p.x == q.x and p.y == q.y end
+    local function boat(from, to)
+        local rides = {}
+        for _, step in ipairs(explain(from, to) or {}) do
+            if step.kind ~= "walk" then rides[#rides + 1] = step end
+        end
+        return #rides == 1 and rides[1].kind == "boat" and rides[1] or nil, #rides
+    end
+    local ride, n = boat(A, C)
+    check(ride and at(ride.from, A) and at(ride.to, C) and at(ride.via, B), "A to C is one boat trip, aboard past B: " .. n .. " rides")
+    check(math.abs(cost(A, C) - (Flights.WAIT + Flights.FERRY + Flights.CROSSING)) < 0.01,
+        "with one wait for the boat: " .. cost(A, C))
+    ride = boat(B, C)
+    check(ride and at(ride.from, B) and at(ride.to, C) and not ride.via, "B to C is the boat's own leg")
+    ride = boat(B, A)
+    check(ride and at(ride.via, C), "B back to A sails on round the loop, past C (it never sails C's leg backwards)")
+    check(math.abs(cost(C, A) - (Flights.WAIT + Flights.CROSSING)) < 0.01 and cost(A, C) > cost(C, A),
+        "the loop's legs cost differently each way: " .. cost(A, C) .. " vs " .. cost(C, A))
+    ns.Data.transports = saved
+    Flights.Invalidate()
+end
+noErrors("one-way boat loop")
 
 -- Flight master map: opening it teaches the flight points it lists, and highlights the planned
 -- flight from here (classic TaxiFrame, then the newer FlightMapFrame); closing it clears that.

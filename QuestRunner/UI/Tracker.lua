@@ -567,6 +567,7 @@ local function addTravel(leg, i)
         elseif step.kind ~= "walk" then
             addRow("quest", (step.kind == "zeppelin" and L["Zeppelin: %s to %s"] or L["Boat: %s to %s"]):format(
                 step.from.name, step.to.name), unpack(COLOR.boat))
+            if step.via then addRow("quest", L["Stay aboard at %s."]:format(step.via.name), unpack(COLOR.boat)) end
         end
     end
 end

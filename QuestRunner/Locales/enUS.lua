@@ -408,6 +408,7 @@ L["Skipped by you"] = true
 L["Skipped by you, so it is left out of the route."] = true
 L["Small dots where the mobs or objects of the next objective appear, on the world map and the minimap."] = true
 L["Spawn points of the next objective"] = true
+L["Stay aboard at %s."] = true
 L["Stay open when no objective is on the way"] = true
 L["Stop pins on the minimap"] = true
 L["Stop preparing for %s"] = true
