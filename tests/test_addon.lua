@@ -3351,6 +3351,7 @@ do
     G.SlashCmdList.QUESTRUNNER("debug")
     check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp: open quests average [%d,]+ XP/min", mark),
         "/qr debug names the experiment and the average")
+    check(H.Printed("objective 1 of Gnoll Menace %[60%].-, [%d,]+ XP/min", mark), "/qr debug gives a routed quest's XP per minute")
     replan()
     check(not objectiveLeg(4) and objectiveLeg(60), "the same log in the same place plans the same")
 
@@ -3367,6 +3368,9 @@ do
     check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp == 20000 + 4 * ns.Util.MobXP(28, 30),
         "a poor quest joins for its follow-up, its reward and kills: " .. tostring(leg and leg.stop.chainXp))
     check(leg and tooltip(leg):find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up")
+    mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("Murloc Trouble %[4%].-XP/min, for Murloc Chief %+[%d,]+ XP", mark), "/qr debug names the follow-up too")
     modules.QuestXP.xp = {}
 
     -- Alone, a quest is its own average and joins; far away, it's still too far.

@@ -147,6 +147,10 @@ local function dumpRoute()
         if st.kind == "objective" then
             titles[1] = ("objective %d of %s [%d], %s area of %d spawns, r %d yd"):format(st.objIndex, st.quest.title,
                 st.quest.questID, c.name or "?", c.count or 1, c.radius or 0)
+            if st.xpPerMin then
+                titles[1] = titles[1] .. (", %s XP/min"):format(ns.Util.Number(st.xpPerMin))
+                    .. (st.chainName and (", for %s +%s XP"):format(st.chainName, ns.Util.Number(st.chainXp)) or "")
+            end
         end
         for _, q in ipairs(st.quests) do
             titles[#titles + 1] = q.title .. " [" .. q.questID .. "]" .. (q.objectives and " (after its objectives)" or "")
