@@ -84,7 +84,9 @@ within 15 minutes of travel (all of them when none is), goal quests included: ha
 nothing to compare, the detour limit decides. Then it solves again with the chosen
 objective stops added, each turn-in listing its objectives in `after`. With a dungeon goal, its
 pickups and entrance are in both solves, and its quests in the log are always chosen (even with
-objectives off). The zone goal's pickups and quests are handled the same way. Before solving, the
+objectives off). The zone goal's pickups and quests are handled the same way, except that a zone
+quest with an objective left only outside the zone is not forced (`Objectives.Build`): it is weighed
+like any other open quest, under the objectives mode and the zone filter. Before solving, the
 goals' pickups at an NPC that already has a stop (a ready turn-in, or another goal's pickup) are
 put into that stop, so the solver sees one stop per NPC.
 

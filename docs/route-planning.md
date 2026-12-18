@@ -130,7 +130,8 @@ do where you are:
   seconds, so walking along a border doesn't keep changing it. Re-planning yourself uses the zone
   you're in right away.
 - **Goals stay:** the stops for a [dungeon you prepare for](#preparing-for-a-dungeon) and a
-  [zone you quest in](#questing-in-a-zone) are kept wherever they are.
+  [zone you quest in](#questing-in-a-zone) are kept wherever they are, except a zone quest's
+  objectives in another zone.
 
 It adds no new quests, and the route is usually slower overall, since a turn-in just over the border
 waits for another trip. To pick up a zone's quests as well, see
@@ -205,7 +206,11 @@ on join as you hand in the ones before them.
   zone line in the tracker for what's left out and why.
 - **Taken quests are always done.** A quest you took in that zone has its objectives and turn-in
   routed even with objectives set to Turn-ins or Along the way, so nothing you picked up is left
-  behind.
+  behind. The objectives switch says so when you hover it.
+- **Unless it sends you away.** A quest given in the zone whose objectives are in another zone (mobs
+  to kill in the next zone over, say) isn't forced: it's treated like any other open quest, so
+  Turn-ins leaves it out, Along the way takes it only if it's worth the trip, All routes it, and
+  **Only stops in the zone you're in** leaves it out.
 - **Only that zone's quests:** tick **Only quests given in this zone** in the zone menu (or turn on
   **Only quests given in that zone while questing in a zone**, `zoneOnly`) to leave quests from
   anywhere else out until you stop. This goes by where a quest was given, so its turn-in may still
