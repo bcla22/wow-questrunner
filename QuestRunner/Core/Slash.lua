@@ -160,7 +160,8 @@ local function dumpRoute()
         local way = {}
         for _, step in ipairs(leg.steps or {}) do
             if step.kind ~= "walk" then
-                way[#way + 1] = ("%s %s -> %s%s"):format(step.kind, step.from.name, step.to.name,
+                way[#way + 1] = ("%s %s -> %s%s%s"):format(step.kind, step.from.name, step.to.name,
+                    step.via and (" (aboard past " .. step.via.name .. ")") or "",
                     step.from.fm and (" (flight master " .. step.from.fm .. ")") or "")
             end
         end

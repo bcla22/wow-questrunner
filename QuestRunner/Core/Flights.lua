@@ -204,20 +204,50 @@ function Flights.Network()
         end
         return (kind == "zeppelin" and L["%s zeppelin tower"] or L["%s docks"]):format(best:match("^([^,]+)"))
     end
-    local crossings = {}
+    -- Docks are shared by position, so a loop's legs meet at the same node.
+    local docks = {}
+    local function dock(kind, routeName, inst, x, y)
+        local key = inst .. ":" .. x .. ":" .. y
+        local i = docks[key]
+        if not i then
+            nodes[#nodes + 1] = { kind = "dock", name = dockName(kind, routeName, inst, x, y), inst = inst, x = x, y = y }
+            i = #nodes
+            docks[key] = i
+        end
+        return i
+    end
+    local function sailTime(a, b)
+        return nodes[a].inst ~= nodes[b].inst and Flights.CROSSING or Flights.FERRY
+    end
+    -- Rows are one-way. A route's legs in a row chain into through trips, with one wait for the
+    -- boat: you stay aboard at the docks between (the Southshore loop sails Menethil -> Southshore ->
+    -- Auberdine -> Menethil, so Menethil -> Auberdine goes by way of Southshore).
+    local crossings, routes = {}, {}
     local mine = playerFactionNumber()
     for _, t in ipairs(ns.Data.transports or {}) do
         local kind, name, fac = t[1], t[2], t[3]
         if fac == 3 or fac == mine then
-            local a = { kind = "dock", name = dockName(kind, name, t[4], t[5], t[6]), inst = t[4], x = t[5], y = t[6] }
-            local b = { kind = "dock", name = dockName(kind, name, t[7], t[8], t[9]), inst = t[7], x = t[8], y = t[9] }
-            nodes[#nodes + 1] = a
-            nodes[#nodes + 1] = b
-            local time = Flights.WAIT + (a.inst ~= b.inst and Flights.CROSSING or Flights.FERRY)
-            crossings[#crossings + 1] = { #nodes - 1, #nodes, time, kind, name }
+            local a, b = dock(kind, name, t[4], t[5], t[6]), dock(kind, name, t[7], t[8], t[9])
+            local legs = routes[name]
+            if not legs then legs = { kind = kind }; routes[name] = legs; routes[#routes + 1] = legs end
+            legs[#legs + 1] = { a, b }
         end
     end
-
+    for _, legs in ipairs(routes) do
+        for s = 1, #legs do
+            local from, time, via = legs[s][1], Flights.WAIT, nil
+            local e = s
+            while true do
+                local to = legs[e][2]
+                time = time + sailTime(legs[e][1], to)
+                crossings[#crossings + 1] = { from, to, time, legs.kind, via }
+                via = to
+                local nextLeg = e % #legs + 1
+                if nextLeg == s or legs[nextLeg][1] ~= to or legs[nextLeg][2] == from then break end
+                e = nextLeg
+            end
+        end
+    end
     local N = #nodes
     local F = {}
     for i = 1, nFlight do
@@ -271,13 +301,10 @@ function Flights.Network()
         end
     end
     for _, c in ipairs(crossings) do
-        local a, b, time, kind, name = c[1], c[2], c[3], c[4], c[5]
-        for _, pair in ipairs({ { a, b }, { b, a } }) do
-            local i, j = pair[1], pair[2]
-            if time < T[i][j] then
-                T[i][j] = time
-                how[i][j] = { kind = kind, name = name }
-            end
+        local i, j, time = c[1], c[2], c[3]
+        if time < T[i][j] then
+            T[i][j] = time
+            how[i][j] = { kind = c[4], via = c[5] and nodes[c[5]] }
         end
     end
     for m = 1, N do
@@ -345,7 +372,8 @@ end
 
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
----Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, name = string? }, ... }
+---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, via = point? }, ... }
+---(via: the last dock a boat or zeppelin stops at on the way, where you stay aboard)
 function Flights.MakeCost(continentCost)
     local network = Flights.Network()
     local gs = network.gs
@@ -394,12 +422,12 @@ function Flights.MakeCost(continentCost)
         local _, i, j = best(a, b)
         if not i then return nil end
         local steps = {}
-        local function add(kind, from, to, name)
+        local function add(kind, from, to, via)
             local last = steps[#steps]
             if kind == "walk" and last and last.kind == "walk" then
                 last.to = to
             elseif from ~= to then
-                steps[#steps + 1] = { kind = kind, from = from, to = to, name = name }
+                steps[#steps + 1] = { kind = kind, from = from, to = to, via = via }
             end
         end
         add("walk", a, nodes[i])
@@ -409,7 +437,7 @@ function Flights.MakeCost(continentCost)
             guard = guard + 1
             local v = network.nextHop[u][j]
             local h = network.how[u][v] or WALK
-            add(h.kind, nodes[u], nodes[v], h.name)
+            add(h.kind, nodes[u], nodes[v], h.via)
             u = v
         end
         add("walk", nodes[j], b)

@@ -90,6 +90,11 @@ and Feathermoon, count as the same 2-minute wait plus 1 minute.
 The arrow and tracker send you to the dock ("Boat to Menethil Harbor, at Auberdine docks").
 When you step off at the far end, the route is planned again from there.
 
+Some boats only sail one way round a loop. The Alliance boat out of Menethil Harbor sails to
+Southshore, then on to Auberdine, then back to Menethil. So Menethil to Auberdine is one trip
+with a stop at Southshore on the way: the tracker shows "Stay aboard at Southshore docks." under
+the boat. Getting off there ends the trip early, and the route is planned again from Southshore.
+
 ## Hearthstone
 
 With **Use hearthstone when it saves time** (`useHearth`) on, the route may use your hearthstone

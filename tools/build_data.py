@@ -206,41 +206,38 @@ def build_flights(src=OPENMAP_FLIGHTS, out_dir=DATA):
 
 
 def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
-    """OpenMap's boat and zeppelin sailings -> Data/Transports.lua.
+    """OpenMap's boat and zeppelin legs -> Data/Transports.lua.
 
-    Each sailing's way starts at one dock and ends at the other (first point of its first piece,
-    last point of its last piece). Airships to continents the map library cannot place are left out.
-    Positions are swapped into HereBeDragons' axis order, as for flights.
+    Reads Places.lua's `transports`: one row per direction a boat or zeppelin sails, dock to dock.
+    Most routes sail both ways, but some are one-way loops (Menethil -> Southshore -> Auberdine ->
+    Menethil), so every direction is a row of its own. Airships to continents the map library
+    cannot place are left out. Positions are swapped into HereBeDragons' axis order, as for flights.
     """
     src = pathlib.Path(src)
     if not src.exists():
         print(f"transports: {src} not found; keeping the existing Data/Transports.lua")
         return 1
     text = src.read_text(encoding="utf-8", errors="replace")
-    start = text.index("sailings =") + len("sailings =")
-    sailings = as_list(LuaParser(text[start:]).value())
-    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (sailings)"),
-             "-- { kind, name, faction (1 A, 2 H, 3 both), contA, xA, yA, contB, xB, yB } (HereBeDragons world yards)",
+    start = text.index("transports =") + len("transports =")
+    legs = as_list(LuaParser(text[start:]).value())
+    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports)"),
+             "-- { kind, name, faction (1 A, 2 H, 3 both), contFrom, xFrom, yFrom, contTo, xTo, yTo } (HereBeDragons world yards)",
+             "-- One row per direction sailed: a route that sails both ways has two rows, a loop one per leg in order.",
              "local _, ns = ...", "ns.Data = ns.Data or {}", "ns.Data.transports = {"]
     kept = 0
-    for sail in sailings:
-        sail = as_list(sail)
-        kind, name = sail[0], sail[1]
-        pieces = [as_list(p) for p in as_list(sail[2])]
-        if kind not in ("boat", "zeppelin") or not pieces:
+    for leg in legs:
+        leg = as_list(leg)
+        kind, name, ca, ax, ay, cb, bx, by = leg[:8]
+        if kind not in ("boat", "zeppelin") or ca not in (0, 1) or cb not in (0, 1):
             continue
-        if any(p[0] not in (0, 1) for p in pieces):
-            continue
-        first, last = pieces[0], pieces[-1]
-        a, b = as_list(first[1]), as_list(last[1])
         faction = 2 if kind == "zeppelin" else (3 if name in NEUTRAL_SAILINGS else 1)
         # game order (north, west) -> HereBeDragons (x = west, y = north)
-        lines.append(f"    {{{lua_str(kind)},{lua_str(name)},{faction},{first[0]},{lua_num(float(a[1]))},{lua_num(float(a[0]))},"
-                     f"{last[0]},{lua_num(float(b[-1]))},{lua_num(float(b[-2]))}}},")
+        lines.append(f"    {{{lua_str(kind)},{lua_str(name)},{faction},{ca},{lua_num(round(float(ay)))},{lua_num(round(float(ax)))},"
+                     f"{cb},{lua_num(round(float(by)))},{lua_num(round(float(bx)))}}},")
         kept += 1
     lines += ["}", ""]
     (out_dir / "Transports.lua").write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"transports: {kept} boat/zeppelin routes from {src.name} -> Data/Transports.lua")
+    print(f"transports: {kept} boat/zeppelin legs from {src.name} -> Data/Transports.lua")
     return 0
 
 

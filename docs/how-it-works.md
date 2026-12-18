@@ -44,7 +44,8 @@ flowchart LR
    looks them up. In "along the way" mode it picks which quests join by cheapest insertion into
    the turn-in-only route.
 4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
-   known flight points and the boats and zeppelins your faction can use. It precomputes the
+   known flight points and the boats and zeppelins your faction can use (each sailing is one-way;
+   a loop's legs chain into trips that stay aboard past a dock). It precomputes the
    fastest time between every pair of network nodes, and returns a `cost(a, b)` function in
    seconds plus an `explain(a, b)` that lists the steps. Walks are straight lines times the
    ground path factor, or the real distance where
