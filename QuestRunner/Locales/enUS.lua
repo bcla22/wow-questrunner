@@ -344,6 +344,7 @@ L["Questie's data isn't ready yet; try again in a moment."] = true
 L["Questing in %s"] = true
 L["Questing in %s (reading Questie's quests)"] = true
 L["Questing in %s: %d to pick up, %d open"] = true
+L["Questing in %s: the quests you took there are routed on every tab, unless they need you somewhere else."] = true
 L["Questing in a zone"] = true
 L["Quests turned in, XP and money earned, and how long it took compared with the plan."] = true
 L["Re-optimise after each turn-in"] = true

@@ -324,16 +324,18 @@ local function onlyGoal()
     return (S:Get("dungeonOnly") and g ~= nil and not g.loading) or (S:Get("zoneOnly") and z ~= nil and not z.loading) or false
 end
 
--- The quests the goals always route (see seen.force).
+-- The quests the goals always route (see seen.force), and those only the zone goal routes.
 local function goalForce()
     local g, z = ns.Goal.state, ns.Zone.state
-    local gf, zf = g and g.force, z and z.force
-    if not (zf and next(zf)) then return gf or {} end
-    if not (gf and next(gf)) then return zf end
-    local both = {}
+    local gf, zf = g and g.force or {}, z and z.force or {}
+    if not next(zf) then return gf, {} end
+    local both, zoneOnly = {}, {}
     for id in pairs(gf) do both[id] = true end
-    for id in pairs(zf) do both[id] = true end
-    return both
+    for id in pairs(zf) do
+        both[id] = true
+        if not gf[id] then zoneOnly[id] = true end
+    end
+    return both, zoneOnly
 end
 
 -- With a goal, the quest log's size matters too: it decides how many pickups fit.
@@ -428,8 +430,9 @@ end
 -- Planning --------------------------------------------------------------------------------
 -- A plan is a table the steps below fill in: { reason, quiet, fixedFirstKey, old (the route to stay close
 -- to), mode, only (just the goals' quests), x, y, inst (the player), goal, goalStops, entrances,
--- zone, zoneStops, force, ready, hidden, open, openHidden, stops, unknown, skipped, onlyZone (the zone
--- to keep to, or nil), elsewhere (the quests that leaves out: { quest, map }) }.
+-- zone, zoneStops, force, zoneForce (the quests only the zone goal forces), ready, hidden, open,
+-- openHidden, stops, unknown, skipped, onlyZone (the zone to keep to, or nil), elsewhere (the
+-- quests that leaves out: { quest, map }) }.
 
 local function readGoals(plan)
     local player = ns.Goal.NewPlayer()
@@ -437,7 +440,7 @@ local function readGoals(plan)
     local used = 0
     for _, st in ipairs(plan.goalStops) do used = used + #st.pickups end
     plan.zone, plan.zoneStops = ns.Zone.Build(plan.x, plan.y, plan.inst, player, plan.goal and plan.goal.questFor, used)
-    plan.force = goalForce()
+    plan.force, plan.zoneForce = goalForce()
     seen.force = plan.force
     seen.goal = goalSignature(player.inLog, player.count)
     seen.goalActive = plan.goal ~= nil or plan.zone ~= nil
@@ -549,7 +552,8 @@ end
 local function solve(plan, input)
     local groups, objLeft = {}, {}
     if #plan.open > 0 then
-        groups, objLeft = ns.Objectives.Build(plan.open, plan.inst, plan.force, plan.onlyZone, plan.elsewhere)
+        local zoneGoal = plan.zone and next(plan.zoneForce) and { map = plan.zone.map, quests = plan.zoneForce }
+        groups, objLeft = ns.Objectives.Build(plan.open, plan.inst, plan.force, plan.onlyZone, plan.elsewhere, zoneGoal or nil)
     end
     local legs, total, method = {}, 0, "empty"
     -- The first solve only helps choose objectives: a quarter of the time.
@@ -557,7 +561,7 @@ local function solve(plan, input)
     if #input.stops > 0 then legs, total, method = ns.Solver.Solve(input) end
     if #groups == 0 then return input, legs, total, method, objLeft end
 
-    local chosen, turnedDown, xpAverage = ns.Objectives.Select(input, legs, groups, plan.mode, S:Get("objectiveDetour") * 60, plan.force)
+    local chosen, turnedDown, xpAverage = ns.Objectives.Select(input, legs, groups, plan.mode, S:Get("objectiveDetour") * 60)
     input.xpAverage = xpAverage
     for _, l in ipairs(turnedDown) do objLeft[#objLeft + 1] = l end
     if #chosen == 0 then return input, legs, total, method, objLeft end

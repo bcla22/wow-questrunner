@@ -206,13 +206,24 @@ local function objectiveStop(q, index, od, name, where, need, have, secs)
     }
 end
 
+-- Whether an objective left to do has its places only outside the zone.
+local function outsideZone(q, data, where)
+    for _, ob in ipairs(q.objectives) do
+        local od = not ob.done and data[ob.index]
+        if od and select(3, objectiveAreas(od, where)) then return true end
+    end
+    return false
+end
+
 ---@param open table[] from QuestLog.GetOpen
----@param force table? { [questId] = true }: the dungeon goal's quests, built even when elite or group
+---@param force table? { [questId] = true }: the goals' quests, built even when elite or group
 ---@param zone number? the only zone (uiMapId) to route in, except for the forced quests
 ---@param elsewhere table[] { quest, map } is added for each quest left out because it's in another zone
----@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil }
+---@param zoneGoal table? { map, quests = { [questId] = true } }: the quests only the zone goal forces,
+---  which are forced only while every objective left is in its zone (else they follow the mode)
+---@return table[] groups { quest, stops = {objective stops}, turnin = stop|nil, noTurnin = reason|nil, forced }
 ---@return table[] left { quest, text, reason } objectives that cannot be routed
-function Objectives.Build(open, playerInst, force, zone, elsewhere)
+function Objectives.Build(open, playerInst, force, zone, elsewhere, zoneGoal)
     local S = ns.Settings
     local groups, left = {}, {}
     if not Objectives.HasData() then
@@ -223,19 +234,23 @@ function Objectives.Build(open, playerInst, force, zone, elsewhere)
     end
     local inst = not S:Get("crossContinent") and playerInst or nil
     local anywhere, inZone = { inst = inst }, { inst = inst, zone = zone }
+    local inGoalZone = zoneGoal and { inst = inst, zone = zoneGoal.map }
     local secs = S:Get("objectiveSeconds")
     local skipGroup = S:Get("objectiveSkipGroup")
     for _, q in ipairs(open) do
         maybeYield()
         local data = ns.Data.objectives[q.questID]
-        local forced = force and force[q.questID]
+        local forced = force and force[q.questID] or nil
+        if forced and data and inGoalZone and zoneGoal.quests[q.questID] and outsideZone(q, data, inGoalZone) then
+            forced = nil
+        end
         local where = forced and anywhere or inZone
         if skipGroup and q.group and not forced then
             left[#left + 1] = { quest = q, text = q.title, reason = ns.QuestLog.GroupText(q.group) }
         elseif not data then
             left[#left + 1] = { quest = q, text = q.title, reason = L["not in the data"] }
         else
-            local g = { quest = q, stops = {}, where = where, inst = playerInst }
+            local g = { quest = q, stops = {}, where = where, inst = playerInst, forced = forced }
             local missing
             for _, ob in ipairs(q.objectives) do
                 if not ob.done then
@@ -555,11 +570,10 @@ end
 ---@param input table the turn-in-only solver input
 ---@param legs table[] its solved legs
 ---@param mode "off"|"along"|"all"
----@param force table? { [questId] = true }: the dungeon goal's quests, always chosen
 ---@return table[] chosen { group, stops = { stops to add, objectives first }, forced = bool }
 ---@return table[] left { quest, text, reason, tooFar? } groups turned down
 ---@return number? xpAverage XP per minute the open quests average, when weighed by XP
-function Objectives.Select(input, legs, groups, mode, limitSec, force)
+function Objectives.Select(input, legs, groups, mode, limitSec)
     local D = ns.Solver.CostFn(input)
     local chosen, left = {}, {}
     local function withTurnin(g)
@@ -567,10 +581,9 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
         if g.turnin then list[#list + 1] = g.turnin end
         return list
     end
-    force = force or {}
     if mode == "all" then
         for _, g in ipairs(groups) do
-            chosen[#chosen + 1] = { group = g, stops = withTurnin(g), forced = force[g.quest.questID] or nil }
+            chosen[#chosen + 1] = { group = g, stops = withTurnin(g), forced = g.forced }
         end
         return chosen, left
     end
@@ -582,7 +595,7 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     local pool = {}
     local rest = {}
     for _, g in ipairs(groups) do
-        if force[g.quest.questID] then
+        if g.forced then
             local full = withTurnin(g)
             local r = price(D, seq, { xp = weigh and questXp(g, player.level) or nil }, full, false)
             if r.value and r.gain > 0 then pool[#pool + 1] = r end

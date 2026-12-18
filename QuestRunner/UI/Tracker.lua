@@ -298,6 +298,11 @@ local function showModeTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine(L["Objectives of open quests: %s"]:format(self.mode.label))
     GameTooltip:AddLine(self.mode.tip, 1, 1, 1, true)
+    local zone = ns.Zone.state
+    if zone and zone.force and next(zone.force) then
+        GameTooltip:AddLine(L["Questing in %s: the quests you took there are routed on every tab, unless they need you somewhere else."]
+            :format(zone.name), 1, 0.82, 0, true)
+    end
     if S:Get("objectives") ~= self.mode.value then
         GameTooltip:AddLine(L["Click: switch to this and re-plan"], 0.5, 1, 0.5)
     end

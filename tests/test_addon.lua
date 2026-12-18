@@ -52,6 +52,9 @@ local FQ = {
         [67] = { name = "Missing Notice", startedBy = { { 122 } }, finishedBy = { { 122 } }, requiredLevel = 26, questLevel = 29, zoneOrSort = 12 },
         [68] = { name = "Horde Business", startedBy = { { 123 } }, finishedBy = { { 123 } }, requiredLevel = 26, questLevel = 29, zoneOrSort = 12 },
         [69] = { name = "Deep Ore", startedBy = { { 124 } }, finishedBy = { { 124 } }, requiredLevel = 26, questLevel = 30, zoneOrSort = 12 },
+        -- Given in Elwynn (grey, so never a pickup), but its mobs live in Durotar.
+        [74] = { name = "Far Errand", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 15, questLevel = 18,
+            zoneOrSort = 12, objectives = { { { 209 } } } },
         [72] = { name = "Elite Bounty", startedBy = { { 121 } }, finishedBy = { { 121 } }, requiredLevel = 28, questLevel = 40, zoneOrSort = 12 },
         [71] = { name = "Patrol Errand", startedBy = { { 125 } }, finishedBy = { { 125 } }, requiredLevel = 5, questLevel = 8, zoneOrSort = 14 },
         [70] = { name = "Durotar Errand", startedBy = { { 103 } }, finishedBy = { { 103 } }, requiredLevel = 5, questLevel = 8, zoneOrSort = 14 },
@@ -75,6 +78,7 @@ local FQ = {
         [124] = { name = "Foreman Pick", friendlyToFaction = "A", spawns = { [13] = { { 50, 50 } } } },
         [125] = { name = "Patroller", friendlyToFaction = "A", waypoints = { [14] = { { { 50, 50 }, { 51, 51 } } } } },
         [202] = { name = "Gnoll", minLevel = 30, maxLevel = 31, spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
+        [209] = { name = "Durotar Boar", minLevel = 30, maxLevel = 31, spawns = { [14] = { { 30, 30 }, { 31, 31 } } } },
     },
     objects = {}, items = {},
 }
@@ -2815,6 +2819,33 @@ do
         check(table.concat(G.GameTooltip._lines, "\n"):find("questing in Elwynn Forest", 1, true), "its tooltip says why")
     end
     check(trackerTexts():find("Questing in Elwynn Forest: %d+ to pick up, 2 open"), "the tracker counts the quests taken")
+
+    -- A zone quest whose objectives are in another zone isn't forced: the objectives switch decides.
+    local function objOf(id)
+        return select(2, legIndex(function(l) return l.stop.kind == "objective" and l.stop.quest.questID == id end))
+    end
+    take(74, "Far Errand", { { text = "Durotar Boar slain: 0/2", have = 0, need = 2 } })
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    check(objOf(60) and not objOf(74), "with objectives off, a zone quest done in another zone is left out: " .. kinds())
+    S:Set("objectives", "all")
+    H.Advance(1)
+    local far = objOf(74)
+    check(far and far.stop.chosenBy == "all" and not far.stop.zoneGoal, "with All it is routed, as any quest: " .. kinds())
+    for _, b in ipairs(tracker.modeButtons) do
+        if b.mode.value == "off" then
+            G.GameTooltip._lines = {}
+            b._scripts.OnEnter(b)
+            local tip = table.concat(G.GameTooltip._lines, "\n")
+            check(tip:find("Questing in Elwynn Forest: the quests you took there are routed on every tab", 1, true),
+                "the objectives switch says the zone's quests go on every tab: " .. tip)
+        end
+    end
+    S:Set("objectives", "off")
+    drop(74)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    noErrors("zone quest in another zone")
 
     -- Done with 60: its turn-in and nothing else to pick up at that NPC yet; handed in, 66 follows.
     local q60 = H.QuestByID(60)
