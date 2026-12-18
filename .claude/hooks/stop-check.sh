@@ -2,7 +2,9 @@
 # Claude Code Stop hook: runs the CI checks (tools/check.sh) when Claude finishes a turn. If they
 # fail, it blocks the stop and hands the output back, so Claude keeps fixing until they pass.
 # After MAX_ATTEMPTS blocked stops in a row it lets Claude stop, so a check it can't fix doesn't
-# loop forever. Missing tools are reported to the user but never block.
+# loop forever. Missing tools are reported to the user but never block. A tree identical to the
+# last one that passed (same HEAD, same changes, same untracked files) isn't checked again, so a
+# turn that changed nothing costs nothing.
 MAX_ATTEMPTS=6
 
 input=$(cat)
@@ -17,11 +19,20 @@ counter="$(git rev-parse --git-dir)/claude-stop-check-${session:-default}"
 # A stop that isn't a retry after this hook blocked starts a new count.
 [ "$(field stop_hook_active)" = "True" ] || rm -f "$counter"
 
+passed="$(git rev-parse --git-dir)/claude-stop-check-passed"
+tree=$( { git rev-parse HEAD; git diff HEAD --binary
+          git ls-files --others --exclude-standard -z | xargs -0 -r sha1sum; } 2>/dev/null | sha1sum)
+if [ -f "$passed" ] && [ "$(cat "$passed")" = "$tree" ]; then
+    rm -f "$counter"
+    exit 0
+fi
+
 out=$(tools/check.sh 2>&1)
 status=$?
 
 if [ $status -eq 0 ]; then
     rm -f "$counter"
+    echo "$tree" > "$passed"
     exit 0
 fi
 if [ $status -eq 3 ]; then

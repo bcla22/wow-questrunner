@@ -122,7 +122,15 @@ step with `ci.yml`. Two hooks run it for you:
 - **When Claude Code finishes a turn.** [`.claude/settings.json`](../.claude/settings.json)
   registers a Stop hook ([`.claude/hooks/stop-check.sh`](../.claude/hooks/stop-check.sh)). If the
   checks fail, it hands the output back and Claude keeps working until they pass, giving up after
-  six tries in a row. If luacheck or lupa is missing, it says so and doesn't block.
+  six tries in a row. If luacheck or lupa is missing, it says so and doesn't block. A tree that
+  matches the last one that passed isn't checked again, so a turn that changed nothing is instant.
+  A second hook ([`.claude/hooks/lint-edited.sh`](../.claude/hooks/lint-edited.sh)) runs luacheck
+  on each Lua file Claude edits, so lint errors show up straight away.
+
+Claude Code also loads rules for specific files from [`.claude/rules/`](../.claude/rules/) when it
+opens a matching file, and has step-by-step skills in [`.claude/skills/`](../.claude/skills/)
+(adding a setting or an event handler, the in-game test plan, filing an issue, releasing). Other
+coding agents can read the same files; [AGENTS.md](../AGENTS.md) lists them.
 
 ### Coverage
 
