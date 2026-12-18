@@ -526,6 +526,7 @@ local function withObjectives(plan, chosen)
         for _, st in ipairs(c.stops) do
             local copy = copyOf(st)
             copy.detour = c.detour
+            copy.xpPerMin, copy.chainXp, copy.chainName = c.xpPerMin, c.chainXp, c.chainName
             copy.chosenBy = c.forced and "goal" or plan.mode
             if c.forced then
                 local area = plan.goal and plan.goal.questFor[c.group.quest.questID]
@@ -1076,7 +1077,9 @@ ns.On("HEARTH_USED", function()
 end)
 
 ns.On("SETTING_CHANGED", function(key)
-    if not REPLAN_KEYS[key] then return end
+    -- The XP experiment: switched itself, or its master switch while it's picked.
+    local xp = S:Affects(key, "xpWeighting") and (key == "xpWeighting" or S:Get("xpWeighting"))
+    if not (REPLAN_KEYS[key] or xp) then return end
     if not S:Get("enabled") then Route.Clear(); return end
     if Route.current or S:Get("autoPlan") then Route.Plan("settings changed") end
 end)

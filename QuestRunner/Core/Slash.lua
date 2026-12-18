@@ -190,6 +190,9 @@ local function dumpRoute()
     for _, s in ipairs(r.skipped or {}) do ns.Print("skipped:", s.quest.title, "[" .. s.quest.questID .. "] -", s.reason) end
     ns.Print(("objectives: %s%s"):format(ns.Settings:Describe("objectives"),
         ns.Objectives.HasData() and "" or " - quest data not loaded yet"))
+    if ns.Settings:Experiment("xpWeighting") then
+        ns.Print(("%s, Questie quest XP %s"):format(ns.XpRate.Describe(), ns.QuestData.HasQuestXP() and "found" or "not found"))
+    end
     for _, l in ipairs(r.objLeft or {}) do
         ns.Print("objective not in route:", l.quest.title, "[" .. l.quest.questID .. "]",
             l.text ~= l.quest.title and ("(" .. l.text .. ")") or "", "-", l.reason)

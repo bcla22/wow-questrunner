@@ -53,7 +53,7 @@ Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `Objec
 | `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }`, and for mobs whether the NPC has any `npcFlags` (talks, trades, ...) |
 | `ns.Data.flightMasters[id]` | `{ name, friendlyToFaction or nil, spawns }` |
 | `ns.Data.disallowedNPCs`, `ns.Data.disallowedQuests` | `{ [id] = true }`: Questie's auto turn-in blocklists |
-| `ns.Data.questInfo[questId]` | `{ name, npcStarters, objectStarters, itemStarters, level, races, classes, preSingle, preGroup, exclusiveTo, zone }`: what the [dungeon goal](route-planning.md#preparing-for-a-dungeon) needs to know about a quest to pick up (Questie's `startedBy`, `requiredLevel`, `requiredRaces`, `requiredClasses`, `preQuestSingle`, `preQuestGroup`, `exclusiveTo`, `zoneOrSort`) |
+| `ns.Data.questInfo[questId]` | `{ name, npcStarters, objectStarters, itemStarters, level, races, classes, preSingle, preGroup, exclusiveTo, next, zone }`: what the [dungeon goal](route-planning.md#preparing-for-a-dungeon) needs to know about a quest to pick up, and `next`, the quest that follows it, for [picking Along the way quests by XP](route-planning.md#picking-along-the-way-quests-by-xp) (Questie's `startedBy`, `requiredLevel`, `requiredRaces`, `requiredClasses`, `preQuestSingle`, `preQuestGroup`, `exclusiveTo`, `nextQuestInChain`, `zoneOrSort`) |
 
 Spawns and entrances are `{ [uiMapID] = { x1, y1, x2, y2, ... } }` in 0–100 map percentages.
 They're converted to world yards with QuestRunner's private copy of HereBeDragons (see
@@ -99,6 +99,7 @@ A few things have no public API, so they come from Questie's modules. All are fe
 | `ZoneDB.instanceIdToAreaId` | Which of the dungeons you prepare for you just entered (from `GetInstanceInfo`'s instance id) | Matched by the instance's name instead; with one dungeon picked, any instance counts |
 | `QuestieDB.IsDoable` | Whether the player can take a quest: race, class, earlier quests, reputation, professions, exclusive quests, quests Questie hides. It doesn't check level; `Core/Goal.lua` does. | `Core/Goal.lua` checks race, class, earlier quests and exclusive quests itself |
 | `AutoQuesting.private` (`disallowedNPCs`, `disallowedQuests.turnIn`) | Auto turn-in blocklists | Auto turn-in works without that extra check |
+| `QuestXP` (`GetQuestLogRewardXP`, `db`) | The XP of a follow-up quest not in the log yet, scaled to the player's level, for [picking Along the way quests by XP](route-planning.md#picking-along-the-way-quests-by-xp) (`QuestData.QuestXP`). Quests in the log use the client's own number. | Follow-ups aren't counted; each quest is weighed by its own XP |
 
 Keep these checks when changing this code.
 

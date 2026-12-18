@@ -84,6 +84,7 @@ local function excluded(kinds)
     return kinds.repeatable or kinds.dungeon or kinds.raid or kinds.pvp
         or (kinds.group and ns.Settings:Get("objectiveSkipGroup"))
 end
+Zone.Excluded = excluded
 
 -- Why a quest is left out, as a Goal reason, or nil if it can be taken now. A quest that isn't for
 -- you (another race, an earlier quest to do, out of range) gives false: not worth listing.

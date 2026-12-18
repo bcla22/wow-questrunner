@@ -21,7 +21,9 @@ end
 local FQ = {
     quests = {
         [1] = { finishedBy = { { 100 } } }, [2] = { finishedBy = { { 100 } } }, [3] = { finishedBy = { { 101 } } },
-        [4] = { finishedBy = { { 102 } }, objectives = { { { 200 } } } },
+        [4] = { name = "Murloc Trouble", finishedBy = { { 102 } }, objectives = { { { 200 } } }, nextQuestInChain = 80 },
+        -- 4's follow-up, from the same NPC: only weighed by XP, from Questie's QuestXP.
+        [80] = { name = "Murloc Chief", startedBy = { { 102 } }, finishedBy = { { 102 } }, requiredLevel = 20, objectives = { { { 200 } } } },
         [5] = { finishedBy = { { 103 } } },
         -- The dungeon goal: dungeon area 99 ("Test Depths"). 40 leads to 41; 42 can be taken now;
         -- 43 is above the player's level, 44 starts from an item, Questie says no to 46.
@@ -129,6 +131,8 @@ local modules = {
     },
     QuestieDB = { IsDoable = function(id) return id ~= 46 end,
         IsRepeatable = function(id) return id == 64 end, IsGroupQuest = function(id) return id == 65 end },
+    QuestXP = { db = {}, xp = { [80] = 20000 },
+        GetQuestLogRewardXP = function(self, id) return self.xp[id] or 0 end },
     AutoQuesting = { private = { disallowedNPCs = { [666] = true }, disallowedQuests = { accept = {}, turnIn = { [777] = true } } } },
 }
 G.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
@@ -3289,6 +3293,120 @@ do
     check(not pcall(function() L["no route."] = "x" end), "ns.L can't be written to")
 end
 noErrors("translations")
+
+-- The xpWeighting experiment, weighing Along the way by XP: a quest joins when its XP per minute of
+-- travel and work, counting its follow-ups, beats the player's measured rate; the detour limit decides
+-- until that rate is known. Off (the default, or under the master switch), nothing changes.
+do
+    local wasQuests = H.quests
+    local QL = ns.QuestLog
+    local function objectiveLeg(id)
+        for _, leg in ipairs(Route.current.legs) do
+            if leg.stop.kind == "objective" and leg.stop.quest.questID == id then return leg end
+        end
+    end
+    local function leftReason(id)
+        for _, l in ipairs(Route.current.objLeft or {}) do if l.quest.questID == id then return l.reason end end
+    end
+    local function plan(xp)
+        H.QuestByID(4).xp = xp
+        QL.ClearRewardCache()
+        Route.Replan("test")
+        H.Advance(1)
+    end
+    H.quests = {}
+    H.player, H.mapID = { x = 500, y = 500, inst = 0 }, nil
+    take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    S:Set("objectives", "along")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(1)
+    -- 600 XP a minute measured; 900 XP for travel and eight kills is far less, even close by.
+    G.QuestRunnerCharDB.xpRate = { xp = 9000, sec = 900, level = 30 }
+    plan(900)
+    check(not S:Experiment("xpWeighting") and objectiveLeg(4) and objectiveLeg(4).stop.xpPerMin == nil,
+        "experiment off: the detour limit lets the near quest in, as before")
+    H.Fire("PLAYER_XP_UPDATE", "player")
+    check(G.QuestRunnerCharDB.xpRate.sec == 900 and G.QuestRunnerCharDB.xpRate.xp == 9000, "experiment off: no XP is measured")
+    local mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(not H.Printed("xp rate:", mark), "experiment off: /qr debug has no XP line")
+
+    local questXP = modules.QuestXP.xp
+    modules.QuestXP.xp = {}
+    S:Set("xpWeighting", true)
+    H.Advance(1)
+    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too little XP for the time"),
+        "turning the experiment on plans again, by XP: " .. tostring(leftReason(4)))
+    S:Set("experiments", false)
+    H.Advance(1)
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "the master switch turns it off and plans again")
+    S:Set("experiments", true)
+    H.Advance(1)
+    mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp rate: 600 XP/min", mark),
+        "/qr debug names the experiment and the measured rate")
+    plan(900)
+    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too little XP for the time"),
+        "weighed by XP, a poor quest stays out: " .. tostring(leftReason(4)))
+    plan(20000)
+    local leg = objectiveLeg(4)
+    check(leg and leg.stop.xpPerMin and leg.stop.xpPerMin > 600 and not leg.stop.chainName,
+        "a rich quest joins with its XP per minute: " .. tostring(leg and leg.stop.xpPerMin))
+    if leg then
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
+        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
+        check(tip:find("XP per minute of extra time", 1, true), "its tooltip says why: " .. tip)
+    end
+
+    -- The follow-up's 20,000 XP makes the poor quest worth it.
+    modules.QuestXP.xp = questXP
+    plan(900)
+    leg = objectiveLeg(4)
+    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp == 20000,
+        "a poor quest joins for its follow-up: " .. tostring(leg and leg.stop.chainName))
+    if leg then
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
+        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
+        check(tip:find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up: " .. tip)
+    end
+    -- Far away, the follow-up can't carry it past the cap on its own travel.
+    H.player = { x = 500, y = 90000, inst = 0 }
+    plan(900)
+    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too far"), "too far is still too far: " .. tostring(leftReason(4)))
+    H.player = { x = 500, y = 500, inst = 0 }
+
+    -- No rate yet: the detour limit decides again.
+    G.QuestRunnerCharDB.xpRate = { xp = 0, sec = 0, level = 30 }
+    plan(900)
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "without a measured rate, the detour limit decides")
+
+    -- The rate is measured from XP gained, idle time capped, across a level-up.
+    H.xp = 1000
+    H.Fire("PLAYER_XP_UPDATE", "player")
+    G.QuestRunnerCharDB.xpRate = { xp = 0, sec = 0, level = 30 }
+    H.Advance(60)
+    H.xp = 2000
+    H.Fire("PLAYER_XP_UPDATE", "player")
+    local rate = G.QuestRunnerCharDB.xpRate
+    check(math.floor(rate.sec + 0.5) == 60 and math.floor(rate.xp + 0.5) == 1000, ("a minute and 1000 XP counted: %s s, %s XP"):format(rate.sec, rate.xp))
+    H.Advance(3600)
+    H.xp, H.level = 500, 31
+    H.Fire("PLAYER_XP_UPDATE", "player")
+    check(math.floor(rate.sec + 0.5) > 300 and math.floor(rate.sec + 0.5) < 400, "an hour away counts as five minutes: " .. rate.sec)
+    check(rate.xp > 99000, "XP across a level-up counts the rest of the old level: " .. rate.xp)
+    H.xp, H.level = nil, nil
+    check(ns.XpRate.Describe():find("min counted"), "the rate is described for /qr debug")
+
+    S:Set("xpWeighting", false)
+    G.QuestRunnerCharDB.xpRate = nil
+    H.quests = wasQuests
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(2)
+    noErrors("weighing by XP")
+end
 
 -- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
 do

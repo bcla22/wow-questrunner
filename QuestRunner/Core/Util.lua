@@ -386,6 +386,23 @@ function Util.FindByName(list, text)
     return found
 end
 
+---Adds xp earned over dt seconds to a running rate { xp, sec }. dt counts at most idleCap (time
+---away earns nothing and says nothing about the rate), and older totals fade by half every
+---halfLife seconds counted.
+function Util.RateAdd(state, xp, dt, idleCap, halfLife)
+    dt = min(max(tonumber(dt) or 0, 0), idleCap)
+    local keep = 0.5 ^ (dt / halfLife)
+    state.xp = (state.xp or 0) * keep + max(tonumber(xp) or 0, 0)
+    state.sec = (state.sec or 0) * keep + dt
+    return state
+end
+
+---XP per second of a rate { xp, sec }, or nil until it covers minSec seconds.
+function Util.RatePerSecond(state, minSec)
+    if not state or (state.sec or 0) < max(minSec, 1) then return nil end
+    return state.xp / state.sec
+end
+
 function Util.Thin(list, n)
     if #list <= n then return list end
     local out = {}

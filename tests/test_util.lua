@@ -213,5 +213,24 @@ do
     eq(Util.ObjectiveName(nil), "?", "no text")
 end
 
+do
+    local r = {}
+    Util.RateAdd(r, 600, 60, 300, 3600)
+    eq(math.floor(r.sec + 0.5), 60, "a minute counted")
+    eq(Util.RatePerSecond(r, 900), nil, "no rate before enough time")
+    eq(math.floor(Util.RatePerSecond(r, 30) + 0.5), 10, "600 XP over a minute: 10 XP/s")
+    local idle = {}
+    Util.RateAdd(idle, 500, 3600, 300, 1e9)
+    eq(math.floor(idle.sec + 0.5), 300, "an hour away counts as the idle cap")
+    local fade = { xp = 1000, sec = 3600 }
+    Util.RateAdd(fade, 0, 300, 300, 300)
+    eq(math.floor(fade.xp + 0.5), 500, "totals halve over a half-life")
+    eq(math.floor(fade.sec + 0.5), 2100, "time halves too, plus the new time")
+    local neg = {}
+    Util.RateAdd(neg, -50, -10, 300, 3600)
+    eq(neg.xp, 0, "no negative XP")
+    eq(neg.sec, 0, "no negative time")
+end
+
 print(("util: %d checks, %d failures"):format(checks, failures))
 return failures

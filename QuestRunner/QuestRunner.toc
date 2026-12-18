@@ -28,6 +28,7 @@ Core\Settings.lua
 Core\Util.lua
 Core\Solver.lua
 Core\QuestLog.lua
+Core\XpRate.lua
 Core\Stops.lua
 Core\Objectives.lua
 Core\Goal.lua

@@ -61,7 +61,7 @@ QuestRunner/              the addon; this folder is what ships
   QuestRunner.toc         load order, SavedVariables, metadata (version is bumped by make package)
   Core/                   Init (namespace, events, messages), QuestData (quest data read live
                           from Questie), Settings, Util (pure text/geometry helpers), Solver,
-                          QuestLog, Stops, Objectives, Hearth, Flights (travel network + costs),
+                          QuestLog, XpRate (measured XP per minute), Stops, Objectives, Hearth, Flights (travel network + costs),
                           Walks (Shortest Path Forever's walking distances and paths, optional),
                           Goal (dungeon prep: pickups, chains, entrance), Zone (questing in a
                           zone: its pickups in a level range), Route (planner),

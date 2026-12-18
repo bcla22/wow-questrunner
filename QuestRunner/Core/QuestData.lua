@@ -12,7 +12,7 @@
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
 --     level (required player level), questLevel|nil, races|nil, classes|nil (bitmasks), preSingle|nil, preGroup|nil,
---     exclusiveTo|nil (quest id lists) }
+--     exclusiveTo|nil (quest id lists), next|nil (the next quest in its chain) }
 --   spawns/entrances = { [uiMapId] = { x1, y1, x2, y2, ... } } in 0-100 map percentages
 -- Every lookup returns nil until the data is ready (DATA_READY).
 local ADDON, ns = ...
@@ -36,6 +36,7 @@ QuestData.problem = nil      -- player-facing text when status is missing or inc
 
 local DB, ZoneDB             -- LibQuestieDB, Questie's ZoneDB module (set when ready)
 local QuestieDBModule        -- Questie's QuestieDB module, when it has IsDoable
+local QuestXPModule          -- Questie's QuestXP module (reward XP of any quest), when found
 
 -- Lookup tables ------------------------------------------------------------------------------
 
@@ -204,6 +205,10 @@ local function idList(v)
     return v
 end
 
+local function nextInChain(v)
+    return type(v) == "number" and v > 0 and v or nil
+end
+
 ns.Data.questInfo = lazy(function(questId)
     local Q = DB.Quest
     local name = Q.Get(questId, "name")
@@ -216,6 +221,7 @@ ns.Data.questInfo = lazy(function(questId)
         races = Q.Get(questId, "requiredRaces"), classes = Q.Get(questId, "requiredClasses"),
         preSingle = idList(Q.Get(questId, "preQuestSingle")), preGroup = idList(Q.Get(questId, "preQuestGroup")),
         exclusiveTo = idList(Q.Get(questId, "exclusiveTo")),
+        next = nextInChain(Q.Get(questId, "nextQuestInChain")),
     }
 end)
 
@@ -503,6 +509,19 @@ function QuestData.IsDoable(questId)
     return v and true or false
 end
 
+---The XP a quest would give the player now (Questie's numbers, scaled for the player's level), or
+---nil when unknown. Quests in the log read the client's number instead (QuestLog.Rewards).
+function QuestData.QuestXP(questId)
+    if not (QuestData.ready and QuestXPModule) then return nil end
+    local ok, v = pcall(QuestXPModule.GetQuestLogRewardXP, QuestXPModule, questId)
+    if ok and type(v) == "number" and v > 0 then return v end
+    return nil
+end
+
+function QuestData.HasQuestXP()
+    return QuestXPModule ~= nil
+end
+
 function QuestData.HasDoableCheck()
     return QuestieDBModule ~= nil
 end
@@ -604,6 +623,9 @@ local function onQuestieReady()
     ZoneDB = zones
     local okQ, qdb = pcall(function() return loader:ImportModule("QuestieDB") end)
     QuestieDBModule = (okQ and type(qdb) == "table" and type(qdb.IsDoable) == "function") and qdb or nil
+    local okX, qxp = pcall(function() return loader:ImportModule("QuestXP") end)
+    QuestXPModule = (okX and type(qxp) == "table" and type(qxp.GetQuestLogRewardXP) == "function"
+        and type(qxp.db) == "table") and qxp or nil
     local okA, auto = pcall(function() return loader:ImportModule("AutoQuesting") end)
     local priv = okA and auto and auto.private
     if priv and type(priv.disallowedNPCs) == "table" then ns.Data.disallowedNPCs = priv.disallowedNPCs end
