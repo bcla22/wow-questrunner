@@ -1124,9 +1124,10 @@ noErrors("flight master names")
 do
     local Flights, saved = ns.Flights, ns.Data.transports
     ns.Data.transports = {
-        { "boat", "Loop", 3, 0, 5000, 5000, 0, 5000, 25000 },
+        -- out of sailing order: legs are linked by their docks, not by their rows
         { "boat", "Loop", 3, 0, 5000, 25000, 1, 5000, 5000 },
         { "boat", "Loop", 3, 1, 5000, 5000, 0, 5000, 5000 },
+        { "boat", "Loop", 3, 0, 5000, 5000, 0, 5000, 25000 },
     }
     Flights.Invalidate()
     local cost, explain = Flights.MakeCost(99999)

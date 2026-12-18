@@ -204,47 +204,33 @@ function Flights.Network()
         end
         return (kind == "zeppelin" and L["%s zeppelin tower"] or L["%s docks"]):format(best:match("^([^,]+)"))
     end
-    -- Docks are shared by position, so a loop's legs meet at the same node.
+    -- Docks are shared by position, so a route's legs meet at the same node.
     local docks = {}
     local function dock(kind, routeName, inst, x, y)
         local key = inst .. ":" .. x .. ":" .. y
         local i = docks[key]
         if not i then
-            nodes[#nodes + 1] = { kind = "dock", name = dockName(kind, routeName, inst, x, y), inst = inst, x = x, y = y }
-            i = #nodes
+            i = #nodes + 1
+            nodes[i] = { kind = "dock", name = dockName(kind, routeName, inst, x, y), inst = inst, x = x, y = y }
             docks[key] = i
         end
         return i
     end
-    local function sailTime(a, b)
-        return nodes[a].inst ~= nodes[b].inst and Flights.CROSSING or Flights.FERRY
-    end
-    -- Rows are one-way. A route's legs in a row chain into through trips, with one wait for the
-    -- boat: you stay aboard at the docks between (the Southshore loop sails Menethil -> Southshore ->
-    -- Auberdine -> Menethil, so Menethil -> Auberdine goes by way of Southshore).
-    local crossings, routes = {}, {}
+    -- Rows are one-way legs: routes[i] = { kind, starts = { dock, ... }, onward = { [dock] = next dock } }.
+    local routes, byName = {}, {}
     local mine = playerFactionNumber()
     for _, t in ipairs(ns.Data.transports or {}) do
         local kind, name, fac = t[1], t[2], t[3]
         if fac == 3 or fac == mine then
             local a, b = dock(kind, name, t[4], t[5], t[6]), dock(kind, name, t[7], t[8], t[9])
-            local legs = routes[name]
-            if not legs then legs = { kind = kind }; routes[name] = legs; routes[#routes + 1] = legs end
-            legs[#legs + 1] = { a, b }
-        end
-    end
-    for _, legs in ipairs(routes) do
-        for s = 1, #legs do
-            local from, time, via = legs[s][1], Flights.WAIT, nil
-            local e = s
-            while true do
-                local to = legs[e][2]
-                time = time + sailTime(legs[e][1], to)
-                crossings[#crossings + 1] = { from, to, time, legs.kind, via }
-                via = to
-                local nextLeg = e % #legs + 1
-                if nextLeg == s or legs[nextLeg][1] ~= to or legs[nextLeg][2] == from then break end
-                e = nextLeg
+            local r = byName[name]
+            if not r then
+                r = { kind = kind, starts = {}, onward = {} }
+                byName[name], routes[#routes + 1] = r, r
+            end
+            if not r.onward[a] then
+                r.onward[a] = b
+                r.starts[#r.starts + 1] = a
             end
         end
     end
@@ -300,11 +286,22 @@ function Flights.Network()
             end
         end
     end
-    for _, c in ipairs(crossings) do
-        local i, j, time = c[1], c[2], c[3]
-        if time < T[i][j] then
-            T[i][j] = time
-            how[i][j] = { kind = c[4], via = c[5] and nodes[c[5]] }
+    -- From each dock, ride on along the route's legs: a trip past a dock stays aboard there with
+    -- one wait for the boat (the Southshore loop sails Menethil -> Southshore -> Auberdine ->
+    -- Menethil, so Menethil -> Auberdine goes by way of Southshore).
+    for _, r in ipairs(routes) do
+        for _, from in ipairs(r.starts) do
+            local at, to, via, time = from, r.onward[from], nil, Flights.WAIT
+            local seen = { [from] = true }
+            while to and not seen[to] do
+                time = time + (nodes[at].inst ~= nodes[to].inst and Flights.CROSSING or Flights.FERRY)
+                if time < T[from][to] then
+                    T[from][to] = time
+                    how[from][to] = { kind = r.kind, via = via and nodes[via] }
+                end
+                seen[to] = true
+                at, via, to = to, to, r.onward[to]
+            end
         end
     end
     for m = 1, N do

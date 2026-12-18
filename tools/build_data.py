@@ -222,7 +222,7 @@ def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
     legs = as_list(LuaParser(text[start:]).value())
     lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports)"),
              "-- { kind, name, faction (1 A, 2 H, 3 both), contFrom, xFrom, yFrom, contTo, xTo, yTo } (HereBeDragons world yards)",
-             "-- One row per direction sailed: a route that sails both ways has two rows, a loop one per leg in order.",
+             "-- One row per direction sailed: a route that sails both ways has two rows, a loop one per leg.",
              "local _, ns = ...", "ns.Data = ns.Data or {}", "ns.Data.transports = {"]
     kept = 0
     for leg in legs:
