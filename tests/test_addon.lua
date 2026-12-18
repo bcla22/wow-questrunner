@@ -3385,6 +3385,38 @@ do
     S:Set("objectiveDetour", 3)
     H.QuestByID(4).xp = 900
 
+    -- A quest past the cap doesn't count toward the average: its long travel would drag it down.
+    local nearAverage
+    -- Across the sea (Durotar), with the crossing made slow for this check.
+    local fallback, crossing, flights, hearth = Route.CONTINENT_COST, ns.Flights.CROSSING, S:Get("useFlights"), S:Get("useHearth")
+    Route.CONTINENT_COST, ns.Flights.CROSSING = 1000, 1000
+    S:Set("useFlights", false)
+    S:Set("useHearth", false)
+    replan()
+    nearAverage = Route.current.xpAverage
+    FQ.npcs[205] = { name = "Distant Raptor", minLevel = 30, maxLevel = 30, spawns = { [14] = { { 50, 50 } } } }
+    FQ.quests[63] = { name = "Distant Hunt", finishedBy = { { 120 } }, objectives = { { { 205 } } } }
+    take(63, "Distant Hunt", { { text = "Distant Raptor slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(63).xp = 5000
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+    check(not objectiveLeg(63) and (leftReason(63) or ""):find("too far") and nearAverage
+        and math.abs(Route.current.xpAverage - nearAverage) < 0.01,
+        ("a quest past the cap leaves the average alone: %s, %s vs %s"):format(tostring((leftReason(63))),
+            tostring(Route.current.xpAverage), tostring(nearAverage)))
+    -- With every quest past the cap, the average is over all of them rather than none.
+    H.player = { x = 500, y = 90000, inst = 0 }
+    replan()
+    check(Route.current.xpAverage and Route.current.xpAverage > 0 and not objectiveLeg(4) and not objectiveLeg(60),
+        "every quest far: an average still, and all too far: " .. tostring(Route.current.xpAverage))
+    H.player = { x = 500, y = 500, inst = 0 }
+    drop(63)
+    FQ.quests[63], FQ.npcs[205] = nil, nil
+    Route.CONTINENT_COST, ns.Flights.CROSSING = fallback, crossing
+    S:Set("useFlights", flights)
+    S:Set("useHearth", hearth)
+    H.Fire("QUEST_LOG_UPDATE")
+
     -- On its own, with nothing to compare, a quest follows the detour limit; far away, too far.
     drop(60)
     H.Fire("QUEST_LOG_UPDATE")

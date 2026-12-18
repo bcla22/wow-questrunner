@@ -66,8 +66,10 @@ time it adds, and the poor ones for their time are left out:
   [quests it leads to](#follow-up-quests).
 - **Time** is the travel it adds to the route plus doing its objectives (from **Seconds per kill or
   item**).
-- The **average** is over all your open quests with objectives, including the ones a
-  [dungeon](#preparing-for-a-dungeon) or [zone goal](#questing-in-a-zone) always routes. Comparing
+- The **average** is over your open quests with objectives within 15 minutes of travel, including
+  the ones a [dungeon](#preparing-for-a-dungeon) or [zone goal](#questing-in-a-zone) always routes.
+  Quests further away would drag it down with their long travel, so they only count when no quest
+  is that close. Comparing
   quests with each other, not with your past play, means the same quest log in the same place
   gives the same route.
 - **Within your detour limit** (**Most detour per quest**), a quest joins unless it gives under half

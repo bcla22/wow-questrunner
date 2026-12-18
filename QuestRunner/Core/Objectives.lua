@@ -472,17 +472,25 @@ local function detourRule(limitSec)
     }
 end
 
--- The bar is the average XP per second of every open quest in reach (the goals' too, in `pool`),
--- each priced on the plain route: within the detour limit a quest joins at half of it, beyond the
+-- The bar is the average XP per second of the open quests (the goals' too, in `pool`), each priced
+-- on the plain route. Only quests within the cap count, as the far ones' long travel would drag it
+-- down; all of them when none is. Within the detour limit a quest joins at half of it, beyond the
 -- limit (up to the cap) only above it, so a long detour has to be worth it.
 local function xpRule(limitSec, pool)
     local rule = {}
     function rule.prepare(list)
-        local gain, spent = pool.gain, pool.spent
+        local prices = {}
+        for _, r in ipairs(pool) do prices[#prices + 1] = r end
         for _, o in ipairs(list) do
-            if o.first.value then gain, spent = gain + o.first.gain, spent + o.first.spent end
+            if o.first.value then prices[#prices + 1] = o.first end
         end
-        rule.average = spent > 0 and gain / spent or 0
+        local near, all = { 0, 0 }, { 0, 0 }
+        for _, r in ipairs(prices) do
+            all[1], all[2] = all[1] + r.gain, all[2] + r.spent
+            if r.d <= XP_DETOUR_CAP then near[1], near[2] = near[1] + r.gain, near[2] + r.spent end
+        end
+        local sums = near[2] > 0 and near or all
+        rule.average = sums[2] > 0 and sums[1] / sums[2] or 0
     end
     function rule.key(r) return r.value and -r.value or huge end
     function rule.ok(r)
@@ -571,13 +579,13 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     local weigh = mode == "along" and ns.Settings:Experiment("xpWeighting")
     local player = weigh and ns.Goal.NewPlayer()
     -- The goals' quests are always routed; weighed by XP, they count toward the average too.
-    local pool = { gain = 0, spent = 0, n = 0 }
+    local pool = {}
     local rest = {}
     for _, g in ipairs(groups) do
         if force[g.quest.questID] then
             local full = withTurnin(g)
             local r = price(D, seq, { xp = weigh and questXp(g, player.level) or nil }, full, false)
-            if r.value and r.gain > 0 then pool.gain, pool.spent, pool.n = pool.gain + r.gain, pool.spent + r.spent, pool.n + 1 end
+            if r.value and r.gain > 0 then pool[#pool + 1] = r end
             seq = r.work or select(2, groupDelta(D, seq, full))
             chosen[#chosen + 1] = { group = g, stops = full, forced = true }
         else
@@ -596,7 +604,7 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
         end
     end
     -- With no other quest to compare with, XP can't say what's poor: the detour limit decides.
-    if #byXp + pool.n < 2 then
+    if #byXp + #pool < 2 then
         for _, o in ipairs(byXp) do plain[#plain + 1] = { g = o.g, full = o.full } end
         byXp = {}
     end
