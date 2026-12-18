@@ -13,7 +13,7 @@ local EVENT_WORK = 15       -- s: an explore/event objective once you are there
 local FOLLOWUP_COUNT = 4    -- kills or items guessed per objective of a quest not taken yet
 local MAX_CHAIN = 3         -- follow-up quests looked at after an open quest
 local XP_DETOUR_CAP = 15 * 60 -- s: most travel a quest's own objectives may add when weighed by XP
-local XP_BAR_SHARE = 0.5    -- a quest weighed by XP joins at this share of the open quests' average or better
+local XP_BAR_SHARE = 0.5    -- within the detour limit, a quest weighed by XP joins at this share of the average
 local sqrt, huge, floor = math.sqrt, math.huge, math.floor
 
 local TYPE_KIND = { m = "kill", k = "kill", o = "object", i = "item", e = "event", r = "rep", s = "spell" }
@@ -472,27 +472,41 @@ local function detourRule(limitSec)
     }
 end
 
--- The bar is a share of the average XP per second over every quest in reach, each priced on the
--- plain route: the poor ones for their time are left out, wherever the player has been.
-local function xpRule()
-    local rule = { average = 0 }
+-- The bar is the average XP per second of every open quest in reach (the goals' too, in `pool`),
+-- each priced on the plain route: within the detour limit a quest joins at half of it, beyond the
+-- limit (up to the cap) only above it, so a long detour has to be worth it.
+local function xpRule(limitSec, pool)
+    local rule = {}
     function rule.prepare(list)
-        local gain, spent = 0, 0
+        local gain, spent = pool.gain, pool.spent
         for _, o in ipairs(list) do
-            local r = o.first
-            if r.value and r.d <= XP_DETOUR_CAP then gain, spent = gain + r.gain, spent + r.spent end
+            if o.first.value then gain, spent = gain + o.first.gain, spent + o.first.spent end
         end
         rule.average = spent > 0 and gain / spent or 0
     end
     function rule.key(r) return r.value and -r.value or huge end
-    function rule.ok(r) return r.value and r.value >= XP_BAR_SHARE * rule.average and r.d <= XP_DETOUR_CAP end
+    function rule.ok(r)
+        if not r.value or r.d > XP_DETOUR_CAP then return false end
+        return r.value >= (r.d <= limitSec and XP_BAR_SHARE or 1) * rule.average
+    end
     function rule.reason(r)
         if not r.value then return L["no way there"] end
         if r.d > XP_DETOUR_CAP then return tooFarText(r.d) end
-        return L["little XP for the time: %s XP/min, while your open quests average %s"]:format(
-            ns.Util.Number(r.value * 60), ns.Util.Number(rule.average * 60))
+        local xpm, avg = ns.Util.Number(r.value * 60), ns.Util.Number(rule.average * 60)
+        if r.d > limitSec then
+            return L["too far for its XP (+%d min): %s XP/min, while your open quests average %s"]:format(
+                math.max(1, floor(r.d / 60 + 0.5)), xpm, avg)
+        end
+        return L["little XP for the time: %s XP/min, while your open quests average %s"]:format(xpm, avg)
     end
     return rule
+end
+
+-- XP a quest gives now: its reward (Questie's while the log window hides the client's) and kills.
+local function questXp(g, level)
+    local xp = ns.QuestLog.Rewards(g.quest.questID)
+    if xp == 0 then xp = ns.QuestData.QuestXP(g.quest.questID) or 0 end
+    return xp + killXpOf(g.stops, level)
 end
 
 -- Tries each quest, best first by the plain route, re-priced against the route as it grows: with
@@ -554,41 +568,43 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     end
 
     local seq = routeSeq(input, legs)
+    local weigh = mode == "along" and ns.Settings:Experiment("xpWeighting")
+    local player = weigh and ns.Goal.NewPlayer()
+    -- The goals' quests are always routed; weighed by XP, they count toward the average too.
+    local pool = { gain = 0, spent = 0, n = 0 }
     local rest = {}
     for _, g in ipairs(groups) do
         if force[g.quest.questID] then
             local full = withTurnin(g)
-            local _, work = groupDelta(D, seq, full)
-            seq = work
+            local r = price(D, seq, { xp = weigh and questXp(g, player.level) or nil }, full, false)
+            if r.value and r.gain > 0 then pool.gain, pool.spent, pool.n = pool.gain + r.gain, pool.spent + r.spent, pool.n + 1 end
+            seq = r.work or select(2, groupDelta(D, seq, full))
             chosen[#chosen + 1] = { group = g, stops = full, forced = true }
         else
             rest[#rest + 1] = g
         end
     end
     if mode == "off" then return chosen, left end
-    local weigh = ns.Settings:Experiment("xpWeighting")
     local byXp, plain = {}, {}
-    local player = weigh and ns.Goal.NewPlayer()
     for _, g in ipairs(rest) do
         maybeYield()
-        local xp
-        if weigh then
-            -- The log's number can't be read while its window is open: Questie's then.
-            xp = ns.QuestLog.Rewards(g.quest.questID)
-            if xp == 0 then xp = ns.QuestData.QuestXP(g.quest.questID) or 0 end
-            xp = xp + killXpOf(g.stops, player.level)
-        end
+        local xp = weigh and questXp(g, player.level)
         if xp and xp > 0 then
             byXp[#byXp + 1] = { g = g, full = withTurnin(g), xp = xp, chain = followUps(g, player) }
         else
             plain[#plain + 1] = { g = g, full = withTurnin(g) }
         end
     end
+    -- With no other quest to compare with, XP can't say what's poor: the detour limit decides.
+    if #byXp + pool.n < 2 then
+        for _, o in ipairs(byXp) do plain[#plain + 1] = { g = o.g, full = o.full } end
+        byXp = {}
+    end
     local xpAverage
     if #byXp > 0 then
-        local rule = xpRule()
+        local rule = xpRule(limitSec, pool)
         seq = choose(D, seq, byXp, rule, chosen, left)
-        xpAverage = rule.average * 60
+        xpAverage = rule.average > 0 and rule.average * 60 or nil
     end
     choose(D, seq, plain, detourRule(limitSec), chosen, left)
     return chosen, left, xpAverage

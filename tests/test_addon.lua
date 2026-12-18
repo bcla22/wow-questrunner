@@ -3373,15 +3373,44 @@ do
     check(H.Printed("Murloc Trouble %[4%].-XP/min, for Murloc Chief %+[%d,]+ XP", mark), "/qr debug names the follow-up too")
     modules.QuestXP.xp = {}
 
-    -- Alone, a quest is its own average and joins; far away, it's still too far.
+    -- Beyond the detour limit a quest must beat the average, not half of it. At 2,600 XP it's about
+    -- 700 XP a minute against an average near 1,270: in at 3 minutes' detour, out at 1.
+    H.QuestByID(4).xp = 2600
+    replan()
+    check(objectiveLeg(4), "within the detour limit, half the average is enough")
+    S:Set("objectiveDetour", 1)
+    H.Advance(1)
+    reason = leftReason(4) or ""
+    check(not objectiveLeg(4) and reason:find("too far for its XP", 1, true), "beyond it, the average must be beaten: " .. reason)
+    S:Set("objectiveDetour", 3)
+    H.QuestByID(4).xp = 900
+
+    -- On its own, with nothing to compare, a quest follows the detour limit; far away, too far.
     drop(60)
     H.Fire("QUEST_LOG_UPDATE")
     replan()
-    check(objectiveLeg(4) and objectiveLeg(4).stop.xpPerMin, "a quest on its own isn't poor next to anything")
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin and not Route.current.xpAverage,
+        "with nothing to compare, the detour limit decides")
     H.player = { x = 500, y = 90000, inst = 0 }
     replan()
     check(not objectiveLeg(4) and (leftReason(4) or ""):find("too far"), "too far is still too far: " .. tostring(leftReason(4)))
     H.player = { x = 500, y = 500, inst = 0 }
+
+    -- A zone goal's quests are always routed, and count toward the average: the poor quest next to
+    -- them stays out even though it's the only one weighed.
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(60).xp = 5000
+    H.Fire("QUEST_LOG_UPDATE")
+    ns.Zone.Start(1429)
+    H.Advance(2)
+    replan()
+    reason = leftReason(4) or ""
+    check(objectiveLeg(60) and not objectiveLeg(4) and reason:find("little XP for the time", 1, true) and Route.current.xpAverage,
+        "goal quests count toward the average: " .. reason)
+    G.QuestRunnerCharDB.zone, ns.Zone.state = nil, nil
+    drop(60)
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
 
     -- At the level cap nothing gives XP: the detour limit decides.
     H.level, H.QuestByID(4).xp = 60, 0

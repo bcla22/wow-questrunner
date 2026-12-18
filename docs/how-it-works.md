@@ -79,8 +79,9 @@ With objectives on, Route solves twice. First it solves the turn-ins alone, so O
 measure each open quest's detour against that route. With the `xpWeighting` experiment on, a quest is weighed by XP per second
 of extra travel and work instead: its reward, its kills (`Util.MobXP` at the mobs' level), and up to
 three follow-ups (`questInfo.next`, their XP from Questie's `QuestXP`), priced by inserting their
-stops after it, taking the best of those prefixes. It joins at half the average of the open quests
-in reach or better. Then it solves again with the chosen
+stops after it, taking the best of those prefixes. The bar is the average over every open quest,
+goal quests included: half of it within the detour limit, all of it beyond (up to 15 minutes). With
+nothing to compare, the detour limit decides. Then it solves again with the chosen
 objective stops added, each turn-in listing its objectives in `after`. With a dungeon goal, its
 pickups and entrance are in both solves, and its quests in the log are always chosen (even with
 objectives off). The zone goal's pickups and quests are handled the same way. Before solving, the

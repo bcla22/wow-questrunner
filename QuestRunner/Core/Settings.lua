@@ -234,7 +234,7 @@ experimentSection = currentSection
 -- Declare experiments here: experiment({ key = "...", label = "...", tip = "..." }).
 -- See docs/architecture.md#experiments for adding, graduating and removing one.
 experiment({ key = "xpWeighting", label = "Pick Along the way quests by XP",
-    tip = "Along the way only: an open quest joins the route unless it gives much less XP for its time than your other open quests (under half their average). Its XP counts the quest's reward, its kills and the quests it leads to; its time counts the travel it adds and doing its objectives. The route's order is still the fastest way round, and turn-ins are always included. Quests without XP follow the detour limit as usual." })
+    tip = "Along the way only: open quests are compared by the XP they give for their time. Within your detour limit a quest joins unless it gives under half the average of your open quests; beyond it, up to 15 minutes, only if it beats the average. XP counts the reward, the kills and the quests it leads to; time counts the travel it adds and doing its objectives. The route's order is still the fastest way round, and turn-ins and goal quests are always included. With nothing to compare, or no XP, the detour limit decides as usual." })
 
 currentPage, currentSection = nil, nil
 

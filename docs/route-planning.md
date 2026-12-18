@@ -66,10 +66,15 @@ time it adds, and the poor ones for their time are left out:
   [quests it leads to](#follow-up-quests).
 - **Time** is the travel it adds to the route plus doing its objectives (from **Seconds per kill or
   item**).
-- A quest joins unless it gives **under half the average** of your open quests in reach. Comparing
+- The **average** is over all your open quests with objectives, including the ones a
+  [dungeon](#preparing-for-a-dungeon) or [zone goal](#questing-in-a-zone) always routes. Comparing
   quests with each other, not with your past play, means the same quest log in the same place
   gives the same route.
-- Quests best for their time are tried first. None may add more than 15 minutes of travel.
+- **Within your detour limit** (**Most detour per quest**), a quest joins unless it gives under half
+  the average. **Beyond it**, up to 15 minutes of travel, it joins only if it beats the average, so
+  a long detour has to be worth it.
+- Quests best for their time are tried first. With no other quest to compare with, the detour limit
+  decides as usual.
 
 #### Follow-up quests
 
@@ -79,9 +84,10 @@ the best. The follow-up itself joins the route once you've picked it up. Follow-
 yet (too high, for another race or class, elite or group, a dungeon) aren't counted.
 
 Quests without XP, and every quest at the level cap, follow the detour limit as before. Quests
-turned down say "little XP for the time: N XP/min, while your open quests average M", and the stop
-tooltip says how much XP per minute a quest gives, or which follow-up it leads to. `/qr debug`
-shows the average.
+turned down say "little XP for the time: N XP/min, while your open quests average M", or "too far
+for its XP" beyond the detour limit. The stop tooltip says how much XP per minute a quest gives, or
+which follow-up it leads to, and `/qr debug` shows each routed quest's XP per minute and the
+average.
 
 ## Leaving quests out
 
