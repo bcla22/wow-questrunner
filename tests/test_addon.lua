@@ -3333,23 +3333,23 @@ do
     local leg = objectiveLeg(4)
     check(not S:Experiment("xpWeighting") and leg and objectiveLeg(60) and leg.stop.xpPerMin == nil,
         "experiment off: the detour limit lets both quests in, as before")
-    check(leg and leg.stop.killXp == 8 * ns.Util.MobXP(28, 30), "an objective knows its kills' XP: " .. tostring(leg and leg.stop.killXp))
     local mark = #H.prints
     G.SlashCmdList.QUESTRUNNER("debug")
     check(not H.Printed("xp: open quests average", mark), "experiment off: /qr debug has no XP line")
 
     S:Set("xpWeighting", true)
     H.Advance(1)
+    -- 900 XP plus eight kills of 162 over the travel and four minutes of killing: 398 XP a minute.
     local reason = leftReason(4) or ""
-    check(not objectiveLeg(4) and reason:find("little XP for the time") and reason:find("average"),
+    check(not objectiveLeg(4) and reason:find("little XP for the time: 398 XP/min", 1, true) and reason:find("average"),
         "turning the experiment on plans again, and the poor quest stays out: " .. reason)
     leg = objectiveLeg(60)
-    check(leg and leg.stop.xpPerMin and leg.stop.xpPerMin > leg.stop.xpAverage,
+    check(leg and leg.stop.xpPerMin and Route.current.xpAverage and leg.stop.xpPerMin > Route.current.xpAverage,
         "the rich quest joins with its XP per minute: " .. tostring(leg and leg.stop.xpPerMin))
     check(leg and tooltip(leg):find("while your open quests average", 1, true), "its tooltip says why")
     mark = #H.prints
     G.SlashCmdList.QUESTRUNNER("debug")
-    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp: open quests average %d+ XP/min", mark),
+    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp: open quests average [%d,]+ XP/min", mark),
         "/qr debug names the experiment and the average")
     replan()
     check(not objectiveLeg(4) and objectiveLeg(60), "the same log in the same place plans the same")
@@ -3364,8 +3364,8 @@ do
     modules.QuestXP.xp = questXP
     replan()
     leg = objectiveLeg(4)
-    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp and leg.stop.chainXp > 20000,
-        "a poor quest joins for its follow-up (its XP and its kills): " .. tostring(leg and leg.stop.chainXp))
+    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp == 20000 + 4 * ns.Util.MobXP(28, 30),
+        "a poor quest joins for its follow-up, its reward and kills: " .. tostring(leg and leg.stop.chainXp))
     check(leg and tooltip(leg):find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up")
     modules.QuestXP.xp = {}
 

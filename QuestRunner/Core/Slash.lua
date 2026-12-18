@@ -191,8 +191,8 @@ local function dumpRoute()
     ns.Print(("objectives: %s%s"):format(ns.Settings:Describe("objectives"),
         ns.Objectives.HasData() and "" or " - quest data not loaded yet"))
     if ns.Settings:Experiment("xpWeighting") then
-        local avg = ns.Objectives.xpAverage
-        ns.Print(("xp: open quests average %s, Questie quest XP %s"):format(avg and ("%d XP/min"):format(avg + 0.5) or "n/a",
+        ns.Print(("xp: open quests average %s, Questie quest XP %s"):format(
+            r.xpAverage and ns.Util.Number(r.xpAverage) .. " XP/min" or "n/a",
             ns.QuestData.HasQuestXP() and "found" or "not found"))
     end
     for _, l in ipairs(r.objLeft or {}) do

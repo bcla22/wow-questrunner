@@ -189,21 +189,6 @@ local function soleNpc(od)
     return name and { name = name, id = id } or nil
 end
 
--- XP for the kills an objective needs, at the lowest level its mobs spawn at; an item from mobs
--- counts one kill each (more often, which this leaves out).
-local function killXp(od, kills)
-    local code, action = od[1], od[6]
-    if not (code == "m" or code == "k" or code == "i") or (action and action ~= "slay") then return 0 end
-    local pl = ns.Plain(UnitLevel("player"))
-    if type(pl) ~= "number" or (GetMaxPlayerLevel and pl >= GetMaxPlayerLevel()) then return 0 end
-    local low
-    for _, id in ipairs(od[2] or {}) do
-        local e = ns.Data.mobs[id]
-        if e and e[5] and (not low or e[5] < low) then low = e[5] end
-    end
-    return low and kills * ns.Util.MobXP(low, pl) or 0
-end
-
 -- An objective's stop, or nil and why not (as objectiveAreas). need/have nil: not known yet.
 local function objectiveStop(q, index, od, name, where, need, have, secs)
     local areas, why, otherMap = objectiveAreas(od, where)
@@ -217,7 +202,7 @@ local function objectiveStop(q, index, od, name, where, need, have, secs)
         quest = q, objIndex = index, otype = ACTION_KIND[od[6]] or TYPE_KIND[code], quests = {},
         npc = od[6] and soleNpc(od),
         cands = areas, isObject = allObjects, need = need, have = have,
-        work = (code == "e") and EVENT_WORK or remaining * secs, killXp = killXp(od, remaining),
+        work = (code == "e") and EVENT_WORK or remaining * secs,
     }
 end
 
@@ -367,51 +352,87 @@ local function sharesId(a, b)
     return false
 end
 
+-- A kind of quest neither Along the way nor the zone goal takes on.
+function Objectives.SkipsKind(kinds)
+    return kinds.repeatable or kinds.dungeon or kinds.raid or kinds.pvp
+        or (kinds.group and ns.Settings:Get("objectiveSkipGroup"))
+end
+
+-- XP for the kills a quest's objective stops still need, at the lowest level their mobs spawn at.
+-- An item from mobs counts one kill each (often more).
+local function killXpOf(stops, pl)
+    if pl >= GetMaxPlayerLevel() then return 0 end
+    local total = 0
+    for _, st in ipairs(stops) do
+        local od = st.objIndex and (ns.Data.objectives[st.quest.questID] or {})[st.objIndex]
+        local code, action = od and od[1], od and od[6]
+        if (code == "m" or code == "k" or code == "i") and (not action or action == "slay") then
+            local low
+            for _, id in ipairs(od[2] or {}) do
+                local e = ns.Data.mobs[id]
+                if e and e[5] and (not low or e[5] < low) then low = e[5] end
+            end
+            if low then
+                local kills = st.need and math.max(1, st.need - (st.have or 0)) or FOLLOWUP_COUNT
+                total = total + kills * ns.Util.MobXP(low, pl)
+            end
+        end
+    end
+    return total
+end
+
+-- One follow-up quest as stops to price, or nil when it can't be taken or placed now.
+local function chainStep(g, id, info, prev, player, secs)
+    if info.level > player.level or not ns.Goal.ForPlayer(player, info) then return nil end
+    if Objectives.SkipsKind((ns.QuestData.QuestKinds(id))) then return nil end
+    local xp = ns.QuestData.QuestXP(id)
+    if not xp then return nil end
+    local where, stops = g.where, {}
+    local fq = { questID = id, title = info.name, objectives = {} }
+    local function place(cands)
+        if not cands or #cands == 0 then return false end
+        stops[#stops + 1] = { ordered = true, cands = cands, work = 0 }
+        return true
+    end
+    if not sharesId(prev and prev[1], info.npcStarters) then
+        local giver = ns.Stops.Entities(info.npcStarters, info.objectStarters, g.inst)
+        if not place(giver and ns.Stops.InZone(giver.cands, where.zone)) then return nil end
+    end
+    for i, od in ipairs(ns.Data.objectives[id] or {}) do
+        local st = objectiveStop(fq, i, od, info.name, where, nil, nil, secs)
+        if not st then return nil end
+        st.ordered = true
+        stops[#stops + 1] = st
+    end
+    local f = ns.Stops.Finisher(fq, g.inst)
+    if not place(f and ns.Stops.InZone(f.cands, where.zone)) then return nil end
+    return { questID = id, name = info.name, xp = xp + killXpOf(stops, player.level), stops = stops }
+end
+
 -- The quests an open quest leads to, as far as they can be priced now: { { questID, name, xp,
 -- stops }, ... }, at most MAX_CHAIN. The stops are only for pricing and are never routed; a
 -- follow-up is judged itself once it's in the log.
 local function followUps(g, player)
-    local Data, QD, S = ns.Data, ns.QuestData, ns.Settings
-    local q, where = g.quest, g.where
     local steps = {}
     if not g.turnin then return steps end
-    local secs = S:Get("objectiveSeconds")
-    local info = Data.questInfo[q.questID]
-    local prev = Data.quests[q.questID]
-    local seen = { [q.questID] = true }
+    local Data = ns.Data
+    local secs = ns.Settings:Get("objectiveSeconds")
+    local info = Data.questInfo[g.quest.questID]
+    local prev = Data.quests[g.quest.questID]
+    local seen = { [g.quest.questID] = true }
     local id = info and info.next
     while id and #steps < MAX_CHAIN and not seen[id] and not player.inLog[id] do
+        maybeYield()
         seen[id] = true
         info = Data.questInfo[id]
-        local xp = info and QD.QuestXP(id)
-        if not xp or info.level > player.level or not ns.Goal.ForPlayer(player, info) then break end
-        if ns.Zone.Excluded((QD.QuestKinds(id))) then break end
-        local fq = { questID = id, title = info.name, objectives = {} }
-        local stops = {}
-        if not sharesId(prev and prev[1] or nil, info.npcStarters) then
-            local place = ns.Stops.Entities(info.npcStarters, info.objectStarters, g.inst)
-            local cands = place and ns.Stops.InZone(place.cands, where.zone)
-            if not cands or #cands == 0 then break end
-            stops[1] = { ordered = true, cands = cands, work = 0 }
-        end
-        local located = true
-        for i, od in ipairs(Data.objectives[id] or {}) do
-            local st = objectiveStop(fq, i, od, info.name, where, nil, nil, secs)
-            if not st then located = false; break end
-            st.ordered = true
-            stops[#stops + 1] = st
-        end
-        if not located then break end
-        local f = ns.Stops.Finisher(fq, g.inst)
-        local cands = f and ns.Stops.InZone(f.cands, where.zone)
-        if not cands or #cands == 0 then break end
-        stops[#stops + 1] = { ordered = true, cands = cands, work = 0 }
-        steps[#steps + 1] = { questID = id, name = info.name, xp = xp + sumOf(stops, "killXp"), stops = stops }
-        prev = Data.quests[id]
-        id = info.next
+        local step = info and chainStep(g, id, info, prev, player, secs)
+        if not step then break end
+        steps[#steps + 1] = step
+        prev, id = Data.quests[id], info.next
     end
     return steps
 end
+
 -- Choosing quests ---------------------------------------------------------------------------
 
 -- A quest's stops priced against the route so far: { d = travel added, work = the route with them,
@@ -468,8 +489,8 @@ local function xpRule()
     function rule.reason(r)
         if not r.value then return L["no way there"] end
         if r.d > XP_DETOUR_CAP then return tooFarText(r.d) end
-        return L["little XP for the time: %d XP/min, while your open quests average %d"]:format(
-            floor(r.value * 60 + 0.5), floor(rule.average * 60 + 0.5))
+        return L["little XP for the time: %s XP/min, while your open quests average %s"]:format(
+            ns.Util.Number(r.value * 60), ns.Util.Number(rule.average * 60))
     end
     return rule
 end
@@ -499,7 +520,6 @@ local function choose(D, seq, list, rule, chosen, left)
         if rule.ok(r) then
             seq = r.work
             chosen[#chosen + 1] = { group = o.g, stops = stops, detour = r.d, xpPerMin = r.value and r.value * 60,
-                xpAverage = r.value and rule.average * 60,
                 chainXp = r.chainXp, chainName = r.n > 0 and o.chain[1].name or nil }
         else
             -- tooFar: reachable, only turned down (All would route it).
@@ -516,6 +536,7 @@ end
 ---@param force table? { [questId] = true }: the dungeon goal's quests, always chosen
 ---@return table[] chosen { group, stops = { stops to add, objectives first }, forced = bool }
 ---@return table[] left { quest, text, reason, tooFar? } groups turned down
+---@return number? xpAverage XP per minute the open quests average, when weighed by XP
 function Objectives.Select(input, legs, groups, mode, limitSec, force)
     local D = ns.Solver.CostFn(input)
     local chosen, left = {}, {}
@@ -550,21 +571,27 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
     local player = weigh and ns.Goal.NewPlayer()
     for _, g in ipairs(rest) do
         maybeYield()
-        local xp = weigh and ns.QuestLog.Rewards(g.quest.questID) + sumOf(g.stops, "killXp")
+        local xp
+        if weigh then
+            -- The log's number can't be read while its window is open: Questie's then.
+            xp = ns.QuestLog.Rewards(g.quest.questID)
+            if xp == 0 then xp = ns.QuestData.QuestXP(g.quest.questID) or 0 end
+            xp = xp + killXpOf(g.stops, player.level)
+        end
         if xp and xp > 0 then
             byXp[#byXp + 1] = { g = g, full = withTurnin(g), xp = xp, chain = followUps(g, player) }
         else
             plain[#plain + 1] = { g = g, full = withTurnin(g) }
         end
     end
-    Objectives.xpAverage = nil
-    if weigh and #byXp > 0 then
+    local xpAverage
+    if #byXp > 0 then
         local rule = xpRule()
         seq = choose(D, seq, byXp, rule, chosen, left)
-        Objectives.xpAverage = rule.average * 60
+        xpAverage = rule.average * 60
     end
     choose(D, seq, plain, detourRule(limitSec), chosen, left)
-    return chosen, left
+    return chosen, left, xpAverage
 end
 
 ns.On("DATA_READY", function() wipe(areaCache) end)

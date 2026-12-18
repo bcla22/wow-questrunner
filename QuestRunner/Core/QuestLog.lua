@@ -292,12 +292,7 @@ function QL.Rewards(questID)
         local i = QL.LogIndex(questID)
         if not i then return 0, 0 end
         local ok, x, m = pcall(selectionRewards, i)
-        if not ok or x == nil then
-            -- Unreadable while the quest log window is open. Weighing by XP takes Questie's
-            -- number for now (not cached), so looking at the log doesn't change the route.
-            local fallback = ns.Settings:Experiment("xpWeighting") and ns.QuestData.QuestXP(questID)
-            return fallback or 0, 0
-        end
+        if not ok or x == nil then return 0, 0 end -- try again later; don't cache
         xp, money = x, m
     else
         xp, money = idRewards(questID)
