@@ -213,10 +213,11 @@ function Common.LegTooltip(tt, leg, index, opts)
         elseif st.chosenBy == "all" then
             add(tt, L["In the route because objectives are set to all open quests."], 0.6, 0.8, 0.6)
         elseif st.chainName then
-            add(tt, L["In the route because it leads to %s: about %d XP per minute together (+%s XP)."]:format(
-                st.chainName, math.floor(st.xpPerMin + 0.5), U.Number(st.chainXp)), 0.6, 0.8, 0.6)
+            add(tt, L["In the route because it leads to %s: about %d XP per minute together (+%s XP), while your open quests average %d."]:format(
+                st.chainName, math.floor(st.xpPerMin + 0.5), U.Number(st.chainXp), math.floor(st.xpAverage + 0.5)), 0.6, 0.8, 0.6)
         elseif st.xpPerMin then
-            add(tt, L["In the route because it gives about %d XP per minute of extra time."]:format(math.floor(st.xpPerMin + 0.5)), 0.6, 0.8, 0.6)
+            add(tt, L["In the route because it gives about %d XP per minute of extra time, while your open quests average %d."]:format(
+                math.floor(st.xpPerMin + 0.5), math.floor(st.xpAverage + 0.5)), 0.6, 0.8, 0.6)
         elseif st.detour then
             add(tt, L["In the route because it adds only about %s of travel."]:format(U.Duration(st.detour)), 0.6, 0.8, 0.6)
         end

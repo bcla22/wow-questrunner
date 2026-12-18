@@ -74,8 +74,8 @@ spell objectives can't be routed at all, since there's no place to send you. See
 
 **Turn-ins** (`off`) routes only quests ready to hand in. **Along the way** (`along`, the default)
 adds an open quest's objectives when they cost at most **Most detour per quest** minutes of extra
-travel (3 by default), or, with the **Pick Along the way quests by XP** experiment on, when they give more XP for their time
-than you usually earn. **All** (`all`) routes every open quest with a known location, however far.
+travel (3 by default), or, with the **Pick Along the way quests by XP** experiment on, unless they give much less XP for their time
+than your other open quests. **All** (`all`) routes every open quest with a known location, however far.
 Switch with the three buttons under the tracker's title, or `/qr objectives off|along|all`. See
 [Route planning: open quest objectives](route-planning.md#open-quest-objectives).
 

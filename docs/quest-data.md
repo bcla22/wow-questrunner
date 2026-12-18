@@ -50,7 +50,7 @@ Through QuestieDB's public API (`Quest/Npc/Object/Item.Get`, `GetAllIds`, `Objec
 | `ns.Data.quests[questId]` | `{ npcFinisherIds or false, objectFinisherIds or false }` |
 | `ns.Data.npcs[id]`, `ns.Data.objects[id]` | `{ name, friendlyToFaction or nil, spawns or nil, dungeonEntrances or nil }` |
 | `ns.Data.objectives[questId]` | `{ { type, npcIds, objectIds, vendorNpcIds, spawns, action }, ... }` in quest-log order. Type: `m` monster, `o` object, `i` item, `k` kill credit, `e` event/explore, `r` reputation, `s` spell. Action, for `m` and `k`: `slay`, `talk`, `interact` or `event` (see [below](#npc-credit-that-isnt-a-kill)). |
-| `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }`, and for mobs whether the NPC has any `npcFlags` (talks, trades, ...) |
+| `ns.Data.mobs[id]`, `ns.Data.mobObjects[id]` | `{ name, spawns or false, onlyInDungeon }`, and for mobs whether the NPC has any `npcFlags` (talks, trades, ...) and the lowest level it spawns at (`minLevel`, for kill XP) |
 | `ns.Data.flightMasters[id]` | `{ name, friendlyToFaction or nil, spawns }` |
 | `ns.Data.disallowedNPCs`, `ns.Data.disallowedQuests` | `{ [id] = true }`: Questie's auto turn-in blocklists |
 | `ns.Data.questInfo[questId]` | `{ name, npcStarters, objectStarters, itemStarters, level, races, classes, preSingle, preGroup, exclusiveTo, next, zone }`: what the [dungeon goal](route-planning.md#preparing-for-a-dungeon) needs to know about a quest to pick up, and `next`, the quest that follows it, for [picking Along the way quests by XP](route-planning.md#picking-along-the-way-quests-by-xp) (Questie's `startedBy`, `requiredLevel`, `requiredRaces`, `requiredClasses`, `preQuestSingle`, `preQuestGroup`, `exclusiveTo`, `nextQuestInChain`, `zoneOrSort`) |

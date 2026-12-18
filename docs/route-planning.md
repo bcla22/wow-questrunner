@@ -56,25 +56,32 @@ dungeon, raid or PvP, or that suggest a group of two or more. Quests that lead t
 **Pick Along the way quests by XP** (`xpWeighting`) is an [experiment](configuration.md#experiments):
 switch it on from the Experiments page (`/qr config experiments`). It changes only which open
 quests **Along the way** adds to the route. The order of the stops is still the fastest way round,
-turn-ins are always included, and **All open quests** and **Turn-ins** work as before. Instead of a
-fixed detour limit, a quest joins when the XP it gives per minute of extra time beats what you
-usually earn:
+turn-ins are always included, and **All open quests** and **Turn-ins** work as before.
 
-- **Extra time** is the travel it adds to the route plus the time doing its objectives (from
-  **Seconds per kill or item**).
-- **What you usually earn** is measured while you play: your XP per minute over roughly the last
-  hour of play, with time away (more than 5 minutes without XP) left out. It's known after about 15
-  minutes of questing, and starts again when you've gained more than three levels since. `/qr debug`
-  shows it.
-- **Follow-up quests count.** A quest that gives little XP but leads to a rich one nearby joins for
-  it: QuestRunner prices the quest together with up to three of the quests that follow it, and takes
-  the best. The follow-up itself joins the route once you've picked it up. Follow-ups you can't take
-  yet (too high, for another race or class, elite or group, a dungeon) aren't counted.
+Instead of a fixed detour limit, each open quest is valued by the XP it gives per minute of the
+time it adds, and the poor ones for their time are left out:
+
+- **XP** is the quest's reward, plus the kills its objectives need (at the level of the mobs,
+  against yours; an item that mobs drop counts one kill each), plus the
+  [quests it leads to](#follow-up-quests).
+- **Time** is the travel it adds to the route plus doing its objectives (from **Seconds per kill or
+  item**).
+- A quest joins unless it gives **under half the average** of your open quests in reach. Comparing
+  quests with each other, not with your past play, means the same quest log in the same place
+  gives the same route.
 - Quests best for their time are tried first. None may add more than 15 minutes of travel.
 
-Until your rate is known, and for quests without XP (or at the level cap), the detour limit decides
-as before. Quests turned down say "too little XP for the time (N XP/min)", and the stop tooltip says
-how much XP per minute a quest gives, or which follow-up it leads to.
+#### Follow-up quests
+
+A quest that gives little XP but leads to a rich one nearby joins for it: QuestRunner prices the
+quest together with up to three of the quests that follow it (their XP from Questie), and takes
+the best. The follow-up itself joins the route once you've picked it up. Follow-ups you can't take
+yet (too high, for another race or class, elite or group, a dungeon) aren't counted.
+
+Quests without XP, and every quest at the level cap, follow the detour limit as before. Quests
+turned down say "little XP for the time: N XP/min, while your open quests average M", and the stop
+tooltip says how much XP per minute a quest gives, or which follow-up it leads to. `/qr debug`
+shows the average.
 
 ## Leaving quests out
 

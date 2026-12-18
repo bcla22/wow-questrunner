@@ -13,6 +13,7 @@ local EVENT_WORK = 15       -- s: an explore/event objective once you are there
 local FOLLOWUP_COUNT = 4    -- kills or items guessed per objective of a quest not taken yet
 local MAX_CHAIN = 3         -- follow-up quests looked at after an open quest
 local XP_DETOUR_CAP = 15 * 60 -- s: most travel a quest's own objectives may add when weighed by XP
+local XP_BAR_SHARE = 0.5    -- a quest weighed by XP joins at this share of the open quests' average or better
 local sqrt, huge, floor = math.sqrt, math.huge, math.floor
 
 local TYPE_KIND = { m = "kill", k = "kill", o = "object", i = "item", e = "event", r = "rep", s = "spell" }
@@ -188,6 +189,21 @@ local function soleNpc(od)
     return name and { name = name, id = id } or nil
 end
 
+-- XP for the kills an objective needs, at the lowest level its mobs spawn at; an item from mobs
+-- counts one kill each (more often, which this leaves out).
+local function killXp(od, kills)
+    local code, action = od[1], od[6]
+    if not (code == "m" or code == "k" or code == "i") or (action and action ~= "slay") then return 0 end
+    local pl = ns.Plain(UnitLevel("player"))
+    if type(pl) ~= "number" or (GetMaxPlayerLevel and pl >= GetMaxPlayerLevel()) then return 0 end
+    local low
+    for _, id in ipairs(od[2] or {}) do
+        local e = ns.Data.mobs[id]
+        if e and e[5] and (not low or e[5] < low) then low = e[5] end
+    end
+    return low and kills * ns.Util.MobXP(low, pl) or 0
+end
+
 -- An objective's stop, or nil and why not (as objectiveAreas). need/have nil: not known yet.
 local function objectiveStop(q, index, od, name, where, need, have, secs)
     local areas, why, otherMap = objectiveAreas(od, where)
@@ -201,7 +217,7 @@ local function objectiveStop(q, index, od, name, where, need, have, secs)
         quest = q, objIndex = index, otype = ACTION_KIND[od[6]] or TYPE_KIND[code], quests = {},
         npc = od[6] and soleNpc(od),
         cands = areas, isObject = allObjects, need = need, have = have,
-        work = (code == "e") and EVENT_WORK or remaining * secs,
+        work = (code == "e") and EVENT_WORK or remaining * secs, killXp = killXp(od, remaining),
     }
 end
 
@@ -338,6 +354,12 @@ end
 
 -- Follow-up chains ------------------------------------------------------------------------
 
+local function sumOf(list, field)
+    local n = 0
+    for _, st in ipairs(list) do n = n + (st[field] or 0) end
+    return n
+end
+
 local function sharesId(a, b)
     for _, x in ipairs(a or {}) do
         for _, y in ipairs(b or {}) do if x == y then return true end end
@@ -384,7 +406,7 @@ local function followUps(g, player)
         local cands = f and ns.Stops.InZone(f.cands, where.zone)
         if not cands or #cands == 0 then break end
         stops[#stops + 1] = { ordered = true, cands = cands, work = 0 }
-        steps[#steps + 1] = { questID = id, name = info.name, xp = xp, stops = stops }
+        steps[#steps + 1] = { questID = id, name = info.name, xp = xp + sumOf(stops, "killXp"), stops = stops }
         prev = Data.quests[id]
         id = info.next
     end
@@ -392,38 +414,35 @@ local function followUps(g, player)
 end
 -- Choosing quests ---------------------------------------------------------------------------
 
-local function workOf(list)
-    local w = 0
-    for _, st in ipairs(list) do w = w + (st.work or 0) end
-    return w
-end
-
 -- A quest's stops priced against the route so far: { d = travel added, work = the route with them,
--- value = XP per second of travel and work (the best with its first follow-ups when chain), n =
--- follow-ups counted, chainXp = their XP }. No value without o.xp.
+-- value = XP per second of travel and work (the best with its first follow-ups when chain), gain and
+-- spent = that XP and those seconds, n = follow-ups counted, chainXp = their XP }. No value without o.xp.
 local function price(D, seq, o, stops, chain)
     local ins = newInsertion(seq)
     if not insertInto(D, ins, stops) then return { d = huge } end
     local r = { d = ins.total, work = ins.work, n = 0 }
     if not o.xp then return r end
-    local w = workOf(stops)
-    r.value = o.xp / math.max(ins.total + w, 1)
+    local w = sumOf(stops, "work")
+    r.gain, r.spent = o.xp, math.max(ins.total + w, 1)
+    r.value = r.gain / r.spent
     if not chain or #o.chain == 0 then return r end
     r.work = copyOf(ins.work)
     local xp = o.xp
     for n, step in ipairs(o.chain) do
         maybeYield()
         if not insertInto(D, ins, step.stops) then break end
-        xp, w = xp + step.xp, w + workOf(step.stops)
-        local v = xp / math.max(ins.total + w, 1)
-        if v > r.value then r.value, r.n, r.chainXp = v, n, xp - o.xp end
+        xp, w = xp + step.xp, w + sumOf(step.stops, "work")
+        local spent = math.max(ins.total + w, 1)
+        if xp / spent > r.value then
+            r.value, r.gain, r.spent, r.n, r.chainXp = xp / spent, xp, spent, n, xp - o.xp
+        end
     end
     return r
 end
 
 local function tooFarText(d) return L["too far (+%d min)"]:format(math.max(1, floor(d / 60 + 0.5))) end
 
--- Along the way's two rules: a detour limit, or XP per second against the player's rate.
+-- Along the way's two rules: a detour limit, or XP per second against the open quests' own.
 local function detourRule(limitSec)
     return {
         key = function(r) return r.d end,
@@ -432,16 +451,27 @@ local function detourRule(limitSec)
     }
 end
 
-local function xpRule(rate)
-    return {
-        key = function(r) return r.value and -r.value or huge end,
-        ok = function(r) return r.value and r.value >= rate and r.d <= XP_DETOUR_CAP end,
-        reason = function(r)
-            if not r.value then return L["no way there"] end
-            if r.d > XP_DETOUR_CAP then return tooFarText(r.d) end
-            return L["too little XP for the time (%d XP/min)"]:format(floor(r.value * 60 + 0.5))
-        end,
-    }
+-- The bar is a share of the average XP per second over every quest in reach, each priced on the
+-- plain route: the poor ones for their time are left out, wherever the player has been.
+local function xpRule()
+    local rule = { average = 0 }
+    function rule.prepare(list)
+        local gain, spent = 0, 0
+        for _, o in ipairs(list) do
+            local r = o.first
+            if r.value and r.d <= XP_DETOUR_CAP then gain, spent = gain + r.gain, spent + r.spent end
+        end
+        rule.average = spent > 0 and gain / spent or 0
+    end
+    function rule.key(r) return r.value and -r.value or huge end
+    function rule.ok(r) return r.value and r.value >= XP_BAR_SHARE * rule.average and r.d <= XP_DETOUR_CAP end
+    function rule.reason(r)
+        if not r.value then return L["no way there"] end
+        if r.d > XP_DETOUR_CAP then return tooFarText(r.d) end
+        return L["little XP for the time: %d XP/min, while your open quests average %d"]:format(
+            floor(r.value * 60 + 0.5), floor(rule.average * 60 + 0.5))
+    end
+    return rule
 end
 
 -- Tries each quest, best first by the plain route, re-priced against the route as it grows: with
@@ -453,6 +483,7 @@ local function choose(D, seq, list, rule, chosen, left)
         o.first = price(D, seq, o, o.full, true)
         o.key = rule.key(o.first)
     end
+    if rule.prepare then rule.prepare(list) end
     table.sort(list, function(a, b)
         if a.key ~= b.key then return a.key < b.key end
         return a.g.quest.questID < b.g.quest.questID
@@ -468,6 +499,7 @@ local function choose(D, seq, list, rule, chosen, left)
         if rule.ok(r) then
             seq = r.work
             chosen[#chosen + 1] = { group = o.g, stops = stops, detour = r.d, xpPerMin = r.value and r.value * 60,
+                xpAverage = r.value and rule.average * 60,
                 chainXp = r.chainXp, chainName = r.n > 0 and o.chain[1].name or nil }
         else
             -- tooFar: reachable, only turned down (All would route it).
@@ -513,19 +545,24 @@ function Objectives.Select(input, legs, groups, mode, limitSec, force)
         end
     end
     if mode == "off" then return chosen, left end
-    local rate = ns.Settings:Experiment("xpWeighting") and ns.XpRate.PerSecond()
+    local weigh = ns.Settings:Experiment("xpWeighting")
     local byXp, plain = {}, {}
-    local player = rate and ns.Goal.NewPlayer()
+    local player = weigh and ns.Goal.NewPlayer()
     for _, g in ipairs(rest) do
         maybeYield()
-        local xp = rate and ns.QuestLog.Rewards(g.quest.questID)
+        local xp = weigh and ns.QuestLog.Rewards(g.quest.questID) + sumOf(g.stops, "killXp")
         if xp and xp > 0 then
             byXp[#byXp + 1] = { g = g, full = withTurnin(g), xp = xp, chain = followUps(g, player) }
         else
             plain[#plain + 1] = { g = g, full = withTurnin(g) }
         end
     end
-    if rate then seq = choose(D, seq, byXp, xpRule(rate), chosen, left) end
+    Objectives.xpAverage = nil
+    if weigh and #byXp > 0 then
+        local rule = xpRule()
+        seq = choose(D, seq, byXp, rule, chosen, left)
+        Objectives.xpAverage = rule.average * 60
+    end
     choose(D, seq, plain, detourRule(limitSec), chosen, left)
     return chosen, left
 end

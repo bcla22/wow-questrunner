@@ -526,7 +526,7 @@ local function withObjectives(plan, chosen)
         for _, st in ipairs(c.stops) do
             local copy = copyOf(st)
             copy.detour = c.detour
-            copy.xpPerMin, copy.chainXp, copy.chainName = c.xpPerMin, c.chainXp, c.chainName
+            copy.xpPerMin, copy.xpAverage, copy.chainXp, copy.chainName = c.xpPerMin, c.xpAverage, c.chainXp, c.chainName
             copy.chosenBy = c.forced and "goal" or plan.mode
             if c.forced then
                 local area = plan.goal and plan.goal.questFor[c.group.quest.questID]

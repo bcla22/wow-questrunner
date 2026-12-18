@@ -7,7 +7,8 @@
 --   ns.Data.objectives[questId]  = { { type, npcIds|false, objectIds|false, vendorNpcIds|false, spawns|false, action }, ... }
 --     in quest-log order; type: m monster, o object, i item, k kill credit, e event/explore, r reputation, s spell;
 --     action (m and k only): what the NPC is for: "slay", "talk", "interact" or "event"
---   ns.Data.mobs/mobObjects[id]  = { name, spawns|false, onlyInDungeon, hasFlags (mobs only: it talks, trades, ...) }
+--   ns.Data.mobs/mobObjects[id]  = { name, spawns|false, onlyInDungeon, hasFlags (mobs only: it talks, trades, ...),
+--     level|false (mobs only: the lowest it spawns at) }
 --   ns.Data.flightMasters[id]    = { name, friendlyToFaction|nil, spawns }
 --   ns.Data.disallowedNPCs / disallowedQuests = { [id] = true } (Questie's auto turn-in blocklists)
 --   ns.Data.questInfo[questId]   = { name, npcStarters = {ids}, objectStarters = {ids}, itemStarters = {ids},
@@ -189,7 +190,8 @@ ns.Data.mobs = lazy(function(id)
     if not name then return nil end
     local sp, en = convertSpawns(npcGet(id, "spawns"), npcGet(id, "waypoints"))
     sp = thin(sp)
-    return { name, sp or false, (en and not sp) and true or false, (npcGet(id, "npcFlags") or 0) ~= 0 }
+    return { name, sp or false, (en and not sp) and true or false, (npcGet(id, "npcFlags") or 0) ~= 0,
+        npcGet(id, "minLevel") or npcGet(id, "maxLevel") or false }
 end)
 
 ns.Data.mobObjects = lazy(function(id)

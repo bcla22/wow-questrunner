@@ -260,9 +260,6 @@ return function()
     }
     G.UnitFactionGroup = function() return "Alliance" end
     G.UnitLevel = function() return H.level or 30 end
-    -- H.xp / H.xpMax: the player's XP into the level and the level's total.
-    G.UnitXP = function() return H.xp or 0 end
-    G.UnitXPMax = function() return H.xpMax or 100000 end
     G.GetMaxPlayerLevel = function() return 60 end
     G.UnitClass = function() return "Warrior", "WARRIOR" end
     G.UnitOnTaxi = function() return H.onTaxi end

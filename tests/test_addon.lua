@@ -61,7 +61,7 @@ local FQ = {
         [101] = { name = "Guard Thomas", friendlyToFaction = "A", spawns = { [12] = { { 88, 88 } } } },
         [102] = { name = "Farmer Ray", friendlyToFaction = "A", spawns = { [12] = { { 25, 25 } } } },
         [103] = { name = "Kalimdor Scout", friendlyToFaction = "AH", spawns = { [14] = { { 50, 50 } } } },
-        [200] = { name = "Murloc Forager", spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
+        [200] = { name = "Murloc Forager", minLevel = 28, maxLevel = 29, spawns = { [12] = { { 20, 20 }, { 21, 21 }, { 22, 20 }, { 20, 22 }, { 21, 19 }, { 21.1, 19.1 } } } },
         [300] = { name = "Gryphon Master Test", friendlyToFaction = "A", npcFlags = 8192 + 2, spawns = { [12] = { { 49.6, 50.4 } } } },
         [301] = { name = "Far Point Flier", friendlyToFaction = "A", npcFlags = 8192, spawns = { [12] = { { 88.1, 88.1 } } } },
         [110] = { name = "Crypt Warden", friendlyToFaction = "A", spawns = { [12] = { { 60, 40 } } } },
@@ -74,7 +74,7 @@ local FQ = {
         [123] = { name = "Horde Agent", friendlyToFaction = "H", spawns = { [12] = { { 46, 56 } } } },
         [124] = { name = "Foreman Pick", friendlyToFaction = "A", spawns = { [13] = { { 50, 50 } } } },
         [125] = { name = "Patroller", friendlyToFaction = "A", waypoints = { [14] = { { { 50, 50 }, { 51, 51 } } } } },
-        [202] = { name = "Gnoll", spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
+        [202] = { name = "Gnoll", minLevel = 30, maxLevel = 31, spawns = { [12] = { { 38, 62 }, { 39, 63 } } } },
     },
     objects = {}, items = {},
 }
@@ -3294,9 +3294,9 @@ do
 end
 noErrors("translations")
 
--- The xpWeighting experiment, weighing Along the way by XP: a quest joins when its XP per minute of
--- travel and work, counting its follow-ups, beats the player's measured rate; the detour limit decides
--- until that rate is known. Off (the default, or under the master switch), nothing changes.
+-- The xpWeighting experiment, picking Along the way quests by XP: a quest's value is its reward, its
+-- kills and its follow-ups for the travel and work it adds, and it joins unless it's under half the
+-- average of the open quests in reach. Off (the default, or under the master switch), nothing changes.
 do
     local wasQuests = H.quests
     local QL = ns.QuestLog
@@ -3308,100 +3308,85 @@ do
     local function leftReason(id)
         for _, l in ipairs(Route.current.objLeft or {}) do if l.quest.questID == id then return l.reason end end
     end
-    local function plan(xp)
-        H.QuestByID(4).xp = xp
+    local function tooltip(leg)
+        G.GameTooltip._lines = {}
+        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
+        return table.concat(G.GameTooltip._lines or {}, "\n")
+    end
+    local function replan()
         QL.ClearRewardCache()
         Route.Replan("test")
         H.Advance(1)
     end
+    -- Murloc Trouble: 900 XP and eight kills of level-28 murlocs. Gnoll Menace: 5,000 XP for one
+    -- gnoll close by. Next to the gnolls, the murlocs are poor for their time.
     H.quests = {}
     H.player, H.mapID = { x = 500, y = 500, inst = 0 }, nil
     take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+    H.QuestByID(4).xp, H.QuestByID(60).xp = 900, 5000
+    local questXP = modules.QuestXP.xp
+    modules.QuestXP.xp = {} -- no follow-up XP yet
     S:Set("objectives", "along")
     H.Fire("QUEST_LOG_UPDATE")
-    H.Advance(1)
-    -- 600 XP a minute measured; 900 XP for travel and eight kills is far less, even close by.
-    G.QuestRunnerCharDB.xpRate = { xp = 9000, sec = 900, level = 30 }
-    plan(900)
-    check(not S:Experiment("xpWeighting") and objectiveLeg(4) and objectiveLeg(4).stop.xpPerMin == nil,
-        "experiment off: the detour limit lets the near quest in, as before")
-    H.Fire("PLAYER_XP_UPDATE", "player")
-    check(G.QuestRunnerCharDB.xpRate.sec == 900 and G.QuestRunnerCharDB.xpRate.xp == 9000, "experiment off: no XP is measured")
+    replan()
+    local leg = objectiveLeg(4)
+    check(not S:Experiment("xpWeighting") and leg and objectiveLeg(60) and leg.stop.xpPerMin == nil,
+        "experiment off: the detour limit lets both quests in, as before")
+    check(leg and leg.stop.killXp == 8 * ns.Util.MobXP(28, 30), "an objective knows its kills' XP: " .. tostring(leg and leg.stop.killXp))
     local mark = #H.prints
     G.SlashCmdList.QUESTRUNNER("debug")
-    check(not H.Printed("xp rate:", mark), "experiment off: /qr debug has no XP line")
+    check(not H.Printed("xp: open quests average", mark), "experiment off: /qr debug has no XP line")
 
-    local questXP = modules.QuestXP.xp
-    modules.QuestXP.xp = {}
     S:Set("xpWeighting", true)
     H.Advance(1)
-    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too little XP for the time"),
-        "turning the experiment on plans again, by XP: " .. tostring(leftReason(4)))
+    local reason = leftReason(4) or ""
+    check(not objectiveLeg(4) and reason:find("little XP for the time") and reason:find("average"),
+        "turning the experiment on plans again, and the poor quest stays out: " .. reason)
+    leg = objectiveLeg(60)
+    check(leg and leg.stop.xpPerMin and leg.stop.xpPerMin > leg.stop.xpAverage,
+        "the rich quest joins with its XP per minute: " .. tostring(leg and leg.stop.xpPerMin))
+    check(leg and tooltip(leg):find("while your open quests average", 1, true), "its tooltip says why")
+    mark = #H.prints
+    G.SlashCmdList.QUESTRUNNER("debug")
+    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp: open quests average %d+ XP/min", mark),
+        "/qr debug names the experiment and the average")
+    replan()
+    check(not objectiveLeg(4) and objectiveLeg(60), "the same log in the same place plans the same")
+
     S:Set("experiments", false)
     H.Advance(1)
     check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "the master switch turns it off and plans again")
     S:Set("experiments", true)
     H.Advance(1)
-    mark = #H.prints
-    G.SlashCmdList.QUESTRUNNER("debug")
-    check(H.Printed("experiments on: xpWeighting", mark) and H.Printed("xp rate: 600 XP/min", mark),
-        "/qr debug names the experiment and the measured rate")
-    plan(900)
-    check(not objectiveLeg(4) and (leftReason(4) or ""):find("too little XP for the time"),
-        "weighed by XP, a poor quest stays out: " .. tostring(leftReason(4)))
-    plan(20000)
-    local leg = objectiveLeg(4)
-    check(leg and leg.stop.xpPerMin and leg.stop.xpPerMin > 600 and not leg.stop.chainName,
-        "a rich quest joins with its XP per minute: " .. tostring(leg and leg.stop.xpPerMin))
-    if leg then
-        G.GameTooltip._lines = {}
-        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
-        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
-        check(tip:find("XP per minute of extra time", 1, true), "its tooltip says why: " .. tip)
-    end
 
-    -- The follow-up's 20,000 XP makes the poor quest worth it.
+    -- A poor quest with a rich follow-up nearby joins for it.
     modules.QuestXP.xp = questXP
-    plan(900)
+    replan()
     leg = objectiveLeg(4)
-    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp == 20000,
-        "a poor quest joins for its follow-up: " .. tostring(leg and leg.stop.chainName))
-    if leg then
-        G.GameTooltip._lines = {}
-        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
-        local tip = table.concat(G.GameTooltip._lines or {}, "\n")
-        check(tip:find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up: " .. tip)
-    end
-    -- Far away, the follow-up can't carry it past the cap on its own travel.
+    check(leg and leg.stop.chainName == "Murloc Chief" and leg.stop.chainXp and leg.stop.chainXp > 20000,
+        "a poor quest joins for its follow-up (its XP and its kills): " .. tostring(leg and leg.stop.chainXp))
+    check(leg and tooltip(leg):find("leads to Murloc Chief", 1, true), "its tooltip names the follow-up")
+    modules.QuestXP.xp = {}
+
+    -- Alone, a quest is its own average and joins; far away, it's still too far.
+    drop(60)
+    H.Fire("QUEST_LOG_UPDATE")
+    replan()
+    check(objectiveLeg(4) and objectiveLeg(4).stop.xpPerMin, "a quest on its own isn't poor next to anything")
     H.player = { x = 500, y = 90000, inst = 0 }
-    plan(900)
+    replan()
     check(not objectiveLeg(4) and (leftReason(4) or ""):find("too far"), "too far is still too far: " .. tostring(leftReason(4)))
     H.player = { x = 500, y = 500, inst = 0 }
 
-    -- No rate yet: the detour limit decides again.
-    G.QuestRunnerCharDB.xpRate = { xp = 0, sec = 0, level = 30 }
-    plan(900)
-    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "without a measured rate, the detour limit decides")
+    -- At the level cap nothing gives XP: the detour limit decides.
+    H.level, H.QuestByID(4).xp = 60, 0
+    replan()
+    check(objectiveLeg(4) and not objectiveLeg(4).stop.xpPerMin, "without XP, the detour limit decides")
+    H.level = nil
 
-    -- The rate is measured from XP gained, idle time capped, across a level-up.
-    H.xp = 1000
-    H.Fire("PLAYER_XP_UPDATE", "player")
-    G.QuestRunnerCharDB.xpRate = { xp = 0, sec = 0, level = 30 }
-    H.Advance(60)
-    H.xp = 2000
-    H.Fire("PLAYER_XP_UPDATE", "player")
-    local rate = G.QuestRunnerCharDB.xpRate
-    check(math.floor(rate.sec + 0.5) == 60 and math.floor(rate.xp + 0.5) == 1000, ("a minute and 1000 XP counted: %s s, %s XP"):format(rate.sec, rate.xp))
-    H.Advance(3600)
-    H.xp, H.level = 500, 31
-    H.Fire("PLAYER_XP_UPDATE", "player")
-    check(math.floor(rate.sec + 0.5) > 300 and math.floor(rate.sec + 0.5) < 400, "an hour away counts as five minutes: " .. rate.sec)
-    check(rate.xp > 99000, "XP across a level-up counts the rest of the old level: " .. rate.xp)
-    H.xp, H.level = nil, nil
-    check(ns.XpRate.Describe():find("min counted"), "the rate is described for /qr debug")
-
+    modules.QuestXP.xp = questXP
     S:Set("xpWeighting", false)
-    G.QuestRunnerCharDB.xpRate = nil
     H.quests = wasQuests
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(2)

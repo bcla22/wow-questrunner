@@ -76,11 +76,11 @@ flowchart LR
    in a coroutine spread over frames, keeps progress for the run, and fires `ROUTE_UPDATED`.
 
 With objectives on, Route solves twice. First it solves the turn-ins alone, so Objectives can
-measure each open quest's detour against that route. With the `xpWeighting` experiment on and the player's
-XP rate known ([`Core/XpRate.lua`](../QuestRunner/Core/XpRate.lua), measured from
-`PLAYER_XP_UPDATE`), a quest is weighed by XP per second of extra travel and work, priced together
-with up to three follow-ups (`questInfo.next`, their XP from Questie's `QuestXP`) by inserting
-their stops after it, and the best of those prefixes is compared with the rate. Then it solves again with the chosen
+measure each open quest's detour against that route. With the `xpWeighting` experiment on, a quest is weighed by XP per second
+of extra travel and work instead: its reward, its kills (`Util.MobXP` at the mobs' level), and up to
+three follow-ups (`questInfo.next`, their XP from Questie's `QuestXP`), priced by inserting their
+stops after it, taking the best of those prefixes. It joins at half the average of the open quests
+in reach or better. Then it solves again with the chosen
 objective stops added, each turn-in listing its objectives in `after`. With a dungeon goal, its
 pickups and entrance are in both solves, and its quests in the log are always chosen (even with
 objectives off). The zone goal's pickups and quests are handled the same way. Before solving, the
