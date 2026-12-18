@@ -13,6 +13,9 @@ dist/
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+!.claude/rules/
+!.claude/skills/
+!.claude/agents/
 .vscode/
 .idea/
 .DS_Store
