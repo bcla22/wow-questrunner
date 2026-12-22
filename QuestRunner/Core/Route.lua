@@ -37,26 +37,16 @@ local function cancelSolve()
     ns.Solver.Yield = nil
 end
 
--- Progress of the current run: from a route appearing until it is empty, or a /reload.
--- done: oldest first, { key, name, quests = {titles}, objective?, questID?, at }. Times are GetTime().
-local KEEP_DONE = 10 -- more than the tracker shows (UI/Tracker.lua MAX_DONE)
-Route.progress = { done = {}, doneKeys = {}, turnedIn = 0, objectives = 0, xp = 0, money = 0,
-    startedAt = nil, planned = 0 }
-
 -- Quests skipped until /reload or "Restore skipped stops": questID -> title.
 Route.userSkipped = {}
 -- Pickups their quest giver didn't offer when you talked to it, until /reload: questID -> true.
 Route.notOffered = {}
-
-local function legCount(r) return r and #r.legs or 0 end
 
 local function stopKeys(r)
     local keys = {}
     for i, leg in ipairs(r and r.legs or {}) do keys[i] = leg.stop.key end
     return keys
 end
-
-local running = false -- a run is on: see Route.progress
 
 local warnedContinent = {}
 -- `unsettled`: a plan follows (a conversation is open), so an empty route doesn't end the run yet.
@@ -68,102 +58,19 @@ local function publish(route, unsettled)
             ns.Print(L["no %s flight points known for this character yet. The game only shows an addon which ones you have while a flight master's map is open, so open any flight master on %s once and the route will use them."]:format(c, c))
         end
     end
-    local P = Route.progress
     local old = Route.current
-    local starting = not running and legCount(route) > 0
-    if starting then
-        wipe(P.done)
-        wipe(P.doneKeys)
-        P.turnedIn, P.objectives, P.xp, P.money = 0, 0, 0, 0
-        P.startedAt = GetTime()
-    end
-    if route and legCount(old) > 0 and legCount(route) > 0 and route ~= old then
+    if route and old and route ~= old and #old.legs > 0 and #route.legs > 0 then
         local ch = ns.Util.RouteChange(stopKeys(old), stopKeys(route))
-        ch.prevTime = Route.RemainingTime()
+        ch.prevTime = ns.Legs.RemainingTime()
         ch.prevStops = #old.legs
         ch.at = GetTime()
         route.change = ch
     end
-    local finished = running and route and legCount(route) == 0 and not unsettled and P.turnedIn + P.objectives > 0
-    if legCount(route) > 0 then running = true elseif not unsettled then running = false end
     Route.current = route
-    if starting then P.planned = Route.RemainingTime() end
-    if route and route.change then route.change.newTime = Route.RemainingTime() end
+    if route and route.change then route.change.newTime = ns.Legs.RemainingTime() end
+    local summary = ns.Run.Follow(route, unsettled)
     ns.Fire("ROUTE_UPDATED", route)
-    if finished then
-        ns.Fire("ROUTE_COMPLETE", {
-            quests = P.turnedIn, objectives = P.objectives, xp = P.xp, money = P.money,
-            elapsed = P.startedAt and (GetTime() - P.startedAt) or 0, planned = P.planned,
-        })
-    end
-end
-
-local function addDone(entry)
-    local done = Route.progress.done
-    done[#done + 1] = entry
-    if #done > KEEP_DONE then table.remove(done, 1) end
-end
-
-local function stopFor(r, questID)
-    for _, leg in ipairs(r.legs) do
-        for _, q in ipairs(leg.stop.quests) do
-            if q.questID == questID then return leg.stop, q end
-        end
-    end
-end
-
--- Quests the route didn't hold still count towards the run. Outside a run nothing is counted, so a
--- finished run's totals stay as its summary said.
-local function recordTurnIn(questID, xp, money)
-    local r = Route.current
-    if not (questID and running) then return end
-    local P = Route.progress
-    local cx, cm = QL.Rewards(questID)
-    P.turnedIn = P.turnedIn + 1
-    P.xp = P.xp + ((tonumber(xp) or 0) > 0 and xp or cx)
-    P.money = P.money + ((tonumber(money) or 0) > 0 and money or cm)
-    local stop, q = stopFor(r, questID)
-    if stop then
-        local last = P.done[#P.done]
-        if not (last and last.key == stop.key) then
-            last = { key = stop.key, name = stop.name, quests = {} }
-            addDone(last)
-        end
-        last.quests[#last.quests + 1] = q.title
-        last.at = GetTime()
-    end
-    ns.Fire("PROGRESS_UPDATED")
-end
-
-local function recordObjectives()
-    local r = Route.current
-    if not r then return end
-    local P = Route.progress
-    for _, leg in ipairs(r.legs) do
-        local st = leg.stop
-        if st.kind == "objective" and not P.doneKeys[st.key] then
-            local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
-            if now and now.done then
-                P.doneKeys[st.key] = true
-                P.objectives = P.objectives + 1
-                local entry = { key = st.key, name = st.name, quests = { st.quest.title }, objective = true,
-                    questID = st.quest.questID, at = GetTime() }
-                addDone(entry)
-                ns.Fire("OBJECTIVE_DONE", entry)
-            end
-        end
-    end
-end
-
-function Route.Counts()
-    local leftQ, leftO = 0, 0
-    local r = Route.current
-    if r then
-        for _, leg in ipairs(r.legs) do
-            if leg.stop.kind == "objective" then leftO = leftO + 1 else leftQ = leftQ + #leg.stop.quests end
-        end
-    end
-    return Route.progress.turnedIn, leftQ, Route.progress.objectives, leftO
+    if summary then ns.Fire("ROUTE_COMPLETE", summary) end
 end
 
 function Route.Clear()
@@ -171,17 +78,11 @@ function Route.Clear()
     if Route.current then publish(nil) end
 end
 
-local function insideArea(cand, x, y, inst, slack)
-    if not cand.area or cand.inst ~= inst then return false end
-    local dx, dy = cand.x - x, cand.y - y
-    return dx * dx + dy * dy <= ((cand.radius or 0) + slack) ^ 2
-end
-
 -- The stop's area you're in, as a candidate index; areas can overlap, so the nearest middle.
 local function areaAt(st, p)
     local best, near
     for k, c in ipairs(st.cands) do
-        if insideArea(c, p.x, p.y, p.inst, AREA_SLACK) then
+        if ns.Legs.InsideArea(c, p.x, p.y, p.inst, AREA_SLACK) then
             local d = (c.x - p.x) ^ 2 + (c.y - p.y) ^ 2
             if not near or d < near then best, near = k, d end
         end
@@ -736,110 +637,6 @@ function Route.Next()
     return r and r.legs[1] or nil
 end
 
--- Where to head for a leg right now, and true when that is the flight point you are landing at.
-local function navPoint(leg)
-    local landing = ns.Flights.InFlightTo()
-    if landing and leg == Route.Next() then return landing, true end
-    local t = leg.transit
-    if t then return t.from, false end
-    return leg.cand, false
-end
-
----NavTarget without the label, for callers that run often.
-function Route.NavPoint(leg)
-    return (navPoint(leg))
-end
-
----Where to head right now: the departure flight master on a flight leg, else the stop.
----@return table point, string label
-function Route.NavTarget(leg)
-    local p, landing = navPoint(leg)
-    if landing then return p, L["Landing at %s"]:format(p.name) end
-    local t = leg.transit
-    if t then
-        if t.kind == "flight" then return p, L["Flight master, %s"]:format(t.from.name) end
-        return p, (t.kind == "zeppelin" and L["Zeppelin to %s, at %s"] or L["Boat to %s, at %s"]):format(t.to.name, t.from.name)
-    end
-    if leg.stop.kind == "objective" then
-        local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)
-        return p, leg.stop.name .. ns.Util.ProgressText(now)
-    end
-    return p, leg.stop.name
-end
-
-function Route.WorkTime(leg)
-    local st = leg.stop
-    if st.kind ~= "objective" then return 0 end
-    local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
-    if now and now.need then return math.max(1, now.need - (now.have or 0)) * S:Get("objectiveSeconds") end
-    return st.work or 0
-end
-
--- Leg times are asked for often while nothing changed, so they are kept until you move or take off,
--- your speed changes, or QL.version or ns.generation does.
-local memo = {}
-local function memoFresh()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-    local landing, speed = ns.Flights.InFlightTo(), ns.Flights.GroundSpeed()
-    local v, gen = QL.version, ns.generation
-    local m = memo
-    if m.px ~= px or m.py ~= py or m.pinst ~= pinst or m.landing ~= landing or m.speed ~= speed
-        or m.version ~= v or m.gen ~= gen then
-        m.px, m.py, m.pinst, m.landing, m.speed, m.version, m.gen = px, py, pinst, landing, speed, v, gen
-        m.leg1, m.leg1Time, m.legs, m.remaining = nil, nil, nil, nil
-    end
-end
-
-local function legTime(leg, index)
-    local travel = leg.cost or 0
-    if index == 1 and Route.costFn and not leg.viaHearth then
-        local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-        local landing = ns.Flights.InFlightTo()
-        if landing then
-            local rest = 0
-            if px and pinst == landing.inst then
-                local dx, dy = landing.x - px, landing.y - py
-                rest = math.sqrt(dx * dx + dy * dy) / ns.Flights.FLIGHT_SPEED
-            end
-            local ok, c = pcall(Route.costFn, landing, leg.cand)
-            if ok and c then travel = rest + c end
-        elseif px then
-            -- On foot along a measured path: what is left of it. Otherwise priced from here.
-            local _, yards
-            if not leg.transit then _, yards = ns.Walks.Steer(leg.cand, px, py, pinst) end
-            if yards then
-                travel = yards / ns.Flights.GroundSpeed()
-            else
-                local ok, c = pcall(Route.costFn, { x = px, y = py, inst = pinst }, leg.cand)
-                if ok and c then travel = c end
-            end
-        end
-        -- Inside an objective area there is nothing left to travel.
-        if px and insideArea(leg.cand, px, py, pinst, 0) then travel = 0 end
-    end
-    return travel + Route.WorkTime(leg)
-end
-
----Seconds for one leg, travel plus objective work. Only leg 1 is priced live from where you stand.
-function Route.LegTime(leg, index)
-    if index ~= 1 then return legTime(leg, index) end
-    memoFresh()
-    if memo.leg1 ~= leg then memo.leg1, memo.leg1Time = leg, legTime(leg, 1) end
-    return memo.leg1Time
-end
-
-function Route.RemainingTime()
-    local r = Route.current
-    if not r then return 0 end
-    memoFresh()
-    if memo.legs ~= r.legs then
-        local t = 0
-        for i, leg in ipairs(r.legs) do t = t + Route.LegTime(leg, i) end
-        memo.legs, memo.remaining = r.legs, t
-    end
-    return memo.remaining
-end
-
 function Route.Skip(stop)
     if not stop then return end
     if stop.kind == "objective" and stop.quest then
@@ -917,7 +714,7 @@ local function onQuestsChanged()
     local ready, set, hidden = QL.GetReady(force)
     if Route.Talking() then
         pending = pending or true
-        recordObjectives() -- before the prune drops them
+        ns.Run.RecordObjectives() -- before the prune drops them
         Route.Prune(set)
         return
     end
@@ -929,7 +726,7 @@ local function onQuestsChanged()
         local goalSig = goalSignature()
         if goalSig ~= seen.goal then
             seen.goal = goalSig
-            recordObjectives()
+            ns.Run.RecordObjectives()
             Route.Plan("goal quests changed")
             return
         end
@@ -942,7 +739,7 @@ local function onQuestsChanged()
         local openSig = QL.OpenSignature(open) .. "|" .. QL.Signature(openHidden)
         local progressSig = QL.ProgressSignature(open)
         if openSig ~= seen.open then
-            recordObjectives()
+            ns.Run.RecordObjectives()
             seen.open = openSig
             if sig ~= seen.ready then seen.ready, seen.readySet = sig, set end
             seen.hidden = hiddenSig
@@ -1003,7 +800,7 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("QUEST_LOG_UPDATE", throttledQuestsChanged)
     ns.RegisterEvent("QUEST_WATCH_LIST_CHANGED", throttledQuestsChanged)
     ns.RegisterEvent("QUEST_TURNED_IN", function(_, questID, xp, money)
-        recordTurnIn(questID, xp, money)
+        ns.Run.RecordTurnIn(questID, xp, money)
         throttledQuestsChanged()
     end)
     -- A level gained can make a goal's quest available: plan again (UnitLevel catches up
@@ -1056,9 +853,9 @@ local function checkProgress()
     end
     local leg = Route.Next()
     if leg and leg.stop.kind == "objective" and leg.cand.inst == inst then
-        if insideArea(leg.cand, px, py, inst, AREA_SLACK) then
+        if ns.Legs.InsideArea(leg.cand, px, py, inst, AREA_SLACK) then
             leg.entered = true
-        elseif leg.entered and not insideArea(leg.cand, px, py, inst, 250) then
+        elseif leg.entered and not ns.Legs.InsideArea(leg.cand, px, py, inst, 250) then
             leg.entered = false
             Route.Plan("left objective area")
             return

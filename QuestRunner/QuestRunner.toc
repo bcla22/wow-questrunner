@@ -35,6 +35,8 @@ Core\Zone.lua
 Core\Hearth.lua
 Core\Flights.lua
 Core\Walks.lua
+Core\Legs.lua
+Core\Run.lua
 Core\Route.lua
 
 UI\Common.lua

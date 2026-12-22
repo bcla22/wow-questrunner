@@ -160,7 +160,7 @@ function Common.RewardText(xp, money)
 end
 
 function Common.LeftText(colored)
-    local _, leftQ, _, leftO = ns.Route.Counts()
+    local _, leftQ, _, leftO = ns.Run.Counts()
     local parts = {}
     if leftQ > 0 then parts[#parts + 1] = ns.Util.Plural(leftQ, "quest") end
     if leftO > 0 then
@@ -187,7 +187,7 @@ function Common.SummaryText(sm)
 end
 
 function Common.RunText()
-    local P = ns.Route.progress
+    local P = ns.Run.progress
     if P.turnedIn + P.objectives == 0 then return nil end
     return L["This run: %s"]:format(Common.SummaryText({ quests = P.turnedIn, objectives = P.objectives, xp = P.xp, money = P.money }))
 end
@@ -274,7 +274,7 @@ function Common.LegTooltip(tt, leg, index, opts)
             or L["%s."]:format(how), unpack(COLOR.flight))
         if t.via then add(tt, L["Stay aboard at %s."]:format(t.via.name), unpack(COLOR.flight)) end
     end
-    local secs = ns.Route.LegTime(leg, index)
+    local secs = ns.Legs.LegTime(leg, index)
     add(tt, (index == 1 and L["About %s from here."] or L["About %s from the stop before."]):format(U.Duration(secs)), 0.7, 0.7, 0.7)
     if opts and opts.clickable then
         if index > 1 then add(tt, L["Click: go here next"], 0.5, 1, 0.5) end
