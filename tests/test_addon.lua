@@ -3645,6 +3645,59 @@ do
 end
 noErrors("Questie missing or incompatible")
 
+-- A setting planning reads must be declared to plan again when it changes, and one the travel network
+-- reads to build that again; a forgotten flag would leave the setting without effect until the next plan.
+do
+    local quests, get, fire = H.quests, S.Get, ns.Fire
+    local NO_PLAN = { enabled = true, debug = true, autoPlan = true, experiments = true }
+    -- The settings fn reads, not counting the listeners of the messages it fires.
+    local function readBy(fn)
+        local read, counting = {}, true
+        S.Get = function(self, key) if counting then read[key] = true end return get(self, key) end
+        ns.Fire = function(...) counting = false; fire(...); counting = true end
+        fn()
+        S.Get, ns.Fire = get, fire
+        return read
+    end
+    local function without(read, flag)
+        local out = {}
+        for key in pairs(read) do if not (S.byKey[key][flag] or NO_PLAN[key]) then out[#out + 1] = key end end
+        return table.concat(out, ", ")
+    end
+    H.quests = {}
+    take(3, "Thomas's Request")
+    take(4, "Murloc Trouble", { { text = "Murloc Forager slain: 2/10", have = 2, need = 10 } })
+    S:Set("xpWeighting", true)
+    ns.Goal.Add(99)
+    ns.Goal.Add(98)
+    ns.Zone.Start(1429)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(3)
+    ns.Flights.Invalidate()
+    local read = readBy(function() Route.Plan("settings read") end)
+    check(Route.current.reason == "settings read" and read.objectiveDetour and read.zoneAbove and read.dungeonOrder
+        and read.xpWeighting, "the plan reads its settings")
+    check(without(read, "replan") == "", "settings planning reads without replan = true: " .. without(read, "replan"))
+    ns.Flights.Invalidate()
+    read = readBy(ns.Flights.Network)
+    check(read.travelSpeed and without(read, "network") == "", "settings the network reads without network = true: " .. without(read, "network"))
+
+    S:Set("travelSpeed", "epic")
+    check(Route.current.reason == "settings changed" and ns.Flights.Network().gs == ns.Flights.WalkSpeed(), "and changing one plans again")
+    S:Set("travelSpeed", "auto")
+    local route = Route.current
+    S:Set("lineThickness", 5)
+    check(Route.current == route, "a setting without the flag doesn't")
+    S:Set("lineThickness", 3)
+    ns.Goal.Clear()
+    ns.Zone.Stop()
+    S:Set("xpWeighting", false)
+    H.quests = quests
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(3)
+end
+noErrors("settings that plan again")
+
 -- Auto turn-in's reward choice once reached players broken because nothing fired its event.
 do
     local never = {}

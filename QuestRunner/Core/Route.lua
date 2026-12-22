@@ -977,16 +977,6 @@ local function onTalkClosed()
     end)
 end
 
--- Settings that change what the route contains or how legs are priced.
-local REPLAN_KEYS = {
-    ["*"] = true, enabled = true, respectTracking = true, crossContinent = true, includeDungeons = true,
-    currentZoneOnly = true,
-    useHearth = true, useFlights = true, flightsAssumeAll = true, travelSpeed = true, walkFactor = true,
-    walkingPaths = true,
-    objectives = true, objectiveDetour = true, objectiveSeconds = true, objectiveSkipGroup = true,
-    dungeonOrder = true, dungeonOnly = true, zoneAbove = true, zoneBelow = true, zoneOnly = true,
-}
-
 ns.On("LOGIN", function()
     ns.RegisterEvent("QUEST_LOG_UPDATE", throttledQuestsChanged)
     ns.RegisterEvent("QUEST_WATCH_LIST_CHANGED", throttledQuestsChanged)
@@ -1092,7 +1082,7 @@ ns.On("HEARTH_USED", function()
 end)
 
 ns.On("SETTING_CHANGED", function(key)
-    if not (REPLAN_KEYS[key] or S:Affects(key, "xpWeighting")) then return end
+    if not S:AffectsAny(key, "replan") then return end
     if not S:Get("enabled") then Route.Clear(); return end
     if Route.current or S:Get("autoPlan") then Route.Plan("settings changed") end
 end)
