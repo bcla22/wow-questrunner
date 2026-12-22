@@ -1174,6 +1174,36 @@ do
 end
 noErrors("one-way boat loop")
 
+local function inNetwork(network, id)
+    for _, n in ipairs(network.nodes) do if n.id == id then return true end end
+    return false
+end
+
+-- In a plan the network is built over several frames. What changes meanwhile is in it.
+do
+    local Flights, known = ns.Flights, G.QuestRunnerCharDB.flightsKnown
+    local was = known[2]
+    known[2] = nil
+    Flights.Invalidate()
+    ns.Solver.Yield = coroutine.yield
+    local co, pauses, network, ok = coroutine.create(Flights.Network), 0
+    repeat
+        ok, network = coroutine.resume(co)
+        pauses = pauses + 1
+        if pauses == 2 then
+            known[2] = true
+            Flights.Invalidate()
+        end
+    until not ok or coroutine.status(co) == "dead"
+    ns.Solver.Yield = nil
+    check(ok and pauses > 4, "building the network pauses for the frame budget: " .. pauses .. " times")
+    check(ok and inNetwork(network, 2), "a flight point learned while it is built is in it")
+    check(Flights.Network() == network, "and that network is the one kept")
+    known[2] = was
+    Flights.Invalidate()
+end
+noErrors("network built over frames")
+
 -- Flight master map: opening it teaches the flight points it lists, and highlights the planned
 -- flight from here (classic TaxiFrame, then the newer FlightMapFrame); closing it clears that.
 do
@@ -1188,9 +1218,7 @@ do
     nodes[9] = { "Druid Grove, Elwynn", 0, 300, 300, 3, "DRUID" }
     known[9] = true
     Flights.Invalidate()
-    local grove = false
-    for _, n in ipairs(Flights.Network().nodes) do if n.id == 9 then grove = true end end
-    check(not grove, "another class's flight point isn't in a warrior's network")
+    check(not inNetwork(Flights.Network(), 9), "another class's flight point isn't in a warrior's network")
     nodes[9], known[9] = nil, nil
     Flights.Invalidate()
     Route.Plan("test")
