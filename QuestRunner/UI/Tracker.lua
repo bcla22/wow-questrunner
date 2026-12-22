@@ -11,7 +11,6 @@ local HEADER_H = 24
 local MIN_W, MAX_W = 180, 700
 local MIN_H, MAX_H = 60, 1400
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t "
-local FLY = "|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:12:12:0:0|t "
 -- Finished stops are a confirmation, not a log: each shows for DONE_SECONDS, at most MAX_DONE at once.
 -- The trackerDone tip in Core/Settings.lua states both.
 local MAX_DONE = 3
@@ -555,19 +554,32 @@ local function stopColor(st, i)
     return st.kind == "objective" and COLOR.objective or COLOR.turnin
 end
 
+local RIDE_TEXT = { flight = L["Fly %s to %s"], boat = L["Boat: %s to %s"], zeppelin = L["Zeppelin: %s to %s"] }
+local function place(node) return ns.Flights.ShortName(node.name) end
+
+-- Travel rows share the flight colour and an icon per kind. With more than one ride they are
+-- lettered, so the order reads as steps rather than as alternatives.
 local function addTravel(leg, i)
     local landing = (i == 1) and ns.Flights.InFlightTo() or nil
     if landing then
-        addRow("quest", FLY .. L["Flying to %s"]:format(landing.name), unpack(COLOR.flight))
+        addRow("quest", C.TRAVEL_ICON.flight .. L["Flying to %s"]:format(place(landing)), unpack(COLOR.flight))
         return
     end
-    for _, step in ipairs(leg.steps or {}) do
-        if step.kind == "flight" then
-            addRow("quest", FLY .. L["Fly %s to %s"]:format(step.from.name, step.to.name), unpack(COLOR.flight))
-        elseif step.kind ~= "walk" then
-            addRow("quest", (step.kind == "zeppelin" and L["Zeppelin: %s to %s"] or L["Boat: %s to %s"]):format(
-                step.from.name, step.to.name), unpack(COLOR.boat))
-            if step.via then addRow("quest", L["Stay aboard at %s."]:format(step.via.name), unpack(COLOR.boat)) end
+    local steps = leg.steps
+    if not steps then return end
+    local rides = 0
+    for _, step in ipairs(steps) do
+        if step.kind ~= "walk" then rides = rides + 1 end
+    end
+    local n = 0
+    for _, step in ipairs(steps) do
+        local k = step.kind
+        if k ~= "walk" then
+            n = n + 1
+            local letter = rides > 1 and (string.char(96 + n) .. ". ") or ""
+            addRow("quest", letter .. C.TRAVEL_ICON[k] .. RIDE_TEXT[k]:format(place(step.from), place(step.to)),
+                unpack(COLOR.flight))
+            if step.via then addRow("quest", L["Stay aboard at %s."]:format(place(step.via)), unpack(COLOR.flight)) end
         end
     end
 end

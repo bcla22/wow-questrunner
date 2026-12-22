@@ -315,6 +315,24 @@ check(tracker.action:IsShown() and (tracker.action._text or "") ~= "", "the next
 check(text:find("xp"), "quest rows show XP")
 check(text:find("12s"), "quest rows show money (1200 copper = 12s)")
 check(text:find("%d+ min") or text:find("<1 min"), "stop rows show travel time")
+check(text:find("|t Fly Goldshire to Far Point", 1, true), "a flight row has its icon and short names: " .. text)
+check(text:find("Spyglass_02:12:12:0:0|t Boat: Far Point docks to", 1, true), "a boat row has an icon too")
+if boatLeg then
+    -- A leg with two rides letters them, in order.
+    local steps = boatLeg.steps
+    local fly = { kind = "flight", from = { name = "Goldshire, Elwynn" },
+        to = { name = "Far Point, Elwynn" } }
+    boatLeg.steps = { fly }
+    for _, st in ipairs(steps) do boatLeg.steps[#boatLeg.steps + 1] = st end
+    ns.Tracker.Refresh()
+    local lettered = trackerTexts()
+    local a = lettered:find("a. |T", 1, true)
+    local b = lettered:find("b. |T", 1, true)
+    check(a and b and a < b and lettered:find("a. |T[^\n]*Fly Goldshire to Far Point") and lettered:find("b. |T[^\n]*Boat:"),
+        "a flight then a boat are lettered a. and b.: " .. lettered)
+    boatLeg.steps = steps
+    ns.Tracker.Refresh()
+end
 
 S:Set("trackerMeasure", "distance")
 check(trackerTexts():find("yd"), "distance mode shows yards")
