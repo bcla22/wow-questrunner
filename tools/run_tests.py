@@ -22,7 +22,7 @@ try:
 except ImportError:
     sys.exit("lupa is not installed: pip install lupa")
 
-from paths import ADDON, REPO
+from paths import ADDON, REPO, toc_files
 
 CHUNK_PREFIX = "@QuestRunner/"  # tests/test_addon.lua names the addon's chunks the same way
 
@@ -65,21 +65,12 @@ def run_unit(runtime, module, test, support=None):
                (REPO / test).read_text(encoding="utf-8"), "@" + test, helpers)
 
 
-def toc_files():
-    """Files the .toc loads, in order, as paths relative to the addon folder."""
-    out = []
-    for line in (ADDON / "QuestRunner.toc").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            out.append(line.replace("\\", "/"))
-    return out
-
-
 def run_addon(runtime):
     # A fresh runtime, so nothing from the other tests leaks in.
     rt = runtime()
     mock = rt.execute((REPO / "tests/wow_mock.lua").read_text(encoding="utf-8"))
-    files = rt.table_from([rt.table_from([p, (ADDON / p).read_text(encoding="utf-8")]) for p in toc_files()])
+    toc = (ADDON / "QuestRunner.toc").read_text(encoding="utf-8")
+    files = rt.table_from([rt.table_from([p, (ADDON / p).read_text(encoding="utf-8")]) for p in toc_files(toc)])
     test = rt.eval("""function(src) return assert(loadstring(src, "@tests/test_addon.lua")) end""")(
         (REPO / "tests/test_addon.lua").read_text(encoding="utf-8"))
     try:
@@ -102,11 +93,7 @@ def run_python_tests():
 
 def check_docs():
     import build_docs
-    problems = build_docs.check()
-    for p in problems:
-        print("DOCS:", p)
-    print(f"docs: {len(build_docs.doc_files())} files, {len(problems)} problems")
-    return len(problems)
+    return build_docs.report()
 
 
 def check_locales():

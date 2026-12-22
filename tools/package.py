@@ -29,11 +29,11 @@ import subprocess
 import sys
 import zipfile
 
-from paths import ADDON, DIST, REPO
+from paths import ADDON, DIST, REPO, toc_files
 
-SHIPPED = (ADDON,)                                   # addon folders that go in the zip
-TOCS = [ADDON / "QuestRunner.toc"]
+TOC = ADDON / "QuestRunner.toc"
 LICENSE = REPO / "LICENSE"                   # GPLv3 text, shipped inside QuestRunner/
+TOC_ARC = "QuestRunner/QuestRunner.toc"
 LICENSE_ARC = "QuestRunner/LICENSE"
 NOTICE_ARC = "QuestRunner/NOTICE.md"         # third-party licenses; must ship with the addon
 
@@ -44,10 +44,10 @@ SKIP_SUFFIXES = {".pyc", ".zip", ".bak", ".tmp"}
 VERSION_RE = re.compile(r"^## Version:\s*(\d+)\.(\d+)\.(\d+)\s*$", re.M)
 
 
-def read_version(toc):
-    m = VERSION_RE.search(toc.read_text(encoding="utf-8"))
+def read_version():
+    m = VERSION_RE.search(TOC.read_text(encoding="utf-8"))
     if not m:
-        sys.exit(f"no '## Version: X.Y.Z' line in {toc}")
+        sys.exit(f"no '## Version: X.Y.Z' line in {TOC}")
     return tuple(int(x) for x in m.groups())
 
 
@@ -86,40 +86,24 @@ def run_checks(require):
 
 
 def package_files():
-    for folder in SHIPPED:
-        for p in sorted(folder.rglob("*")):
-            rel = p.relative_to(folder.parent)
-            hidden = any(part.startswith(".") for part in rel.parts)
-            if p.is_dir() or hidden or p.name in SKIP_FILES or p.suffix in SKIP_SUFFIXES:
-                continue
-            yield p, rel.as_posix()
+    for p in sorted(ADDON.rglob("*")):
+        rel = p.relative_to(ADDON.parent)
+        hidden = any(part.startswith(".") for part in rel.parts)
+        if p.is_dir() or hidden or p.name in SKIP_FILES or p.suffix in SKIP_SUFFIXES:
+            continue
+        yield p, rel.as_posix()
 
 
-def toc_files(toc_text, folder):
-    for line in toc_text.splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            yield f"{folder}/{line.replace(chr(92), '/')}"
-
-
-def verify(zip_path, root):
+def verify(zip_path):
     with zipfile.ZipFile(zip_path) as z:
         names = set(z.namelist())
         bad = z.testzip()
         if bad:
             raise RuntimeError(f"corrupt entry in zip: {bad}")
-        missing = [n for n in (root + LICENSE_ARC, root + NOTICE_ARC) if n not in names]
-        for toc in TOCS:
-            if toc.parent not in SHIPPED:
-                continue
-            folder = toc.parent.name
-            toc_name = f"{root}{folder}/{toc.name}"
-            if toc_name not in names:
-                missing.append(toc_name)
-                continue
-            for f in toc_files(z.read(toc_name).decode("utf-8"), folder):
-                if root + f not in names:
-                    missing.append(root + f)
+        wanted = [LICENSE_ARC, NOTICE_ARC, TOC_ARC]
+        if TOC_ARC in names:
+            wanted += [f"{ADDON.name}/{f}" for f in toc_files(z.read(TOC_ARC).decode("utf-8"))]
+        missing = [n for n in wanted if n not in names]
         if missing:
             raise RuntimeError("files listed in .toc but missing from zip: " + ", ".join(missing))
         return len(names)
@@ -139,15 +123,11 @@ def main():
     ap.add_argument("--require-tests", action="store_true", help="fail if the checks cannot run")
     args = ap.parse_args()
 
-    cur = read_version(TOCS[0])
-    for toc in TOCS[1:]:
-        if read_version(toc) != cur:
-            print(f"note: {toc.name} has {'.'.join(map(str, read_version(toc)))}; both will be set")
+    cur = read_version()
     new = next_version(cur, args)
     old_s, new_s = ".".join(map(str, cur)), ".".join(map(str, new))
     out_dir = pathlib.Path(args.out) if args.out else DIST
     zip_path = out_dir / f"QuestRunner-{new_s}.zip"
-    root = ""  # the addon folder sits at the top of the zip
     files = list(package_files())
 
     print(f"version: {old_s} -> {new_s}")
@@ -162,19 +142,17 @@ def main():
 
     run_checks(args.require_tests)
 
-    originals = {toc: toc.read_text(encoding="utf-8") for toc in TOCS}
+    original = TOC.read_text(encoding="utf-8")
     try:
-        for toc, text in originals.items():
-            toc.write_text(VERSION_RE.sub(f"## Version: {new_s}", text, count=1), encoding="utf-8", newline="")
+        TOC.write_text(VERSION_RE.sub(f"## Version: {new_s}", original, count=1), encoding="utf-8", newline="")
         out_dir.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(LICENSE, root + LICENSE_ARC)
-            for path, arc in package_files():   # re-read: the .toc files now carry the new version
-                z.write(path, root + arc)
-        count = verify(zip_path, root)
+            z.write(LICENSE, LICENSE_ARC)
+            for path, arc in package_files():   # re-read: the .toc now carries the new version
+                z.write(path, arc)
+        count = verify(zip_path)
     except BaseException as err:
-        for toc, text in originals.items():
-            toc.write_text(text, encoding="utf-8", newline="")
+        TOC.write_text(original, encoding="utf-8", newline="")
         if zip_path.exists():
             zip_path.unlink()
         sys.exit(f"packaging failed, version left at {old_s}: {err}")

@@ -10,13 +10,13 @@ import sys
 
 import run_tests
 from paths import ADDON, REPO
+from translations import ENTRY, STRING
 
 LOCALES = ADDON / "Locales"
 ENUS = LOCALES / "enUS.lua"
 SKIP = ("Libs/", "Data/", "Locales/")
 
 KEY = re.compile(r'L\["((?:[^"\\]|\\.)*)"\]')
-ENTRY = re.compile(r'^\s*L\["((?:[^"\\]|\\.)*)"\]\s*=\s*(.*?)\s*$')
 PLACEHOLDER = re.compile(r"%(?:(\d+)\$)?[-+ #0]*\d*(?:\.\d+)?([a-zA-Z%])")
 
 HEADER = """\
@@ -91,7 +91,7 @@ def check_translations(keys):
             where = f"{path.relative_to(REPO)}:{n}"
             if key not in known:
                 problems.append(f"{where}: the code has no key {key!r}")
-            v = re.match(r'^"((?:[^"\\]|\\.)*)"$', value)
+            v = STRING.match(value)
             if v and placeholders(unescape(v.group(1))) != placeholders(key):
                 problems.append(f"{where}: the placeholders differ from the key's ({key!r})")
     return problems

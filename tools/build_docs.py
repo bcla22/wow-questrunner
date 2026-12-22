@@ -184,11 +184,11 @@ def check_summary():
             for p in sorted(DOCS.glob("*.md")) if p.name != "SUMMARY.md" and p.name not in listed]
 
 
-def check(pages=None):
+def check(pages):
     """Problems as a list of strings; empty when the docs are current and every link resolves."""
     problems = []
     text = REFERENCE.read_text(encoding="utf-8")
-    if updated_reference(text, pages or load_settings()) != text:
+    if updated_reference(text, pages) != text:
         problems.append(f"{REFERENCE.relative_to(REPO)} is out of date with Core/Settings.lua: run make docs")
     return problems + check_links(doc_files()) + check_summary()
 
@@ -204,12 +204,18 @@ def main():
         if new != text:
             REFERENCE.write_text(new, encoding="utf-8")
             print(f"wrote {REFERENCE.relative_to(REPO)}")
+    sys.exit(1 if report(pages) else 0)
+
+
+def report(pages=None):
+    """Prints the problems and a summary line; returns the number of problems."""
+    pages = pages or load_settings()
     problems = check(pages)
     for p in problems:
         print("DOCS:", p)
     n = sum(len(s["defs"]) for p in pages for s in p["sections"])
     print(f"docs: {len(doc_files())} files, {n} settings, {len(problems)} problems")
-    sys.exit(1 if problems else 0)
+    return len(problems)
 
 
 if __name__ == "__main__":

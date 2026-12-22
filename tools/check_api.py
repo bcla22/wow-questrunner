@@ -33,18 +33,20 @@ def read_list(path):
     return out
 
 
+def luacheckrc_list(key):
+    text = (REPO / ".luacheckrc").read_text(encoding="utf-8")
+    m = re.search(rf"^{key}\s*=\s*\{{(.*?)^\}}", text, re.S | re.M)
+    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+
+
 def addon_globals():
     """The `globals = { ... }` names in .luacheckrc: what the addon may set (and so read)."""
-    text = (REPO / ".luacheckrc").read_text(encoding="utf-8")
-    m = re.search(r"^globals\s*=\s*\{(.*?)^\}", text, re.S | re.M)
-    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    return luacheckrc_list("globals")
 
 
 def luacheck_excludes():
     """The `exclude_files` of .luacheckrc, which --config replaces."""
-    text = (REPO / ".luacheckrc").read_text(encoding="utf-8")
-    m = re.search(r"^exclude_files\s*=\s*\{(.*?)^\}", text, re.S | re.M)
-    return re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    return luacheckrc_list("exclude_files")
 
 
 def config(names, extra):
