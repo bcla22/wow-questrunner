@@ -159,7 +159,8 @@ return function()
 
     -- Time, timers, events, updates --------------------------------------------------------------
     G.GetTime = function() return H.now end
-    G.debugprofilestop = function() return os.clock() * 1000 end
+    -- Stands still within a frame, so on a slow machine too a plan finishes in the frame it starts in.
+    G.debugprofilestop = function() return H.now * 1000 end
     G.C_Timer = {
         After = function(d, fn) H.timers[#H.timers + 1] = { at = H.now + d, fn = fn } end,
         NewTicker = function(d, fn)

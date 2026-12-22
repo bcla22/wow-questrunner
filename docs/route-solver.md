@@ -73,8 +73,11 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
 3. **Scoring:** every order is scored *exactly* for candidate choice and hearth placement, by a
    small dynamic program along the order. Each move is judged on the best version of that order.
    A move changes the order only from some position on, so the program's layers before that
-   position are kept and only the rest is scored again (`Solver.CheckScores`, on in the tests,
-   compares every such score with a full one). Candidates are numbered for this, and each pair's
+   position are kept and only the rest is scored again. Past the last position it changed, the
+   stops are the same as before the move, so once no state there costs less than it did, the move
+   can't win and is dropped without scoring the rest. The routes are the same as with full scores
+   (`Solver.CheckScores`, on in the tests, compares every score and every dropped move with a full
+   one). Candidates are numbered for this, and each pair's
    travel cost is asked for once, then looked up by number (`indexedScoring`).
 
 The best result over all starts wins.
