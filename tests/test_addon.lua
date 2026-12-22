@@ -803,18 +803,18 @@ do
     local real, calls = Route.costFn, 0
     Route.costFn = function(a, b) calls = calls + 1; return real(a, b) end
     ns.Fire("PROGRESS_UPDATED")
-    local first = Route.RemainingTime()
+    local first = ns.Legs.RemainingTime()
     local n = calls
     H.Advance(1)
-    check(n > 0 and Route.RemainingTime() == first and Route.LegTime(Route.current.legs[1], 1) and calls == n,
+    check(n > 0 and ns.Legs.RemainingTime() == first and ns.Legs.LegTime(Route.current.legs[1], 1) and calls == n,
         ("standing still, the remaining time is kept (%d cost calls, then %d)"):format(n, calls - n))
     ns.Fire("PROGRESS_UPDATED")
-    Route.RemainingTime()
+    ns.Legs.RemainingTime()
     check(calls > n, "and again after progress changes")
     n = calls
     local x0 = H.player.x
     H.player.x = x0 + 5
-    Route.RemainingTime()
+    ns.Legs.RemainingTime()
     check(calls > n, "and after moving")
     H.player.x = x0
     Route.costFn = real
@@ -1702,7 +1702,7 @@ do
         local reach = S:Get("arrivalDistance")
         S:Set("arrivalDistance", reach + 5)
         -- An area target arrives by its own radius, so only a point target depends on the setting.
-        local area = Route.NavTarget(Route.Next()).area
+        local area = ns.Legs.NavTarget(Route.Next()).area
         check(added == (area and before or before + 1) and count() == 1,
             "the arrival distance setting replaces the waypoint only when it applies")
         S:Set("arrivalDistance", reach)
@@ -1772,7 +1772,7 @@ do
     check(yards and math.abs(ns.Walks.Time(a, b) - yards / ns.Flights.GroundSpeed()) < 0.01, "and timed at your ground speed")
 
     -- The arrow heads for the live path's bend, the map draws the bends.
-    local target = Route.NavTarget(Route.Next())
+    local target = ns.Legs.NavTarget(Route.Next())
     local bend, along = ns.Walks.Steer(target)
     check(calls.live > 0 and bend and along and along > 0, ("the arrow follows the live path (%d asked, bend %s)"):format(calls.live, tostring(bend)))
     check(calls.paths > 0, "the next legs' paths are asked for (" .. calls.paths .. ")")
@@ -2009,7 +2009,7 @@ noErrors("objective done")
 -- A quest handed in that the route didn't hold still counts towards the run.
 H.Fire("QUEST_TURNED_IN", 999, 100, 0)
 H.Advance(1)
-check(Route.progress.turnedIn == 1 and Route.progress.xp == 100, "a turn-in off the route counts towards the run")
+check(ns.Run.progress.turnedIn == 1 and ns.Run.progress.xp == 100, "a turn-in off the route counts towards the run")
 
 local guard = 0
 while Route.current and #Route.current.legs > 0 and guard < 10 do
@@ -2041,7 +2041,7 @@ check(table.concat(tt._lines, "\n"):find("This run: 6 quests, 1 objective, 3,150
 -- The run is over: a later turn-in doesn't change its totals.
 H.Fire("QUEST_TURNED_IN", 998, 100, 0)
 H.Advance(1)
-check(Route.progress.turnedIn == 6, "a turn-in after the run ended isn't counted: " .. Route.progress.turnedIn)
+check(ns.Run.progress.turnedIn == 6, "a turn-in after the run ended isn't counted: " .. ns.Run.progress.turnedIn)
 noErrors("turn-ins")
 
 -- Unticked open quest: the note offers to tick it, which brings it into the route.
@@ -3268,7 +3268,7 @@ do
     take(61, "Bandit Camp")
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    check(legWith("quests", 61) and Route.progress.turnedIn == 0, "a new run starts")
+    check(legWith("quests", 61) and ns.Run.progress.turnedIn == 0, "a new run starts")
     H.prints = {}
     G.GossipFrame:Show()
     handIn(61)
@@ -3277,23 +3277,23 @@ do
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
     closeTalk()
-    check(legWith("quests", 62) and Route.progress.turnedIn == 1, "the next quest goes on with the same run: " .. Route.progress.turnedIn)
+    check(legWith("quests", 62) and ns.Run.progress.turnedIn == 1, "the next quest goes on with the same run: " .. ns.Run.progress.turnedIn)
     G.GossipFrame:Show()
     handIn(62)
     closeTalk()
-    check(Route.progress.turnedIn == 2 and H.Printed("run summary: 2 quests"), "closing the window on an empty route ends the run")
+    check(ns.Run.progress.turnedIn == 2 and H.Printed("run summary: 2 quests"), "closing the window on an empty route ends the run")
 
     S:Set("objectives", "all")
     take(60, "Gnoll Menace", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    check(Route.progress.objectives == 0 and #Route.current.legs == 2, "an objective and its turn-in: " .. #Route.current.legs)
+    check(ns.Run.progress.objectives == 0 and #Route.current.legs == 2, "an objective and its turn-in: " .. #Route.current.legs)
     G.GossipFrame:Show()
     local q = H.QuestByID(60)
     q.objectives[1].have, q.objectives[1].text, q.complete = 1, "Gnoll slain: 1/1", true
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
-    check(Route.progress.objectives == 1, "an objective finished while talking counts")
+    check(ns.Run.progress.objectives == 1, "an objective finished while talking counts")
     handIn(60)
     closeTalk()
     S:Set("objectives", "along")

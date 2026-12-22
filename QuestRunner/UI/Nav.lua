@@ -186,7 +186,7 @@ end
 local function setTomTom(leg)
     watchArrowTarget()
     if othersTarget() and leg.stop.key == tomtomStop then release(); return end
-    local target, label = ns.Route.NavTarget(leg)
+    local target, label = ns.Legs.NavTarget(leg)
     local arrival = Common.Reach(target)
     local title = legTitle(leg, label)
     local hijack = ns.Walks.Aim(target) and canHijack()
@@ -269,7 +269,7 @@ local function createArrow()
     f:SetScript("OnUpdate", ns.SafeUpdate(function(self)
         local leg = ns.Route.Next()
         if not leg then self:Hide(); return end
-        local c = ns.Route.NavPoint(leg)
+        local c = ns.Legs.NavPoint(leg)
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
         if not px then
             self.arrow:Hide()
@@ -315,7 +315,7 @@ local function arrowTitle(leg)
     elseif t then
         return lines(t.from.name, "boat", (t.kind == "zeppelin" and L["zeppelin to %s"] or L["boat to %s"]):format(t.to.name))
     elseif st.kind == "objective" then
-        local _, label = ns.Route.NavTarget(leg)
+        local _, label = ns.Legs.NavTarget(leg)
         return lines(label, "objective", st.quest.title)
     elseif st.kind == "entrance" then
         return lines(st.name, "goal", L["entrance"])

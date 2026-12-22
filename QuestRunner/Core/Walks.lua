@@ -403,7 +403,7 @@ end
 local function liveTarget()
     local leg = ns.Route.Next()
     if not leg or leg.viaHearth or ns.Flights.OnTaxi() then return nil end
-    return ns.Route.NavPoint(leg)
+    return ns.Legs.NavPoint(leg)
 end
 
 local function requestLive(A, target, me)

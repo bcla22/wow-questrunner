@@ -193,7 +193,7 @@ end
 -- Distance falls back to time on another continent, where a straight line means nothing.
 local function measureText(row)
     local mode = S:Get("trackerMeasure")
-    local time = row.leg and ns.Util.Duration(ns.Route.LegTime(row.leg, row.index or 1)) or ""
+    local time = row.leg and ns.Util.Duration(ns.Legs.LegTime(row.leg, row.index or 1)) or ""
     if mode == "time" then return time end
     local dist = distanceText(row.point)
     if mode == "distance" then return dist or time end
@@ -215,7 +215,7 @@ local function noticeText(route)
 end
 
 local function recentDone()
-    local done, recent, now = ns.Route.progress.done, {}, GetTime()
+    local done, recent, now = ns.Run.progress.done, {}, GetTime()
     for i = #done, math.max(1, #done - MAX_DONE + 1), -1 do
         if now - done[i].at >= DONE_SECONDS then break end
         table.insert(recent, 1, done[i])
@@ -229,7 +229,7 @@ local function showHeaderTip(self)
     local route = ns.Route.current
     if route and #route.legs > 0 then
         GameTooltip:AddLine(L["%s left, about %s"]:format(ns.Util.Plural(#route.legs, "stop"),
-            ns.Util.Duration(ns.Route.RemainingTime())), 0.8, 0.8, 0.8)
+            ns.Util.Duration(ns.Legs.RemainingTime())), 0.8, 0.8, 0.8)
         local quests = {}
         for _, leg in ipairs(route.legs) do
             for _, q in ipairs(leg.stop.quests) do if not q.objectives then quests[#quests + 1] = q end end
@@ -466,7 +466,7 @@ end
 local function layoutTitle()
     frame.title:SetText(L["Turn-ins"])
     local count = C.LeftText(true)
-    local eta = ns.Route.RemainingTime()
+    local eta = ns.Legs.RemainingTime()
     if eta > 0 then count = count .. ("  |cffaaaaaa%s|r"):format(L["~%d min"]:format(math.max(1, math.floor(eta / 60 + 0.5)))) end
     frame.count:SetText(count)
 end
@@ -618,7 +618,7 @@ local function addStops(view)
         local row = addRow("stop", ("%d. %s%s"):format(i, leg.viaHearth and HEARTH_TAG or "", stopLabel(leg.stop, view)),
             unpack(stopColor(leg.stop, i)))
         row.leg, row.index = leg, i
-        row.point = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
+        row.point = (i == 1) and ns.Legs.NavPoint(leg) or leg.cand
         if S:Get("trackerDistance") then row.dist:SetText(measureText(row)) end
         addTravel(leg, i)
         if view.showQuests then addStopQuests(leg) end

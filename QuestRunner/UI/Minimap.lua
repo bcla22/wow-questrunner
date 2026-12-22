@@ -93,7 +93,7 @@ function MinimapUI.Refresh()
             if i == 1 then pin.tex:SetVertexColor(unpack(COLOR.go))
             elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(unpack(COLOR.objective))
             else pin.tex:SetVertexColor(r, g, b) end
-            local c = (i == 1) and ns.Route.NavPoint(leg) or leg.cand
+            local c = (i == 1) and ns.Legs.NavPoint(leg) or leg.cand
             Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, i == 1)
             if i == 1 then
                 nextPin, nextTarget = pin, c

@@ -26,7 +26,7 @@ function Menu.Announce()
     local channel = groupChannel()
     if not channel then ns.Print(L["you are not in a group."]); return end
     if not r or #r.legs == 0 then ns.Print(L["no route to announce."]); return end
-    local text = L["QuestRunner: %s, ~%s:"]:format(ns.Util.Plural(#r.legs, "stop"), ns.Util.Duration(ns.Route.RemainingTime()))
+    local text = L["QuestRunner: %s, ~%s:"]:format(ns.Util.Plural(#r.legs, "stop"), ns.Util.Duration(ns.Legs.RemainingTime()))
     for i, leg in ipairs(r.legs) do
         local st = leg.stop
         local part = (" %d. %s"):format(i, st.name)

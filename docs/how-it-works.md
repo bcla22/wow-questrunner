@@ -74,7 +74,11 @@ flowchart LR
    per stop, and places the hearth. It's pure Lua with no game API. See
    [How the solver works](route-solver.md).
 9. **[`Core/Route.lua`](../QuestRunner/Core/Route.lua)** decides *when* to plan, runs the solver
-   in a coroutine spread over frames, keeps progress for the run, and fires `ROUTE_UPDATED`.
+   in a coroutine spread over frames, and fires `ROUTE_UPDATED`.
+10. **[`Core/Legs.lua`](../QuestRunner/Core/Legs.lua)** says where to head on a leg right now and how
+    long each still takes, priced live for the first.
+11. **[`Core/Run.lua`](../QuestRunner/Core/Run.lua)** counts what you finish and earn while a route is
+    on, for the tracker and the summary at the end.
 
 With objectives on, Route solves twice. First it solves the turn-ins alone, so Objectives can
 measure each open quest's detour against that route. With the `xpWeighting` experiment on, a quest is weighed by XP per second

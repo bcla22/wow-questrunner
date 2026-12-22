@@ -16,10 +16,10 @@ local S = ns.Settings
 function Broker.Text()
     local route = ns.Route.current
     if not route or #route.legs == 0 then
-        local doneQ, _, doneO = ns.Route.Counts()
+        local doneQ, _, doneO = ns.Run.Counts()
         return (doneQ + doneO > 0) and L["done"] or L["no route"]
     end
-    return ns.UICommon.LeftText(false) .. "  " .. ns.Util.Duration(ns.Route.RemainingTime())
+    return ns.UICommon.LeftText(false) .. "  " .. ns.Util.Duration(ns.Legs.RemainingTime())
 end
 
 function Broker.Tooltip(tt)
@@ -27,7 +27,7 @@ function Broker.Tooltip(tt)
     local route = ns.Route.current
     if route and #route.legs > 0 then
         tt:AddLine(L["%s left, about %s"]:format(ns.Util.Plural(#route.legs, "stop"),
-            ns.Util.Duration(ns.Route.RemainingTime())), 1, 1, 1)
+            ns.Util.Duration(ns.Legs.RemainingTime())), 1, 1, 1)
         tt:AddLine(L["Next: %s"]:format(ns.UICommon.ActionText(route.legs[1])), 0.6, 1, 0.6, true)
     else
         tt:AddLine(L["Nothing to turn in right now."], 1, 1, 1)
