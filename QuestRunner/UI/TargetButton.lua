@@ -143,9 +143,7 @@ ns.On("ROUTE_UPDATED", TargetButton.Update)
 ns.On("FLIGHT_MASTERS_READY", TargetButton.Update) -- after Flights.lua has named the route's nodes
 ns.On("SETTING_CHANGED", function(key)
     TargetButton.Update()
-    if key == "softInteract" or key == "enabled" or key == "*" then
-        if not InCombatLockdown() then applySoftInteract() end
-    end
+    if ns.Settings:Affects(key, "softInteract") and not InCombatLockdown() then applySoftInteract() end
 end)
 
 -- Key binding entry points (Bindings.xml).

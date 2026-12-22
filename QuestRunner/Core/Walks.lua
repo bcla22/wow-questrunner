@@ -23,7 +23,6 @@ local AHEAD = 12           -- yd: a bend this close counts as reached
 local AIM_REACH = 70       -- yd along the path the arrow looks ahead
 local AIM_SLACK = 8        -- yd the straight line to the arrow's aim may leave the path by
 local SHORT = 30           -- yd: a target this close needs no path
-Walks.REFINE_REASON = "walking paths"
 
 local sqrt, floor, huge = math.sqrt, math.floor, math.huge
 
@@ -283,7 +282,7 @@ local function collect(route)
     local origins = {}
     -- A re-plan for walking costs starts wherever you stand by then: searching from there again
     -- would only re-plan again, so it walks from the stops it knows.
-    if route.reason ~= Walks.REFINE_REASON then origins[1] = route.start end
+    if not route.refined then origins[1] = route.start end
     local usesHearth = false
     for _, leg in ipairs(route.legs) do
         origins[#origins + 1] = leg.cand

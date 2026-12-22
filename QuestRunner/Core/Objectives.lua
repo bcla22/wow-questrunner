@@ -15,9 +15,9 @@ local MAX_CHAIN = 3         -- follow-up quests looked at after an open quest
 local XP_DETOUR_CAP = 15 * 60 -- s: most travel a quest's own objectives may add when weighed by XP
 local XP_BAR_SHARE = 0.5    -- within the detour limit, a quest weighed by XP joins at this share of the average
 local sqrt, huge, floor = math.sqrt, math.huge, math.floor
+local copyOf, indexOf = ns.Util.Copy, ns.Util.IndexOf
 
 local TYPE_KIND = { m = "kill", k = "kill", o = "object", i = "item", e = "event", r = "rep", s = "spell" }
-Objectives.TYPE_KIND = TYPE_KIND
 -- NPC credit that isn't a kill; "other" is anything only the quest's own text can name.
 local ACTION_KIND = { talk = "talk", interact = "other", event = "other" }
 
@@ -338,19 +338,7 @@ local function insertInto(D, ins, stops)
     return true
 end
 
-local function copyOf(list)
-    local out = {}
-    for i, e in ipairs(list) do out[i] = e end
-    return out
-end
-
 local function newInsertion(seq) return { work = copyOf(seq), mine = {}, total = 0 } end
-
-local function groupDelta(D, seq, stops)
-    local ins = newInsertion(seq)
-    insertInto(D, ins, stops)
-    return ins.total, ins.work
-end
 
 -- Follow-up chains ------------------------------------------------------------------------
 
@@ -362,7 +350,7 @@ end
 
 local function sharesId(a, b)
     for _, x in ipairs(a or {}) do
-        for _, y in ipairs(b or {}) do if x == y then return true end end
+        if indexOf(b, x) then return true end
     end
     return false
 end
@@ -453,9 +441,10 @@ end
 -- A quest's stops priced against the route so far: { d = travel added, work = the route with them,
 -- value = XP per second of travel and work (the best with its first follow-ups when chain), gain and
 -- spent = that XP and those seconds, n = follow-ups counted, chainXp = their XP }. No value without o.xp.
+-- When a stop has no way there, d is huge and work holds the stops placed before it.
 local function price(D, seq, o, stops, chain)
     local ins = newInsertion(seq)
-    if not insertInto(D, ins, stops) then return { d = huge } end
+    if not insertInto(D, ins, stops) then return { d = huge, work = ins.work } end
     local r = { d = ins.total, work = ins.work, n = 0 }
     if not o.xp then return r end
     local w = sumOf(stops, "work")
@@ -599,7 +588,7 @@ function Objectives.Select(input, legs, groups, mode, limitSec)
             local full = withTurnin(g)
             local r = price(D, seq, { xp = weigh and questXp(g, player.level) or nil }, full, false)
             if r.value and r.gain > 0 then pool[#pool + 1] = r end
-            seq = r.work or select(2, groupDelta(D, seq, full))
+            seq = r.work
             chosen[#chosen + 1] = { group = g, stops = full, forced = true }
         else
             rest[#rest + 1] = g

@@ -258,16 +258,22 @@ end
 
 local rewardCache = {} -- questID -> { xp, money }; cleared on level-up (XP scales with level)
 
--- The classic reward functions read the selected quest (and may ignore a quest ID argument), so
--- select it briefly. Never while the quest log window is open, where that would visibly move.
-local function selectionRewards(logIndex)
-    if QuestLogFrame and QuestLogFrame.IsShown and QuestLogFrame:IsShown() then return nil end
-    local prev = GetQuestLogSelection()
-    SelectQuestLogEntry(logIndex)
-    local xp = GetQuestLogRewardXP and GetQuestLogRewardXP() or 0
-    local money = GetQuestLogRewardMoney and GetQuestLogRewardMoney() or 0
-    if prev and prev > 0 then SelectQuestLogEntry(prev) end
-    return xp, money
+-- Classic functions read the selected quest (and may ignore a quest ID argument), so select it
+-- briefly. Never while the quest log window is open, where that would visibly move.
+---@return boolean ok false when it can't be read right now; then the two values read() gives
+local function readSelected(logIndex, read)
+    if QuestLogFrame and QuestLogFrame.IsShown and QuestLogFrame:IsShown() then return false end
+    return pcall(function()
+        local prev = GetQuestLogSelection()
+        SelectQuestLogEntry(logIndex)
+        local a, b = read()
+        if prev and prev > 0 then SelectQuestLogEntry(prev) end
+        return a, b
+    end)
+end
+
+local function selectionRewards()
+    return GetQuestLogRewardXP and GetQuestLogRewardXP() or 0, GetQuestLogRewardMoney and GetQuestLogRewardMoney() or 0
 end
 
 local function idRewards(questID)
@@ -291,8 +297,8 @@ function QL.Rewards(questID)
     if SelectQuestLogEntry and GetQuestLogSelection then
         local i = QL.LogIndex(questID)
         if not i then return 0, 0 end
-        local ok, x, m = pcall(selectionRewards, i)
-        if not ok or x == nil then return 0, 0 end -- try again later; don't cache
+        local ok, x, m = readSelected(i, selectionRewards)
+        if not ok then return 0, 0 end -- try again later; don't cache
         xp, money = x, m
     else
         xp, money = idRewards(questID)
@@ -351,15 +357,7 @@ function QL.Text(questID)
     if not i then return nil end
     local ok, desc, obj
     if SelectQuestLogEntry and GetQuestLogSelection then
-        -- Classic: reads the selected quest; see selectionRewards.
-        if QuestLogFrame and QuestLogFrame.IsShown and QuestLogFrame:IsShown() then return nil end
-        ok, desc, obj = pcall(function()
-            local prev = GetQuestLogSelection()
-            SelectQuestLogEntry(i)
-            local d, o = GetQuestLogQuestText()
-            if prev and prev > 0 then SelectQuestLogEntry(prev) end
-            return d, o
-        end)
+        ok, desc, obj = readSelected(i, GetQuestLogQuestText)
     else
         ok, desc, obj = pcall(GetQuestLogQuestText, i)
     end
@@ -383,6 +381,12 @@ function QL.IsTracked(questID)
     local i = QL.LogIndex(questID)
     if not i then return false end
     return isTracked(i, questID)
+end
+
+---How far an objective stop is now: { have, need, done, ... }, or nil for other stops.
+function QL.Progress(stop)
+    if stop.kind ~= "objective" then return nil end
+    return QL.ObjectiveNow(stop.quest.questID, stop.objIndex)
 end
 
 ---False when the game refused, e.g. because its watch list is full.

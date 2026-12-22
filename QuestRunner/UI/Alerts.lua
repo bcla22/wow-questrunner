@@ -28,7 +28,7 @@ local function check()
     local t = leg.transit
     if t and t.kind == "flight" and not leg.viaHearth then
         local fmKey = "fm:" .. leg.stop.key .. ":" .. (t.from.name or "")
-        local d = C.DistanceTo(t.from)
+        local d = ns.Legs.DistanceTo(t.from)
         if d and d <= FLIGHT_MASTER_REACH and not announced[fmKey] then
             announced[fmKey] = true
             C.Alert("arrival", L["Fly to %s"]:format(t.to.name), unpack(COLOR.flight))

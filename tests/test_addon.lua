@@ -1799,7 +1799,7 @@ do
     Route.Plan("test")
     H.Advance(12)
     check(ns.Walks.Active() and calls.estimates > 0, "walks are measured once SPF is there (" .. calls.estimates .. " searches)")
-    check(Route.current.reason == ns.Walks.REFINE_REASON and ns.Walks.stats.replans >= 1,
+    check(Route.current.refined and ns.Walks.stats.replans >= 1,
         "walks well off the guess re-plan the route (" .. tostring(Route.current.reason) .. ")")
     local a, b
     for _, leg in ipairs(Route.current.legs) do
@@ -1982,7 +1982,7 @@ do
     check(ns.MapLines.stats.lines < withPaths, ("walks drawn with their bends (%d lines, %d straight)"):format(withPaths, ns.MapLines.stats.lines))
     check(not ns.Walks.Active() and ns.Walks.Steer(target) == nil and ns.Walks.Time(a, b) == nil,
         "turning walking paths off goes back to straight lines")
-    check(Route.current.reason ~= ns.Walks.REFINE_REASON, "and plans again")
+    check(not Route.current.refined, "and plans again")
     check(not ns.MinimapUI.stats.path and ns.MinimapUI.stats.lines <= 1, "and the minimap line is straight again (" .. ns.MinimapUI.stats.lines .. ")")
 
     -- Refused in combat: the searches wait for it to end.

@@ -55,6 +55,8 @@ local function settingRadios(key, values)
     return items
 end
 
+local function disabledItem(text) return { text = text, disabled = true, func = noop } end
+
 -- A checkbox item for an on/off setting.
 local function settingToggle(key, text)
     local S = ns.Settings
@@ -66,11 +68,11 @@ function Menu.DungeonItems()
     local items = {}
     local g = Goal.Get()
     if not (ns.QuestData.ready and ns.QuestData.DungeonQuestsReady()) then
-        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = noop }
+        items[#items + 1] = disabledItem(L["Reading Questie's quests; try again in a moment"])
     else
         local list = Goal.ListDungeons()
         if #list == 0 then
-            items[#items + 1] = { text = L["No dungeon has quests you can take right now"], disabled = true, func = noop }
+            items[#items + 1] = disabledItem(L["No dungeon has quests you can take right now"])
         end
         for _, e in ipairs(list) do
             local label = e.label
@@ -80,7 +82,7 @@ function Menu.DungeonItems()
                     checked = function() return Goal.Has(areaId) end,
                     func = function() Goal.Toggle(areaId) end }
             else
-                items[#items + 1] = { text = ("%s: %s"):format(label, e.reason), disabled = true, func = noop }
+                items[#items + 1] = disabledItem(("%s: %s"):format(label, e.reason))
             end
         end
     end
@@ -102,7 +104,7 @@ function Menu.ZoneItems()
     local items = {}
     local z = Zone.Get()
     if not (ns.QuestData.ready and ns.QuestData.AllZoneQuests()) then
-        items[#items + 1] = { text = L["Reading Questie's quests; try again in a moment"], disabled = true, func = noop }
+        items[#items + 1] = disabledItem(L["Reading Questie's quests; try again in a moment"])
     else
         local shown = 0
         for _, e in ipairs(Zone.List()) do
@@ -116,12 +118,12 @@ function Menu.ZoneItems()
                     items[#items + 1] = { text = text, func = function() Zone.Toggle(map) end,
                         checked = function() local g = Zone.Get(); return g ~= nil and g.map == map end }
                 else
-                    items[#items + 1] = { text = text, disabled = true, func = noop }
+                    items[#items + 1] = disabledItem(text)
                 end
             end
         end
         if #items == 0 then
-            items[#items + 1] = { text = L["No zone has quests in your level range"], disabled = true, func = noop }
+            items[#items + 1] = disabledItem(L["No zone has quests in your level range"])
         end
     end
     items[#items + 1] = { divider = true }
@@ -274,7 +276,7 @@ end
 function Menu.Open(owner, items)
     if MenuUtil and MenuUtil.CreateContextMenu then
         MenuUtil.CreateContextMenu(owner, function(_, root) buildModern(root, items) end)
-        return true
+        return
     end
     if UIDropDownMenu_Initialize and ToggleDropDownMenu then
         dropdown = dropdown or CreateFrame("Frame", "QuestRunnerMenu", UIParent, "UIDropDownMenuTemplate")
@@ -282,16 +284,15 @@ function Menu.Open(owner, items)
             addLegacy(menuList or items, level)
         end, "MENU")
         ToggleDropDownMenu(1, nil, dropdown, "cursor", 0, 0)
-        return true
+        return
     end
     ns.Print(L["this client has no menus; use /qr commands instead."])
-    return false
 end
 
 function Menu.OpenStop(owner, leg, index)
-    return Menu.Open(owner, Menu.StopItems(leg, index))
+    Menu.Open(owner, Menu.StopItems(leg, index))
 end
 
 function Menu.OpenRoute(owner)
-    return Menu.Open(owner, Menu.RouteItems())
+    Menu.Open(owner, Menu.RouteItems())
 end

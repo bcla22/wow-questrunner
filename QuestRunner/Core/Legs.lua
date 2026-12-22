@@ -7,6 +7,15 @@ ns.Legs = Legs
 
 local S, QL = ns.Settings, ns.QuestLog
 
+---Yards from the player to a point, or nil when that can't be known (no position, another continent).
+function Legs.DistanceTo(p)
+    if not p then return nil end
+    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    if not px or p.inst ~= pinst then return nil end
+    local dx, dy = p.x - px, p.y - py
+    return math.sqrt(dx * dx + dy * dy)
+end
+
 ---Whether a point is in a candidate's area, or at most slack yards outside it.
 function Legs.InsideArea(cand, x, y, inst, slack)
     if not cand.area or cand.inst ~= inst then return false end
@@ -39,8 +48,7 @@ function Legs.NavTarget(leg)
         return p, (t.kind == "zeppelin" and L["Zeppelin to %s, at %s"] or L["Boat to %s, at %s"]):format(t.to.name, t.from.name)
     end
     if leg.stop.kind == "objective" then
-        local now = QL.ObjectiveNow(leg.stop.quest.questID, leg.stop.objIndex)
-        return p, leg.stop.name .. ns.Util.ProgressText(now)
+        return p, leg.stop.name .. ns.Util.ProgressText(QL.Progress(leg.stop))
     end
     return p, leg.stop.name
 end
@@ -48,7 +56,7 @@ end
 local function workTime(leg)
     local st = leg.stop
     if st.kind ~= "objective" then return 0 end
-    local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
+    local now = QL.Progress(st)
     if now and now.need then return math.max(1, now.need - (now.have or 0)) * S:Get("objectiveSeconds") end
     return st.work or 0
 end
@@ -74,11 +82,7 @@ local function legTime(leg, index)
         local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
         local landing = ns.Flights.InFlightTo()
         if landing then
-            local rest = 0
-            if px and pinst == landing.inst then
-                local dx, dy = landing.x - px, landing.y - py
-                rest = math.sqrt(dx * dx + dy * dy) / ns.Flights.FLIGHT_SPEED
-            end
+            local rest = (Legs.DistanceTo(landing) or 0) / ns.Flights.FLIGHT_SPEED
             local ok, c = pcall(ns.Route.costFn, landing, leg.cand)
             if ok and c then travel = rest + c end
         elseif px then

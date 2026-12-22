@@ -145,7 +145,7 @@ local function linesOf(list)
     for _, e in ipairs(list) do
         local st = e.leg.stop
         if st.kind == "objective" then
-            local now = Common.Progress(st)
+            local now = ns.QuestLog.Progress(st)
             if not (now and now.done) then
                 out[#out + 1] = { UNIT_TEXT[st.otype]:format(e.i, st.quest.title .. ns.Util.ProgressText(now)),
                     unpack(COLOR.objective) }
@@ -201,12 +201,7 @@ local function marker(plate)
     m = CreateFrame("Frame", nil, plate)
     m:SetSize(ICON_SIZE, ICON_SIZE)
     m:SetPoint("BOTTOM", plate, "TOP", 0, -4)
-    m.tex = m:CreateTexture(nil, "OVERLAY")
-    m.tex:SetAllPoints()
-    m.tex:SetTexture(Common.PIN_TEX)
-    m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    m.text:SetPoint("CENTER", 0, 0)
-    m.text:SetTextColor(0, 0, 0)
+    Common.PinArt(m, "OVERLAY")
     markers[plate] = m
     return m
 end
@@ -216,7 +211,7 @@ local function iconFor(list)
     for _, e in ipairs(list) do
         local st = e.leg.stop
         if st.kind == "objective" then
-            local now = Common.Progress(st)
+            local now = ns.QuestLog.Progress(st)
             if not (now and now.done) then return "!", COLOR.objective end
         elseif e.i == 1 then
             return st.kind == "pickup" and "!" or "?", COLOR.go
@@ -280,5 +275,5 @@ end)
 ns.On("ROUTE_UPDATED", Units.Rebuild)
 ns.On("PROGRESS_UPDATED", Units.RefreshPlates)
 ns.On("SETTING_CHANGED", function(key)
-    if key == "nameplateIcons" or key == "enabled" or key == "*" then Units.RefreshPlates() end
+    if S:Affects(key, "nameplateIcons") then Units.RefreshPlates() end
 end)

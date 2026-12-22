@@ -87,16 +87,20 @@ local function uiMap(areaId)
     return m or nil
 end
 
+local function addEntrances(out, areaId)
+    for _, loc in ipairs(ZoneDB:GetDungeonLocation(areaId) or {}) do
+        local m = uiMap(loc[1])
+        if m then addPoint(out, m, loc[2], loc[3]) end
+    end
+end
+
 -- A spawn at (-1, -1) is inside the dungeon with that area id: its entrances are used instead.
 local function convertSpawns(spawns, waypoints)
     local sp, en = {}, {}
     for areaId, list in pairs(spawns or {}) do
         for _, c in ipairs(list) do
             if c[1] == -1 or c[2] == -1 then
-                for _, loc in ipairs(ZoneDB:GetDungeonLocation(areaId) or {}) do
-                    local m = uiMap(loc[1])
-                    if m then addPoint(en, m, loc[2], loc[3]) end
-                end
+                addEntrances(en, areaId)
             elseif c[1] and c[2] then
                 local m = uiMap(areaId)
                 if m then addPoint(sp, m, c[1], c[2]) end
@@ -427,10 +431,7 @@ end
 function QuestData.DungeonEntrances(areaId)
     if not QuestData.ready then return nil end
     local en = {}
-    for _, loc in ipairs(ZoneDB:GetDungeonLocation(areaId) or {}) do
-        local m = uiMap(loc[1])
-        if m then addPoint(en, m, loc[2], loc[3]) end
-    end
+    addEntrances(en, areaId)
     return next(en) and en or nil
 end
 
@@ -615,21 +616,24 @@ local function fail(status, text)
     ns.Print("|cffff8040" .. text .. "|r")
 end
 
+local function questieModule(name)
+    local ok, m = pcall(function() return QuestieLoader:ImportModule(name) end)
+    return ok and type(m) == "table" and m or nil
+end
+
 local function onQuestieReady()
-    local loader = QuestieLoader
-    local okZ, zones = pcall(function() return loader and loader:ImportModule("ZoneDB") end)
-    if not (okZ and zones and zones.GetUiMapIdByAreaId and zones.GetDungeonLocation) then
+    local zones = questieModule("ZoneDB")
+    if not (zones and zones.GetUiMapIdByAreaId and zones.GetDungeonLocation) then
         fail("incompatible", L["this version of Questie works differently from what QuestRunner knows, so no route can be planned. Update QuestRunner, or tell us which Questie version you have."])
         return
     end
     ZoneDB = zones
-    local okQ, qdb = pcall(function() return loader:ImportModule("QuestieDB") end)
-    QuestieDBModule = (okQ and type(qdb) == "table" and type(qdb.IsDoable) == "function") and qdb or nil
-    local okX, qxp = pcall(function() return loader:ImportModule("QuestXP") end)
-    QuestXPModule = (okX and type(qxp) == "table" and type(qxp.GetQuestLogRewardXP) == "function"
-        and type(qxp.db) == "table") and qxp or nil
-    local okA, auto = pcall(function() return loader:ImportModule("AutoQuesting") end)
-    local priv = okA and auto and auto.private
+    local qdb = questieModule("QuestieDB")
+    QuestieDBModule = qdb and type(qdb.IsDoable) == "function" and qdb or nil
+    local qxp = questieModule("QuestXP")
+    QuestXPModule = qxp and type(qxp.GetQuestLogRewardXP) == "function" and type(qxp.db) == "table" and qxp or nil
+    local auto = questieModule("AutoQuesting")
+    local priv = auto and auto.private
     if priv and type(priv.disallowedNPCs) == "table" then ns.Data.disallowedNPCs = priv.disallowedNPCs end
     if priv and type(priv.disallowedQuests) == "table" and type(priv.disallowedQuests.turnIn) == "table" then
         ns.Data.disallowedQuests = priv.disallowedQuests.turnIn

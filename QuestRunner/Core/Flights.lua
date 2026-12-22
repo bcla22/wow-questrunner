@@ -150,22 +150,16 @@ end
 local function linkFlightMasters(nodes)
     local fms = ns.Data.flightMasters
     if not fms or not next(fms) then return end
-    local mine = ns.PlayerFactionCode()
     for fmId, fm in pairs(fms) do
         maybeYield()
-        if (not fm[2]) or fm[2] == "AH" or fm[2] == mine then
-            for map, coords in pairs(fm[3] or {}) do
-                for i = 1, #coords - 1, 2 do
-                    local x, y, inst = ns.HBD:GetWorldCoordinatesFromZone(coords[i] / 100, coords[i + 1] / 100, map)
-                    if x then
-                        for _, node in ipairs(nodes) do
-                            if node.kind == "flight" and node.inst == inst then
-                                local dx, dy = node.x - x, node.y - y
-                                local d = sqrt(dx * dx + dy * dy)
-                                if d < 120 and (not node.fmDist or d < node.fmDist) then
-                                    node.fm, node.fmId, node.fmDist = fm[1], fmId, d
-                                end
-                            end
+        if ns.Stops.Friendly(fm[2]) then
+            for _, c in ipairs(ns.Stops.Candidates(fm[3], "npc", fmId, fm[1])) do
+                for _, node in ipairs(nodes) do
+                    if node.kind == "flight" and node.inst == c.inst then
+                        local dx, dy = node.x - c.x, node.y - c.y
+                        local d = sqrt(dx * dx + dy * dy)
+                        if d < 120 and (not node.fmDist or d < node.fmDist) then
+                            node.fm, node.fmId, node.fmDist = c.name, c.id, d
                         end
                     end
                 end
@@ -336,7 +330,7 @@ function Flights.Network()
 
     linkFlightMasters(nodes)
     if version ~= netVersion then return Flights.Network() end -- changed meanwhile: build it again
-    net = { nodes = nodes, T = T, nextHop = nextHop, how = how, gs = gs, nFlight = nFlight }
+    net = { nodes = nodes, T = T, nextHop = nextHop, how = how, gs = gs }
     return net
 end
 
@@ -381,6 +375,8 @@ function Flights.NearestNodes(p, nodes)
     return list
 end
 
+local WEAK_KEYS = { __mode = "k" }
+
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
 ---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, via = point? }, ... }
@@ -389,8 +385,8 @@ function Flights.MakeCost(continentCost)
     local network = Flights.Network()
     local gs = network.gs
     local nodes, T = network.nodes, network.T
-    local nearestCache = setmetatable({}, { __mode = "k" })
-    local pairCache = setmetatable({}, { __mode = "k" })
+    local nearestCache = setmetatable({}, WEAK_KEYS)
+    local pairCache = setmetatable({}, WEAK_KEYS)
     local function walk(a, b) return Flights.WalkTime(a, b, gs) end
 
     local function nearest(p)
@@ -422,7 +418,7 @@ function Flights.MakeCost(continentCost)
 
     local function cost(a, b)
         local row = pairCache[a]
-        if not row then row = setmetatable({}, { __mode = "k" }); pairCache[a] = row end
+        if not row then row = setmetatable({}, WEAK_KEYS); pairCache[a] = row end
         local c = row[b]
         if not c then c = best(a, b); row[b] = c end
         return c

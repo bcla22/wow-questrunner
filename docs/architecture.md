@@ -54,7 +54,8 @@ than a copy:
 | `Common.COLOR`, `Common.Colored(name, text)` | What each colour means (objective, next stop, flight, ...) |
 | `Common.Pool(create)` | Widgets that are reused between redraws |
 | `Common.SavePosition`, `Common.RestorePosition` | Windows the player can drag |
-| `Common.Reach(cand)`, `Common.Arrived(leg)` | How close counts as arrived |
+| `Common.Reach(cand)`, `Common.Arrived(leg)` | How close counts as arrived (the distance itself is `ns.Legs.DistanceTo(point)`) |
+| `Common.PinArt(frame, layer)`, `Common.QuestLine(stop, quest, pending)` | A stop's numbered dot, and one of its quests as a line of text |
 
 ## Errors are contained
 

@@ -12,7 +12,7 @@ local SIZE = 36
 
 local button
 local pending = false
-local current -- { link, icon, logIndex, itemID, questID, title }
+local current -- { link, icon, logIndex, itemID, title }
 
 local Common = ns.UICommon
 
@@ -104,7 +104,7 @@ function ItemButton.Find()
     for _, q in ipairs(quests) do
         local item = ns.QuestLog.SpecialItem(q.questID)
         if item then
-            item.questID, item.title = q.questID, q.title
+            item.title = q.title
             return item
         end
     end
@@ -152,5 +152,5 @@ ns.On("LOGIN", function()
 end)
 ns.On("ROUTE_UPDATED", throttled)
 ns.On("SETTING_CHANGED", function(key)
-    if key == "itemButton" or key == "enabled" or key == "*" then ItemButton.Update() end
+    if ns.Settings:Affects(key, "itemButton") then ItemButton.Update() end
 end)

@@ -39,7 +39,6 @@ local function pinOnEnter(self)
         else
             GameTooltip:AddLine((st.kind == "zeppelin" and L["Zeppelin: %s"] or L["Boat: %s"]):format(st.from.name))
             GameTooltip:AddLine(L["Sail to %s, on the way to %s"]:format(st.to.name, leg.stop.name), 1, 1, 1)
-            if st.name then GameTooltip:AddLine(st.name, 0.7, 0.7, 0.7) end
         end
     elseif self.isHearth then
         GameTooltip:AddLine(L["Hearthstone"])
@@ -75,12 +74,7 @@ end)
 local pins = Common.Pool(function()
     local pin = CreateFrame("Button", nil, pinLayer)
     pin:SetSize(PIN_SIZE, PIN_SIZE)
-    pin.tex = pin:CreateTexture(nil, "ARTWORK")
-    pin.tex:SetAllPoints()
-    pin.tex:SetTexture(Common.PIN_TEX)
-    pin.text = pin:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    pin.text:SetPoint("CENTER", 0, 0)
-    pin.text:SetTextColor(0, 0, 0)
+    Common.PinArt(pin, "ARTWORK")
     pin:SetScript("OnEnter", ns.Safe(pinOnEnter))
     pin:SetScript("OnLeave", GameTooltip_Hide)
     pin:SetScript("OnClick", ns.Safe(pinOnClick))

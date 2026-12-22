@@ -41,7 +41,7 @@ local HEARTH_TAG = C.Colored("hearth", L["[H]"]) .. " "
 local WHEN_DONE = "  " .. C.Colored("muted", L["(when done)"])
 local summary -- the last finished run, shown until the next route starts
 
-local function progressText(stop) return ns.Util.ProgressText(C.Progress(stop)) end
+local function progressText(stop) return ns.Util.ProgressText(ns.QuestLog.Progress(stop)) end
 
 -- The objective's own name is left out when it only repeats the quest's.
 local function objectiveText(stop)
@@ -186,7 +186,7 @@ local function addQuestRow(q, text, shade, reason)
 end
 
 local function distanceText(c)
-    local d = C.DistanceTo(c)
+    local d = ns.Legs.DistanceTo(c)
     return d and ns.Util.Yards(d) or nil
 end
 
@@ -590,15 +590,7 @@ local function addStopQuests(leg)
         local where = C.ZoneName(leg.cand)
         addQuestRow(st.quest, objectiveText(st) .. (where and ("  " .. C.Colored("muted", where)) or ""), 0.85)
     end
-    local single, showRewards = C.SingleTurnIn(st), S:Get("trackerRewards")
-    for _, q in ipairs(st.quests) do
-        local suffix = q.objectives and WHEN_DONE or ""
-        if showRewards and not q.objectives then
-            local reward = C.RewardText(ns.QuestLog.Rewards(q.questID))
-            if reward ~= "" then suffix = "  " .. reward end
-        end
-        addQuestRow(q, (single and st.name or q.title) .. suffix, 0.85)
-    end
+    for _, q in ipairs(st.quests) do addQuestRow(q, C.QuestLine(st, q, WHEN_DONE), 0.85) end
     if C.SinglePickup(st) then
         addRow("quest", st.name, 0.85, 0.85, 0.85)
     else
