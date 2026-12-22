@@ -175,9 +175,9 @@ function Solver.SolveExact(input, allowed)
         for v = 1, N do fromHearth[v] = hearthCost + D(hearth, nodePt[v]) end
     end
 
-    -- dp[h][mask * N + u] = best cost; par[h][...] = previous state encoded as (h, mask, u, viaHearth).
+    -- dp[h][mask * N + u] = best cost at node u with the stops of mask visited (h = 1: hearthstone used).
+    -- Which state each came from isn't kept but found again at the end: it would take more memory than the costs.
     local dp = { [0] = {}, [1] = {} }
-    local parH, parIdx, viaH = { [0] = {}, [1] = {} }, { [0] = {}, [1] = {} }, { [0] = {}, [1] = {} }
 
     local firstStops = {}
     local after = {}
@@ -193,11 +193,7 @@ function Solver.SolveExact(input, allowed)
             local idx = pow[s] * N + v
             local pen = penalty(input, s, nodeCand[v])
             dp[0][idx] = D(start, nodePt[v]) + pen
-            if hearth then
-                local ch = fromHearth[v] + pen
-                dp[1][idx] = ch
-                viaH[1][idx] = true
-            end
+            if hearth then dp[1][idx] = fromHearth[v] + pen end
         end
     end
 
@@ -228,17 +224,11 @@ function Solver.SolveExact(input, allowed)
                                     local idx = nmask * N + v
                                     local c = base + Du[v]
                                     local cur = dph[idx]
-                                    if not cur or c < cur then
-                                        dph[idx] = c
-                                        parH[h][idx], parIdx[h][idx], viaH[h][idx] = h, mask * N + u, false
-                                    end
+                                    if not cur or c < cur then dph[idx] = c end
                                     if h == 0 and hearth then
                                         local c2 = base + fromHearth[v]
                                         local cur2 = dp[1][idx]
-                                        if not cur2 or c2 < cur2 then
-                                            dp[1][idx] = c2
-                                            parH[1][idx], parIdx[1][idx], viaH[1][idx] = 0, mask * N + u, true
-                                        end
+                                        if not cur2 or c2 < cur2 then dp[1][idx] = c2 end
                                     end
                                 end
                             end
@@ -249,23 +239,27 @@ function Solver.SolveExact(input, allowed)
         end
     end
 
-    local bestH, bestIdx, best = nil, nil, huge
-    for h = 0, 1 do
-        for u = 1, N do
-            local c = dp[h][full * N + u]
-            if c and c < best then best, bestH, bestIdx = c, h, full * N + u end
+    local h, u, best = nil, nil, huge
+    for hh = 0, 1 do
+        for v = 1, N do
+            local c = dp[hh][full * N + v]
+            if c and c < best then best, h, u = c, hh, v end
         end
     end
 
-    -- Reconstruct backwards.
+    -- Backwards from the best end: the state before is the one that gives the least cost with the leg here.
     local rev = {}
-    local h, idx = bestH, bestIdx
-    while idx do
-        local u = idx % N
-        if u == 0 then u = N end
-        rev[#rev + 1] = { stop = nodeStop[u], cand = nodeCand[u], viaHearth = viaH[h][idx] and true or false, cost = 0 }
-        local ph, pidx = parH[h][idx], parIdx[h][idx]
-        h, idx = ph, pidx
+    local mask = full
+    while u do
+        mask = mask - pow[nodeStop[u]]
+        local ph, pu, least = 0, nil, huge -- before the first stop: no state, hearthstone unused
+        for v = 1, N do
+            local walked, jumped = dp[h][mask * N + v], h == 1 and dp[0][mask * N + v]
+            if walked and walked + M[v][u] < least then ph, pu, least = h, v, walked + M[v][u] end
+            if jumped and jumped + fromHearth[u] < least then ph, pu, least = 0, v, jumped + fromHearth[u] end
+        end
+        rev[#rev + 1] = { stop = nodeStop[u], cand = nodeCand[u], viaHearth = h ~= ph, cost = 0 }
+        h, u = ph, pu
     end
     local legs = {}
     for i = #rev, 1, -1 do legs[#legs + 1] = rev[i] end

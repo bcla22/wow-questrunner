@@ -56,6 +56,10 @@ To keep it bounded, each stop keeps only its **4 candidates nearest to the playe
 `2^stops × candidates² × 2` stays under **2 million** relaxations (`EXACT_BUDGET`). `/qr debug`
 shows `solver exact`.
 
+Only the best cost of each state is kept, not where it came from, which would take four times the
+memory (10 MB for 12 stops). The route is read back from the end: before each stop comes the state
+that gives the least cost with the leg to it.
+
 ## Larger inputs: heuristic
 
 Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
