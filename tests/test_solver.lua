@@ -236,7 +236,8 @@ do
 end
 
 -- The heuristic re-scores only the part of an order a move changed, keeping the layers before it.
--- With CheckScores on, every such score is compared with a full one (it raises on a mismatch):
+-- With CheckScores on, every such score, and every move dropped early, is compared with a full one (it
+-- raises on a mismatch):
 -- hearth or not, precedence, a stop wanted first, two continents.
 Solver.CheckScores = true
 for trial = 1, 24 do
@@ -256,6 +257,21 @@ for trial = 1, 24 do
         local slack = input.prefer and (legs[1].stop ~= 4 or legs[1].cand ~= 1) and 200 or 0
         check(math.abs(total + slack - Solver.EvalOrder(input, order)) < 1e-6, ("trial %d: total matches the order's score"):format(trial))
     end
+end
+-- The same for the search over nearby moves, which large inputs use, starting from a previous order.
+do
+    local limit = Solver.FULL_SEARCH_STOPS
+    Solver.FULL_SEARCH_STOPS = 10
+    for trial = 1, 4 do
+        local input = randomInput(20, 3, trial % 2 == 0, trial == 3)
+        for s = 4, 20, 4 do input.stops[s].after = { s - 1 } end
+        input.seed = {}
+        for s = 1, 20 do input.seed[s] = s end
+        local ok, legs = pcall(Solver.SolveHeuristic, input)
+        check(ok and validLegs(input, legs) and respects(input, legs),
+            ("nearby moves, trial %d: dropped and scored moves match full scores (%s)"):format(trial, ok and "" or tostring(legs)))
+    end
+    Solver.FULL_SEARCH_STOPS = limit
 end
 Solver.CheckScores = false
 

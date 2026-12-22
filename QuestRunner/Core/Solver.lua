@@ -23,6 +23,7 @@ Solver.EXACT_CANDIDATES = 4
 -- NEIGHBOURS nearest stops, so a round costs about n^2 instead of n^3.
 Solver.FULL_SEARCH_STOPS = 40
 Solver.NEIGHBOURS = 8
+local MOVES_PER_YIELD = 16 -- moves tried in a row: on a long route each takes a while
 
 -- Called regularly during long solves; the planner yields its coroutine here to avoid freezing.
 Solver.Yield = nil
@@ -539,6 +540,7 @@ function Solver.SolveHeuristic(input)
         local cur = start
         if first then order[1] = first; used[first] = true; cur = nearestCand(D, stops[first], start) end
         while #order < n do
+            maybeYield()
             local best, bs = huge, nil
             for s = 1, n do
                 if not used[s] and ready(stops[s], used) then
@@ -602,25 +604,36 @@ function Solver.SolveHeuristic(input)
     if clock and input.timeLimit then deadline = clock() + input.timeLimit end
     local function late() return deadline ~= nil and clock() > deadline end
 
+    -- Whether a layer's costs (s0/s1) are nowhere below another's (b0/b1) for the same candidates.
+    local function noCheaper(s0, s1, b0, b1, count)
+        for c = 1, count do
+            if s0[c] < b0[c] or (s1 and s1[c] < b1[c]) then return false end
+        end
+        return true
+    end
+
     -- A move only changes the order from some position on, so the layers before it are kept
-    -- (pts/c0/c1[k]: state after k stops, valid up to `valid`) and only the rest is rescored.
+    -- (pts/c0/c1[k]: state after k stops) and only the rest is rescored. Past the last position a move
+    -- changed, the stops are the same as in the kept layers, so a move no cheaper there in any state
+    -- can't end up cheaper and is dropped.
     local function localSearch(order)
         local pts, c0, c1 = { [0] = { 1 } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
-        local valid = 0
+        local best = huge
         local bufA0, bufA1, bufB0, bufB1 = {}, hearth and {} or false, {}, hearth and {} or false
-        local function stateAt(k)
-            while valid < k do
-                local cands = ids[order[valid + 1]]
+        -- Keeps the layers of the order as it is now; those before position `from` are kept already.
+        local function keepLayers(from)
+            for i = from, n do
+                local cands = ids[order[i]]
                 local n0, n1 = {}, hearth and {} or false
-                scoreLayer(pts[valid], c0[valid], c1[valid], cands, n0, n1)
-                if valid == 0 then penalise(input, order[1], n0, n1) end
-                valid = valid + 1
-                pts[valid], c0[valid], c1[valid] = cands, n0, n1
+                scoreLayer(pts[i - 1], c0[i - 1], c1[i - 1], cands, n0, n1)
+                if i == 1 then penalise(input, order[1], n0, n1) end
+                pts[i], c0[i], c1[i] = cands, n0, n1
             end
         end
-        local function score(from)
+        -- The order's score, or huge once it is sure not to beat `best`. from, to: the positions the move
+        -- changed.
+        local function score(from, to)
             if not feasible(stops, order, positions) then return huge end
-            stateAt(from - 1)
             local p, s0, s1 = pts[from - 1], c0[from - 1], c1[from - 1]
             local w0, w1, o0, o1 = bufA0, bufA1, bufB0, bufB1
             for i = from, n do
@@ -629,26 +642,30 @@ function Solver.SolveHeuristic(input)
                 if i == 1 then penalise(input, order[1], w0, w1) end
                 p, s0, s1 = cands, w0, w1
                 w0, w1, o0, o1 = o0, o1, w0, w1
-            end
-            local best = huge
-            for c = 1, #p do
-                local v = s0[c]
-                if v < best then best = v end
-                if s1 then
-                    v = s1[c]
-                    if v < best then best = v end
+                if i > to and noCheaper(s0, s1, c0[i], c1[i], #cands) then
+                    if Solver.CheckScores and evalOrder(input, order) < best then
+                        error(("dropped at %d, but its full score %s beats %s"):format(i, evalOrder(input, order), best))
+                    end
+                    return huge
                 end
             end
-            if Solver.CheckScores and best ~= evalOrder(input, order) then
-                error(("score from %d is %s, a full score says %s"):format(from, best, evalOrder(input, order)))
+            local total = huge
+            for c = 1, #p do
+                local v = s0[c]
+                if v < total then total = v end
+                if s1 then
+                    v = s1[c]
+                    if v < total then total = v end
+                end
             end
-            return best
-        end
-        local function changedFrom(k)
-            if valid >= k then valid = k - 1 end
+            if Solver.CheckScores and total ~= evalOrder(input, order) then
+                error(("score from %d is %s, a full score says %s"):format(from, total, evalOrder(input, order)))
+            end
+            return total
         end
 
-        local best = score(1)
+        best = score(1, n)
+        keepLayers(1)
         local improved, rounds = true, 0
         -- Out of time: stop between moves, so the order is always a whole one.
         local stopped = false
@@ -658,14 +675,15 @@ function Solver.SolveHeuristic(input)
                 maybeYield()
                 if late() then stopped = true; break end
                 for j = i + 1, n do
+                    if j % MOVES_PER_YIELD == 0 then maybeYield() end
                     -- Reversing i..j joins order[i - 1] to order[j] and order[i] to order[j + 1].
                     if not near or i == lo or close(order[i - 1], order[j]) or (j < n and close(order[i], order[j + 1])) then
                         local a, b = i, j
                         while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
-                        local c = score(i)
+                        local c = score(i, j)
                         if c < best - 1e-6 then
                             best, improved = c, true
-                            changedFrom(i)
+                            keepLayers(i)
                         else
                             a, b = i, j
                             while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
@@ -679,10 +697,11 @@ function Solver.SolveHeuristic(input)
                 local t = table.remove(order, i)
                 local bestJ, bestC = nil, best - 1e-6
                 for j = lo, n do
+                    if j % MOVES_PER_YIELD == 0 then maybeYield() end
                     -- At j, t sits between order[j - 1] and order[j] (the order without t).
                     if j ~= i and (not near or j == lo or close(t, order[j - 1]) or (order[j] and close(t, order[j]))) then
                         table.insert(order, j, t)
-                        local c = score(math.min(i, j))
+                        local c = score(math.min(i, j), math.max(i, j))
                         if c < bestC then bestC, bestJ = c, j end
                         table.remove(order, j)
                     end
@@ -690,7 +709,7 @@ function Solver.SolveHeuristic(input)
                 table.insert(order, bestJ or i, t)
                 if bestJ then
                     best, improved = bestC, true
-                    changedFrom(math.min(i, bestJ))
+                    keepLayers(math.min(i, bestJ))
                 end
             end
         end
