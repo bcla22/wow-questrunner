@@ -17,7 +17,7 @@ Route.SEED_SLACK = 20
 -- CPU milliseconds one solve may spend improving its order (spread over frames).
 Route.SOLVE_LIMIT_MS = 1000
 local AREA_SLACK = 20 -- yd past an area's radius that still count as in it
-local FRAME_BUDGET_MS = 8
+local FRAME_BUDGET_MS = 4 -- a frame at 144 Hz lasts 6.9 ms, and the game needs most of it
 
 local S, QL = ns.Settings, ns.QuestLog
 local solving = false
@@ -574,10 +574,48 @@ local function solve(plan, input)
     return full, legs, total, method, objLeft
 end
 
+-- Takes what's done out of a route, by the quest log now.
+local function dropDone(r, readySet)
+    local inLog = QL.InLogSet()
+    local legs = {}
+    for _, leg in ipairs(r.legs) do
+        local qs = {}
+        local st = leg.stop
+        if st.kind == "objective" then
+            local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
+            if now and not now.done then legs[#legs + 1] = leg end
+        elseif st.kind == "entrance" then
+            legs[#legs + 1] = leg
+        else
+            for _, q in ipairs(st.quests) do
+                -- A pending turn-in stays while its quest is still in the log.
+                if readySet[q.questID] or (q.objectives and inLog[q.questID]) then qs[#qs + 1] = q end
+            end
+            -- A pickup stays until the quest is taken (or done).
+            local pk = {}
+            for _, q in ipairs(st.pickups or {}) do
+                if not inLog[q.questID] and not ns.Goal.Completed(q.questID) then pk[#pk + 1] = q end
+            end
+            if #qs > 0 or #pk > 0 then
+                leg.stop.quests = qs
+                if st.pickups then leg.stop.pickups = pk end
+                leg.stop.kind = stopKind(leg.stop)
+                legs[#legs + 1] = leg
+            end
+        end
+    end
+    r.legs = legs
+    r.elsewhere = onlyIn(r.elsewhere, inLog)
+end
+
 local function finish(plan, input, legs, total, method, objLeft)
     local result = buildResult(plan, input, legs, total, method, objLeft)
     ns.Debug(("planned (%s): %d stops, %ds, %s"):format(plan.reason or "?", #legs, total, method))
-    publish(result)
+    -- Handed in, taken or finished while this was solved: gone, not back on the route.
+    local planned = #result.legs
+    local _, readySet = QL.GetReady(plan.force)
+    dropDone(result, readySet)
+    publish(result, #result.legs < planned and Route.Talking())
     ns.Goal.AfterPlan(plan.goal)
     ns.Zone.AfterPlan(plan.zone)
 end
@@ -667,36 +705,7 @@ end
 function Route.Prune(readySet)
     local r = Route.current
     if not r then return end
-    local inLog = QL.InLogSet()
-    local legs = {}
-    for _, leg in ipairs(r.legs) do
-        local qs = {}
-        local st = leg.stop
-        if st.kind == "objective" then
-            local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
-            if now and not now.done then legs[#legs + 1] = leg end
-        elseif st.kind == "entrance" then
-            legs[#legs + 1] = leg
-        else
-            for _, q in ipairs(st.quests) do
-                -- A pending turn-in stays while its quest is still in the log.
-                if readySet[q.questID] or (q.objectives and inLog[q.questID]) then qs[#qs + 1] = q end
-            end
-            -- A pickup stays until the quest is taken (or done).
-            local pk = {}
-            for _, q in ipairs(st.pickups or {}) do
-                if not inLog[q.questID] and not ns.Goal.Completed(q.questID) then pk[#pk + 1] = q end
-            end
-            if #qs > 0 or #pk > 0 then
-                leg.stop.quests = qs
-                if st.pickups then leg.stop.pickups = pk end
-                leg.stop.kind = stopKind(leg.stop)
-                legs[#legs + 1] = leg
-            end
-        end
-    end
-    r.legs = legs
-    r.elsewhere = onlyIn(r.elsewhere, inLog)
+    dropDone(r, readySet)
     publish(r, Route.Talking())
 end
 
@@ -1044,7 +1053,8 @@ local function checkProgress()
         end
     end
     local t = leg and leg.transit
-    if t and t.kind ~= "flight" and t.to.inst == inst then
+    -- Not while solving: starting over every tick, a plan that takes longer would never finish.
+    if t and t.kind ~= "flight" and t.to.inst == inst and not solving then
         local dx, dy = t.to.x - px, t.to.y - py
         if dx * dx + dy * dy < 80 * 80 then Route.Plan("crossed by " .. t.kind) end
     end

@@ -133,7 +133,7 @@ flowchart LR
    - **Heuristic** for bigger routes: nearest-neighbour starts, improved by 2-opt and relocate
      moves. Every order is scored *exactly* for candidate choice and hearth placement by a small
      dynamic program along it, and a move only re-scores the part of the order it changed.
-4. **Route.** The solver runs in a coroutine with an 8 ms per-frame budget, so a big solve
+4. **Route.** The solver runs in a coroutine with a 4 ms per-frame budget, so a big solve
    spreads over frames and never freezes the game. The finished route is published as one
    message; the tracker, maps, arrow, alerts and auto turn-in each listen for it and never reach
    into the planner.

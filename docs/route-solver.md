@@ -167,9 +167,10 @@ in, see
 ## Never freezing the game
 
 Route runs `Solver.Solve` inside a coroutine on an `OnUpdate` frame. Route sets `Solver.Yield` to
-a hook that yields once the frame has used **8 ms**. The solver and Objectives call it
+a hook that yields once the frame has used **4 ms**. The solver and Objectives call it
 regularly in their loops. A big solve spreads over several frames, while small ones finish in
-the first. A new plan cancels a solve still running.
+the first. A new plan cancels a solve still running. Quests handed in or finished meanwhile are
+taken out of the route before it is published.
 
 ## Testing changes
 

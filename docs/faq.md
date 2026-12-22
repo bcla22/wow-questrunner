@@ -46,7 +46,7 @@ All three are optional, and QuestRunner finds them by itself.
 
 ### Does it slow the game down?
 
-It's built not to. Route planning runs in small slices: each frame it works for at most 8 ms and
+It's built not to. Route planning runs in small slices: each frame it works for about 4 ms and
 then lets the game carry on, so a big route is spread over several frames instead of freezing the
 screen. The one-time scans of Questie's data after login run in the background at 4 ms a frame,
 and their results are saved, so they only run again when Questie's database changes. A kill that
