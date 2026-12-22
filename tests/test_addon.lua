@@ -867,6 +867,16 @@ do
     S:Set("lineColor", S:Get("lineColor"))
     H.Advance(0.2)
     check(mm.draws > draws, "a setting change redraws it")
+    S:Set("minimapLine", false)
+    H.Advance(0.2)
+    draws = mm.draws
+    H.player.x = x0 + 5
+    H.Advance(0.2)
+    check(mm.draws == draws, "turned off, it does no work as you move")
+    H.player.x = x0
+    S:Set("minimapLine", true)
+    H.Advance(0.2)
+    check(mm.draws > draws, "and turning it on draws it again")
 end
 local pin
 for _, w in ipairs(H.frames) do
@@ -2564,8 +2574,16 @@ do
     H.Fire("QUEST_LOG_UPDATE")
     H.Advance(1)
     check(legWith("quests", 40), "the finished goal quest is turned in on the route: " .. kinds())
+    local updates, refreshes = 0, 0
+    ns.On("ROUTE_UPDATED", function() updates = updates + 1 end)
+    ns.On("PROGRESS_UPDATED", function() refreshes = refreshes + 1 end)
     Route.Prune(select(2, ns.QuestLog.GetReady(Goal.state.force)))
     check(legWith("quests", 40), "pruning keeps the turn-in of an unticked goal quest")
+    check(updates == 0 and refreshes == 1, ("with nothing to drop, only the counts refresh (%d, %d)"):format(updates, refreshes))
+    Route.Prune({})
+    check(not legWith("quests", 40) and updates == 1, "a prune that drops a turn-in publishes the route")
+    Route.Plan("test")
+    H.Advance(1)
     for i, q in ipairs(H.quests) do if q.questID == 40 then table.remove(H.quests, i) break end end
     H.completed[40] = true
     H.Fire("QUEST_TURNED_IN", 40, 0, 0)

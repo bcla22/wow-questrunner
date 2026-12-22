@@ -103,7 +103,7 @@ function MinimapUI.Refresh()
             end
         end
     end
-    if lineFrame and nextPin then lineFrame:Show() end
+    if lineFrame and nextPin and showLine then lineFrame:Show() end
 end
 
 local function putLine(x1, y1, x2, y2, r, g, b)
