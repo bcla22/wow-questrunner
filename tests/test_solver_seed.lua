@@ -65,14 +65,14 @@ do
     check(legs[1].stop == 1 and legs[2].stop == 2, "a seed against the precedence is not followed")
 end
 
--- The totals the solver gave before its scoring was indexed by number (v1.8.0). A change meant only to
--- make it faster keeps them; one meant to find better routes records them again.
+-- The totals the solver gave when it began to move runs of stops. A change meant only to make it faster
+-- keeps them; one meant to find better routes records them again.
 do
-    local V180 = { 3246.505, 4931.118, 3048.760, 5813.126, 9726.464, 4213.699, 5845.239, 8069.802, 4448.242, 7262.990,
+    local TOTALS = { 3246.505, 4931.118, 3048.760, 5369.990, 9721.500, 4213.699, 5676.427, 7622.774, 4448.242, 7262.990,
         6328.109, 5249.333, 6779.174, 3156.949, 7877.384, 4266.090, 4166.990, 4467.599, 5313.547, 9252.180, 4927.470,
         5683.563, 6268.152, 8759.051 }
     T.reseed(2024)
-    for trial, expected in ipairs(V180) do
+    for trial, expected in ipairs(TOTALS) do
         local n = trial == 24 and 44 or 10 + trial % 14
         local input = randomInput(n, 4, trial % 2 == 0, trial % 5 == 0)
         if trial % 3 ~= 0 then
