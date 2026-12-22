@@ -251,6 +251,7 @@ local function drop(id)
     for i = #H.quests, 1, -1 do if H.quests[i].questID == id then table.remove(H.quests, i) end end
 end
 local function isFlight(l) return l.transit and l.transit.kind == "flight" end
+local function isBoat(l) return l.transit and l.transit.kind == "boat" end
 local function flightLeg() return select(2, legIndex(isFlight)) end
 -- Makes a flight leg the next one and stands at its flight master; returns that leg's transit.
 local function atFlightMaster(leg)
@@ -272,7 +273,7 @@ check(dughan and #dughan.stop.quests == 2, "two quests at Marshal Dughan share o
 local firstFlight = flightLeg()
 check(firstFlight ~= nil, "a leg goes by flight: " .. names())
 check(firstFlight and firstFlight.travelSaves and firstFlight.travelSaves > 0, "the flight leg knows how much it saves")
-local _, boatLeg = legIndex(function(l) return l.transit and l.transit.kind == "boat" end)
+local _, boatLeg = legIndex(isBoat)
 check(boatLeg ~= nil, "the other continent is reached by boat")
 
 -- Tracker ------------------------------------------------------------------------------------
@@ -3542,6 +3543,66 @@ do
     H.Advance(2)
     noErrors("weighing by XP")
 end
+
+-- Solves that take seconds: what happens meanwhile must neither starve them nor be lost.
+do
+    local solveNow, clockNow, quests, player = ns.Solver.Solve, G.debugprofilestop, H.quests, H.player
+    local at = 0
+    G.debugprofilestop = function() at = at + 10; return at end -- every look finds the frame's budget spent
+    local function slowly(frames)
+        ns.Solver.Solve = function(input)
+            for _ = 1, frames do ns.Solver.Yield() end
+            return solveNow(input)
+        end
+    end
+    H.quests = {}
+    H.player = { x = 100, y = 100, inst = 0 }
+    take(1, "Report to Dughan")
+    take(5, "Across the Sea")
+    S:Set("objectives", "off")
+    S:Set("useFlights", false)
+    fixture()
+    ns.Flights.Invalidate()
+    H.Fire("QUEST_LOG_UPDATE")
+    Route.Replan("slow solves")
+    H.Advance(3)
+
+    -- Off the boat and standing at its dock: one plan, which gets to finish.
+    local _, leg = legIndex(isBoat)
+    if check(leg, "a leg goes by boat: " .. names()) then
+        Route.SetNext(leg.stop.key)
+        H.Advance(3)
+        leg = Route.Next()
+        local to = leg.transit.to
+        slowly(30)
+        H.player = { x = to.x + 5, y = to.y, inst = to.inst }
+        H.Advance(16)
+        check(Route.Next() ~= leg and Route.Next().transit == nil,
+            "the plan after a crossing finishes, however long it takes: " .. Route.current.reason)
+    end
+
+    -- Handed in while a plan is being solved, when a turn-in alone doesn't plan again.
+    ns.Solver.Solve = solveNow
+    S:Set("replanOnTurnIn", false)
+    Route.Plan("back")
+    H.Advance(3)
+    slowly(30)
+    Route.Plan("slow")
+    H.Advance(0.5)
+    drop(1)
+    H.Fire("QUEST_TURNED_IN", 1, 100, 0)
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(12)
+    check(legWith("quests", 5) and not legWith("quests", 1), "a quest handed in meanwhile doesn't come back: " .. names())
+
+    ns.Solver.Solve, G.debugprofilestop, H.quests, H.player = solveNow, clockNow, quests, player
+    S:Set("replanOnTurnIn", true)
+    S:Set("useFlights", true)
+    S:Set("objectives", "along")
+    H.Fire("QUEST_LOG_UPDATE")
+    H.Advance(3)
+end
+noErrors("slow solves")
 
 -- Questie missing or too new/old: one plain message, no route, no errors; then back to normal.
 do
