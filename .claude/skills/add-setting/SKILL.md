@@ -8,6 +8,7 @@ description: Checklist for adding or changing a QuestRunner setting or experimen
    - a normal setting: `def({ key, type = "bool"|"choice"|"number", default, label, tip, parent? })`
      under the right `page(...)` and `section(...)`; a `parent` must be on the same page;
    - an opt-in feature: `experiment({ key, label, tip })` on the Experiments page.
+   Planning reads it: add `replan = true` (`network = true` instead when `Flights.Network` does).
    Label and tip are plain English, say what the player gets, and are their own translation keys.
 2. **Read it** with `S:Get(key)` (or `S:Experiment(key)`), and react to `SETTING_CHANGED`
    (`S:On(key)` / `S:Affects(changed, key)`) so it applies live without a reload. Remember `"*"`

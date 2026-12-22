@@ -8,6 +8,8 @@ paths:
 
 - Every optional feature has a `def({...})` entry: key, type `bool|choice|number`, default,
   label, tip, and optionally `parent`. It sits under a `page(...)` and `section(...)`.
+- `replan = true` on an entry makes a change plan again, `network = true` rebuild the travel
+  network first. `make test` fails when planning reads a setting that lacks its flag.
 - Pages are grouped by what the player is doing (route planning, tracker, map and minimap,
   guidance, alerts, auto turn-in), not by module.
 - A `parent` setting is indented under that switch, greyed out while it is off, and must be on

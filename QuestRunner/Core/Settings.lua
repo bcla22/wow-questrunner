@@ -1,5 +1,7 @@
 -- Changes apply live: modules listen for "SETTING_CHANGED" (key, value), where key "*" means
 -- everything may have changed. A setting with `parent` is greyed out while that switch is off.
+-- replan: it changes what the route contains or how its legs are priced, so changing it plans again.
+-- network: the travel network is built from it (Core/Flights.lua), so replan too.
 -- The text here is English and is translated as it is defined (tools/build_docs.py reads it with
 -- a stand-in L that keeps the English).
 local _, ns = ...
@@ -36,6 +38,7 @@ local function def(t, sec)
     if S.byKey[t.key] then error("duplicate setting " .. tostring(t.key), 2) end
     t.label, t.tip = L[t.label], t.tip and L[t.tip]
     t.page, t.section = sec.page, sec.name
+    t.replan = t.replan or t.network
     table.insert(S.defs, t)
     table.insert(sec.defs, t)
     S.byKey[t.key] = t
@@ -74,52 +77,52 @@ def({ key = "autoPlan", type = "bool", default = true, label = "Plan automatical
 def({ key = "replanOnTurnIn", type = "bool", default = true, label = "Re-optimise after each turn-in",
     tip = "On: the whole remaining route is re-planned from where you stand. Off: finished stops are dropped and the order is kept." })
 section("What to include")
-def({ key = "respectTracking", type = "bool", default = true, label = "Skip quests unticked in the map's quest log",
+def({ key = "respectTracking", replan = true, type = "bool", default = true, label = "Skip quests unticked in the map's quest log",
     tip = "Untick a quest in the world map's quest list to leave it out of the route for now; tick it again to bring it back." })
-def({ key = "crossContinent", type = "bool", default = true, label = "Include finishers on other continents" })
-def({ key = "includeDungeons", type = "bool", default = true, label = "Include finishers inside dungeons (routes to the entrance)" })
-def({ key = "currentZoneOnly", type = "bool", default = false, label = "Only stops in the zone you're in",
+def({ key = "crossContinent", replan = true, type = "bool", default = true, label = "Include finishers on other continents" })
+def({ key = "includeDungeons", replan = true, type = "bool", default = true, label = "Include finishers inside dungeons (routes to the entrance)" })
+def({ key = "currentZoneOnly", replan = true, type = "bool", default = false, label = "Only stops in the zone you're in",
     tip = "Leaves turn-ins and objectives in other zones out of the route, and follows you when you change zone. Stops for a dungeon you prepare for or a zone you quest in always stay." })
 section("Open quest objectives")
-def({ key = "objectives", type = "choice", default = "along", label = "Objectives of open quests",
+def({ key = "objectives", replan = true, type = "choice", default = "along", label = "Objectives of open quests",
     choices = choices("off", "Off (turn-ins only)", "along", "Along the way", "all", "All open quests"),
     tip = "Along the way: adds objectives of quests you have open when they cost little extra travel. All: routes every open quest's objectives and turn-in. Off: only quests ready to turn in." })
-def({ key = "objectiveDetour", type = "number", default = 3, min = 1, max = 15, step = 1, parent = "objectives",
+def({ key = "objectiveDetour", replan = true, type = "number", default = 3, min = 1, max = 15, step = 1, parent = "objectives",
     label = "Most detour per quest (minutes)",
     tip = "Along the way only: a quest's objectives join the route when they add at most this much travel." })
-def({ key = "objectiveSeconds", type = "number", default = 30, min = 5, max = 120, step = 5, parent = "objectives",
+def({ key = "objectiveSeconds", replan = true, type = "number", default = 30, min = 5, max = 120, step = 5, parent = "objectives",
     label = "Seconds per kill or item",
     tip = "Used to estimate how long objectives take." })
-def({ key = "objectiveSkipGroup", type = "bool", default = true, parent = "objectives", label = "Skip elite and group quests" })
+def({ key = "objectiveSkipGroup", replan = true, type = "bool", default = true, parent = "objectives", label = "Skip elite and group quests" })
 section("Dungeon prep")
-def({ key = "dungeonOnly", type = "bool", default = false, label = "Only dungeon quests while preparing",
+def({ key = "dungeonOnly", replan = true, type = "bool", default = false, label = "Only dungeon quests while preparing",
     tip = "While you prepare for a dungeon, the route leaves out your other turn-ins and objectives. They come back when you stop preparing or the dungeon is off the list." })
-def({ key = "dungeonOrder", type = "choice", default = "picked", label = "Order of the dungeons you prepare for",
+def({ key = "dungeonOrder", replan = true, type = "choice", default = "picked", label = "Order of the dungeons you prepare for",
     choices = choices("picked", "The order you picked them", "fastest", "Whichever is fastest"),
     tip = "When you prepare for several dungeons: the route goes to their entrances in the order you picked them, or in the order with the least travel." })
 section("Questing in a zone")
-def({ key = "zoneAbove", type = "number", default = 2, min = 0, max = 10, step = 1, label = "Quest levels above yours",
+def({ key = "zoneAbove", replan = true, type = "number", default = 2, min = 0, max = 10, step = 1, label = "Quest levels above yours",
     tip = "While you quest in a zone, the route picks up its quests up to this many levels above yours." })
-def({ key = "zoneBelow", type = "choice", default = "green", label = "Quest levels below yours",
+def({ key = "zoneBelow", replan = true, type = "choice", default = "green", label = "Quest levels below yours",
     choices = choices("green", "Down to grey quests (the game's own line)", "3", "Up to 3 levels below", "5", "Up to 5 levels below",
         "10", "Up to 10 levels below", "all", "Any level, grey quests too"),
     tip = "While you quest in a zone, the lowest quests the route still picks up. Grey quests give little experience." })
-def({ key = "zoneOnly", type = "bool", default = false, label = "Only quests given in that zone while questing in a zone",
+def({ key = "zoneOnly", replan = true, type = "bool", default = false, label = "Only quests given in that zone while questing in a zone",
     tip = "While you quest in a zone, the route leaves out quests given anywhere else. They come back when you stop." })
 section("Travel")
-def({ key = "useHearth", type = "bool", default = true, label = "Use hearthstone when it saves time",
+def({ key = "useHearth", replan = true, type = "bool", default = true, label = "Use hearthstone when it saves time",
     tip = "Needs your hearth location: it is learned when you bind at an innkeeper or arrive by hearthstone." })
-def({ key = "useFlights", type = "bool", default = true, label = "Use flight paths when faster",
+def({ key = "useFlights", network = true, type = "bool", default = true, label = "Use flight paths when faster",
     tip = "Legs where running to a flight master, flying and running on is quicker than running straight there go by air." })
-def({ key = "flightsAssumeAll", type = "bool", default = false, parent = "useFlights", label = "Assume all flight points are known",
+def({ key = "flightsAssumeAll", network = true, type = "bool", default = false, parent = "useFlights", label = "Assume all flight points are known",
     tip = "Off: only flight points this character has learned (seen at a flight master, or recorded by OpenMap)." })
-def({ key = "travelSpeed", type = "choice", default = "auto", label = "Ground travel speed",
+def({ key = "travelSpeed", network = true, type = "choice", default = "auto", label = "Ground travel speed",
     choices = choices("auto", "Auto (mount from level 40)", "run", "Running", "mount", "Mount (60%)", "epic", "Epic mount (100%)"),
     tip = "How fast you cover ground; the faster you are, the less often flying pays off." })
-def({ key = "walkFactor", type = "number", default = 1.3, min = 1, max = 2, step = 0.1,
+def({ key = "walkFactor", network = true, type = "number", default = 1.3, min = 1, max = 2, step = 0.1,
     label = "Ground path factor",
     tip = "Without walking paths, distances are measured in straight lines, but real paths wind around mountains and walls. Walking is counted as this many times the straight line. Raise it if routes run when flying would be quicker; 1 = straight lines." })
-def({ key = "walkingPaths", type = "bool", default = true, label = "Use Shortest Path Forever's walking paths",
+def({ key = "walkingPaths", replan = true, type = "bool", default = true, label = "Use Shortest Path Forever's walking paths",
     tip = "Needs the Shortest Path Forever addon. Walks are timed along its walking maps, around mountains, walls and water, and the map lines and arrow follow the way round. Off, or without it: straight lines times the ground path factor." })
 
 page("tracker", "Tracker", "The movable list of stops. Right-click its title in game for quick options.")
@@ -233,7 +236,7 @@ section("Turn experiments on or off", "No experiments to try in this version.")
 experimentSection = currentSection
 -- Declare experiments here: experiment({ key = "...", label = "...", tip = "..." }).
 -- See docs/architecture.md#experiments for adding, graduating and removing one.
-experiment({ key = "xpWeighting", label = "Pick Along the way quests by XP",
+experiment({ key = "xpWeighting", replan = true, label = "Pick Along the way quests by XP",
     tip = "Along the way only: open quests are compared by the XP they give for their time. Within your detour limit a quest joins unless it gives under half the average of your open quests; beyond it, up to 15 minutes, only if it beats the average. XP counts the reward, the kills and the quests it leads to; time counts the travel it adds and doing its objectives. The route's order is still the fastest way round, and turn-ins and goal quests are always included. With nothing to compare, or no XP, the detour limit decides as usual." })
 
 currentPage, currentSection = nil, nil
@@ -364,6 +367,15 @@ function S:Affects(changed, key)
     while d do
         if d.key == changed then return true end
         d = d.parent and S.byKey[d.parent]
+    end
+    return false
+end
+
+-- Whether a SETTING_CHANGED for `changed` can change what any setting declared with `flag` (replan,
+-- network) means.
+function S:AffectsAny(changed, flag)
+    for _, d in ipairs(S.defs) do
+        if d[flag] and S:Affects(changed, d.key) then return true end
     end
     return false
 end

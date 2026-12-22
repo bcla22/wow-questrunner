@@ -93,6 +93,11 @@ So a new setting needs only its `def` and a `make docs`. Read values with `S:Get
 changes apply without a reload: `S:Affects(changed, key)` is true when the changed key is the
 setting itself, a switch it sits under, `enabled` or `"*"`. Stored values that no longer validate are dropped at load.
 
+Give a setting that changes what the route contains or how its legs are priced `replan = true`, and
+one the travel network is built from `network = true` instead: changing it then plans again, after
+building the network again if needed, with no code of its own (`S:AffectsAny(changed, flag)`). `make test` fails when
+planning reads a setting without its flag.
+
 ### Experiments
 
 An experiment is a feature that ships switched off, for players to opt into while it's tried out.

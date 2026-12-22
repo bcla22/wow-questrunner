@@ -543,7 +543,5 @@ ns.On("FLIGHT_MASTERS_READY", function()
 end)
 
 ns.On("SETTING_CHANGED", function(key)
-    if key == "flightsAssumeAll" or key == "useFlights" or key == "travelSpeed" or key == "walkFactor" or key == "*" then
-        Flights.Invalidate()
-    end
+    if S:AffectsAny(key, "network") then Flights.Invalidate() end
 end)
