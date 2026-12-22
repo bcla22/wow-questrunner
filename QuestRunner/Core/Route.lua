@@ -490,8 +490,9 @@ local function solve(plan, input)
     return full, legs, total, method, objLeft
 end
 
--- Takes what's done out of a route, by the quest log now.
+-- Takes what's done out of a route, by the quest log now. Returns whether anything was.
 local function dropDone(r, readySet)
+    local dropped = false
     local inLog = QL.InLogSet()
     local legs = {}
     for _, leg in ipairs(r.legs) do
@@ -513,6 +514,7 @@ local function dropDone(r, readySet)
                 if not inLog[q.questID] and not ns.Goal.Completed(q.questID) then pk[#pk + 1] = q end
             end
             if #qs > 0 or #pk > 0 then
+                dropped = dropped or #qs < #st.quests or #pk < #(st.pickups or {})
                 leg.stop.quests = qs
                 if st.pickups then leg.stop.pickups = pk end
                 leg.stop.kind = stopKind(leg.stop)
@@ -520,8 +522,10 @@ local function dropDone(r, readySet)
             end
         end
     end
-    r.legs = legs
-    r.elsewhere = onlyIn(r.elsewhere, inLog)
+    local elsewhere = onlyIn(r.elsewhere, inLog)
+    dropped = dropped or #legs < #r.legs or #elsewhere < #r.elsewhere
+    r.legs, r.elsewhere = legs, elsewhere
+    return dropped
 end
 
 local function finish(plan, input, legs, total, method, objLeft)
@@ -628,8 +632,11 @@ end
 function Route.Prune(readySet)
     local r = Route.current
     if not r then return end
-    dropDone(r, readySet)
-    publish(r, Route.Talking())
+    if dropDone(r, readySet) or #r.legs == 0 then
+        publish(r, Route.Talking())
+    else
+        ns.Fire("PROGRESS_UPDATED") -- the same route: only its counts may have moved
+    end
 end
 
 function Route.Next()
