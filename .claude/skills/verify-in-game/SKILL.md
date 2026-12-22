@@ -7,7 +7,8 @@ description: Writes the in-game test plan for the current change (make deploy, /
 The game can't run here: the mock tests show code paths run and the logic is right, not real API
 behaviour, textures, layout or taint. Hand the user a short plan instead of claiming it works.
 
-1. Look at what changed: `git diff main...HEAD --stat` and the diff of `QuestRunner/`.
+1. Look at what changed, committed or not: `git diff main...HEAD --stat`, `git status --short` and
+   `git diff HEAD --stat`, then the diff of `QuestRunner/`.
 2. Write the plan, in this order:
    - **Deploy:** `make deploy`, then `/reload` in game (or restart the client if the `.toc`
      changed: new files or SavedVariables need a restart).
