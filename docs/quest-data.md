@@ -120,8 +120,8 @@ the current route's legs share, and the target key updates without a new plan.
 Which quests belong to a dungeon, for the dungeon goal, needs every quest's `zoneOrSort`. A
 second background scan runs after the flight master one, at the same budget, and groups quest
 ids under the dungeon whose area (or one of its alternative areas) they're filed under. It's
-cached in `QuestRunnerDB.questIndex` with the same key, and fires `DUNGEONS_READY` when done.
-Quests Questie files under the zone outside a dungeon aren't found.
+cached in `QuestRunnerDB.questIndex` with the same key plus Questie's own version, and fires
+`DUNGEONS_READY` when done. Quests Questie files under the zone outside a dungeon aren't found.
 
 The same pass indexes quests by where they're given, for the zone goal: each quest's NPC and
 object starters' spawns, as `uiMapID`s (a cave's, a building's or a dungeon's map counted as the
