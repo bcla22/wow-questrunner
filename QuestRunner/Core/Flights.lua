@@ -170,6 +170,10 @@ local function linkFlightMasters(nodes)
     end
 end
 
+---"Auberdine, Darkshore" -> "Auberdine": flight point names carry their zone after a comma. For
+---display only; the tooltips keep the full name.
+function Flights.ShortName(name) return name:match("^([^,]+)") or name end
+
 ---Known flight points and your faction's docks, with the fastest time and next hop between every
 ---pair. Rebuilt when what you know, the settings or your ground speed change.
 function Flights.Network()
@@ -202,7 +206,7 @@ function Flights.Network()
         if not best or bestD > 1200 * 1200 then
             return (kind == "zeppelin" and L["%s zeppelin"] or L["%s boat"]):format(routeName)
         end
-        return (kind == "zeppelin" and L["%s zeppelin tower"] or L["%s docks"]):format(best:match("^([^,]+)"))
+        return (kind == "zeppelin" and L["%s zeppelin tower"] or L["%s docks"]):format(Flights.ShortName(best))
     end
     -- Docks are shared by position, so a route's legs meet at the same node.
     local docks = {}

@@ -20,6 +20,18 @@ local COLOR = {
 Common.COLOR = COLOR
 Common.PIN_TEX = "Interface\\AddOns\\QuestRunner\\Media\\pin.png"
 Common.PICKUP_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:12:12:0:0|t "
+-- An atlas where the client has it, else a texture file (the atlases are OpenMap's choices).
+local function atlasIcon(atlas, file)
+    if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        return ("|A:%s:12:12|a "):format(atlas)
+    end
+    return ("|T%s:12:12:0:0|t "):format(file)
+end
+Common.TRAVEL_ICON = {
+    flight = "|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:12:12:0:0|t ",
+    boat = atlasIcon("Ships_CargoShip-Map", "Interface\\Icons\\INV_Misc_Spyglass_02"),
+    zeppelin = atlasIcon("vehicle-air-horde", "Interface\\Vehicles\\SeatIndicator\\Vehicle-HordeZeppelin"),
+}
 
 ---Colours text; `color` is a COLOR name.
 function Common.Colored(color, text)
