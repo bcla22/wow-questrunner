@@ -213,6 +213,20 @@ do
     eq(Util.ObjectiveName(nil), "?", "no text")
 end
 
+eq(Util.IndexOf({ 4, 7, 7 }, 7), 2, "the first index of a value")
+eq(Util.IndexOf({ 4 }, 7), nil, "not in the list")
+eq(Util.IndexOf(nil, 7), nil, "no list")
+do
+    local from = { 1, 2, name = "x" }
+    local copy = Util.Copy(from)
+    eq(copy[2] == 2 and copy.name == "x" and #copy == 2, true, "a copy holds the same")
+    copy.name = "y"
+    eq(from.name, "x", "and changing it leaves the original")
+end
+eq(Util.RideText("flight", "A", "B"), "Fly A to B", "a flight")
+eq(Util.RideText("zeppelin", "A", "B"), "Take the zeppelin at A to B", "a zeppelin")
+eq(Util.RideText("boat", "A", nil), "Take the boat at A to ?", "a boat to nowhere known")
+
 eq(Util.MobXP(30, 30), 195, "same level: level x 5 + 45")
 eq(Util.MobXP(32, 30), 214, "higher: +5% a level")
 eq(Util.MobXP(40, 30), 234, "higher counts at most four levels")

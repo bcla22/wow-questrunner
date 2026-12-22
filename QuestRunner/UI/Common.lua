@@ -33,6 +33,17 @@ Common.TRAVEL_ICON = {
     zeppelin = atlasIcon("vehicle-air-horde", "Interface\\Vehicles\\SeatIndicator\\Vehicle-HordeZeppelin"),
 }
 
+---The numbered dot of a stop, as frame.tex and frame.text.
+---@param layer string the dot's draw layer
+function Common.PinArt(frame, layer)
+    frame.tex = frame:CreateTexture(nil, layer)
+    frame.tex:SetAllPoints()
+    frame.tex:SetTexture(Common.PIN_TEX)
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    frame.text:SetPoint("CENTER", 0, 0)
+    frame.text:SetTextColor(0, 0, 0)
+end
+
 ---Colours text; `color` is a COLOR name.
 function Common.Colored(color, text)
     local c = COLOR[color]
@@ -90,14 +101,6 @@ function Common.ZoneName(c)
     return info and info.name or nil
 end
 
-function Common.DistanceTo(p)
-    if not p then return nil end
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-    if not px or p.inst ~= pinst then return nil end
-    local dx, dy = p.x - px, p.y - py
-    return math.sqrt(dx * dx + dy * dy)
-end
-
 ---How close counts as arrived at a candidate, in yards.
 function Common.Reach(c)
     return (c.area and c.radius) or ns.Settings:Get("arrivalDistance")
@@ -105,7 +108,7 @@ end
 
 function Common.Arrived(leg)
     if not leg or ns.Flights.InFlightTo() then return false end
-    local d = Common.DistanceTo(leg.cand)
+    local d = ns.Legs.DistanceTo(leg.cand)
     return d ~= nil and d <= Common.Reach(leg.cand)
 end
 
@@ -116,11 +119,6 @@ end
 ---A turn-in stop for one quest is named after the quest; one for several, after its NPC.
 function Common.SingleTurnIn(stop)
     return stop.kind ~= "objective" and #stop.quests == 1 and stop.quests[1] or nil
-end
-
-function Common.Progress(stop)
-    if stop.kind ~= "objective" then return nil end
-    return ns.QuestLog.ObjectiveNow(stop.quest.questID, stop.objIndex)
 end
 
 function Common.ActionText(leg)
@@ -137,7 +135,7 @@ function Common.ActionText(leg)
     if st.kind == "objective" then
         a.kind, a.otype = "objective", st.otype
         a.npcName = st.npc and ns.Units.ShownName(st.npc.id, st.npc.name)
-        local now = Common.Progress(st)
+        local now = ns.QuestLog.Progress(st)
         if now then a.have, a.need = now.have, now.need end
         a.where = Common.ZoneName(leg.cand)
     elseif st.kind == "pickup" or st.kind == "entrance" then
@@ -157,6 +155,18 @@ function Common.RewardText(xp, money)
     if money and money > 0 then parts[#parts + 1] = ns.Util.Money(money) end
     if #parts == 0 then return "" end
     return Common.Colored("muted", table.concat(parts, "  "))
+end
+
+---A stop's quest to turn in: its name with what it gives, or `pending` while its objectives aren't done.
+function Common.QuestLine(stop, q, pending)
+    local suffix = ""
+    if q.objectives then
+        suffix = pending
+    elseif ns.Settings:Get("trackerRewards") then
+        local reward = Common.RewardText(ns.QuestLog.Rewards(q.questID))
+        if reward ~= "" then suffix = "  " .. reward end
+    end
+    return (Common.SingleTurnIn(stop) and stop.name or q.title) .. suffix
 end
 
 function Common.LeftText(colored)
@@ -196,13 +206,20 @@ end
 
 local function add(tt, text, r, g, b) tt:AddLine(text, r or 1, g or 1, b or 1, true) end
 
+-- Why something is in the route.
+local function because(tt, text) add(tt, text, 0.6, 0.8, 0.6) end
+local function becauseZone(tt, st) because(tt, L["In the route because you are questing in %s."]:format(st.zoneGoal)) end
+local function becauseDungeon(tt, st)
+    because(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]))
+end
+
 ---@param opts table? { clickable = bool (shows the click hints) }
 function Common.LegTooltip(tt, leg, index, opts)
     local st = leg.stop
     local U = ns.Util
     local single = Common.SingleTurnIn(st)
     if st.kind == "objective" then
-        local now = Common.Progress(st)
+        local now = ns.QuestLog.Progress(st)
         tt:AddLine(("%d. %s"):format(index, st.quest.title), unpack(COLOR.objective))
         local progress = U.ProgressText(now)
         if st.name ~= st.quest.title or progress ~= "" then
@@ -215,24 +232,23 @@ function Common.LegTooltip(tt, leg, index, opts)
         if where then spawns = L["%s in %s"]:format(spawns, where) end
         add(tt, c.name and L["%s, %s"]:format(c.name, spawns) or spawns, 0.8, 0.8, 0.8)
         if st.chosenBy == "goal" and st.zoneGoal then
-            add(tt, L["In the route because you are questing in %s."]:format(st.zoneGoal), 0.6, 0.8, 0.6)
+            becauseZone(tt, st)
         elseif st.chosenBy == "goal" then
-            add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
+            becauseDungeon(tt, st)
             if st.quest.group then
                 add(tt, L["You may need help with this %s. It's routed anyway because it leads to %s."]:format(
                     ns.QuestLog.GroupText(st.quest.group), st.goal or L["the dungeon"]), 1, 0.82, 0)
             end
         elseif st.chosenBy == "all" then
-            add(tt, L["In the route because objectives are set to all open quests."], 0.6, 0.8, 0.6)
+            because(tt, L["In the route because objectives are set to all open quests."])
         elseif st.xpPerMin then
             local xpm, avg = U.Number(st.xpPerMin), U.Number(ns.Route.current and ns.Route.current.xpAverage or 0)
-            add(tt, st.chainName
+            because(tt, st.chainName
                 and L["In the route because it leads to %s: about %s XP per minute together (+%s XP), while your open quests average %s."]:format(
                     st.chainName, xpm, U.Number(st.chainXp), avg)
-                or L["In the route because it gives about %s XP per minute of extra time, while your open quests average %s."]:format(xpm, avg),
-                0.6, 0.8, 0.6)
+                or L["In the route because it gives about %s XP per minute of extra time, while your open quests average %s."]:format(xpm, avg))
         elseif st.detour then
-            add(tt, L["In the route because it adds only about %s of travel."]:format(U.Duration(st.detour)), 0.6, 0.8, 0.6)
+            because(tt, L["In the route because it adds only about %s of travel."]:format(U.Duration(st.detour)))
         end
     elseif st.kind == "entrance" then
         tt:AddLine(L["%d. Entrance of %s"]:format(index, st.name))
@@ -241,25 +257,16 @@ function Common.LegTooltip(tt, leg, index, opts)
         local pick = Common.SinglePickup(st)
         tt:AddLine(("%d. %s"):format(index, (single and single.title) or (pick and L["Pick up: %s"]:format(pick.title)) or st.name))
     end
-    local showRewards = ns.Settings:Get("trackerRewards")
-    for _, q in ipairs(st.quests) do
-        local suffix = q.objectives and ("  " .. Common.Colored("muted", L["(once its objectives are done)"])) or ""
-        if showRewards and not q.objectives then
-            local r = Common.RewardText(ns.QuestLog.Rewards(q.questID))
-            if r ~= "" then suffix = suffix .. "  " .. r end
-        end
-        add(tt, (single and st.name or q.title) .. suffix)
-    end
+    local pending = "  " .. Common.Colored("muted", L["(once its objectives are done)"])
+    for _, q in ipairs(st.quests) do add(tt, Common.QuestLine(st, q, pending)) end
     if st.pickups and #st.pickups > 0 then
         if Common.SinglePickup(st) then
             add(tt, st.name)
         else
             for _, q in ipairs(st.pickups) do add(tt, Common.PickupLine(q), unpack(COLOR.goal)) end
         end
-        if st.goal or not st.zoneGoal then
-            add(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]), 0.6, 0.8, 0.6)
-        end
-        if st.zoneGoal then add(tt, L["In the route because you are questing in %s."]:format(st.zoneGoal), 0.6, 0.8, 0.6) end
+        if st.goal or not st.zoneGoal then becauseDungeon(tt, st) end
+        if st.zoneGoal then becauseZone(tt, st) end
     end
     if leg.cand.dungeon then add(tt, L["Inside a dungeon: the route goes to the entrance."], 0.7, 0.7, 0.7) end
     if leg.viaHearth then
@@ -268,8 +275,7 @@ function Common.LegTooltip(tt, leg, index, opts)
     end
     local t = leg.transit
     if t then
-        local how = t.kind == "flight" and L["Fly %s to %s"]:format(t.from.name, t.to.name)
-            or (t.kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"]):format(t.from.name, t.to.name)
+        local how = U.RideText(t.kind, t.from.name, t.to.name)
         add(tt, leg.travelSaves and L["%s, about %s quicker than running."]:format(how, U.Duration(leg.travelSaves))
             or L["%s."]:format(how), unpack(COLOR.flight))
         if t.via then add(tt, L["Stay aboard at %s."]:format(t.via.name), unpack(COLOR.flight)) end
@@ -398,7 +404,7 @@ function Common.QuestTooltip(tt, q, opts)
     if ns.Route.userSkipped[q.questID] then
         add(tt, L["Skipped by you, so it is left out of the route."], unpack(COLOR.muted))
     elseif stop then
-        add(tt, L["In the route at stop %d."]:format(stop), 0.6, 0.8, 0.6)
+        because(tt, L["In the route at stop %d."]:format(stop))
     elseif QL.InLog(q.questID) and not QL.IsTracked(q.questID) and ns.Settings:Get("respectTracking") then
         add(tt, L["Unticked in the quest log, so it is left out of the route."], unpack(COLOR.muted))
     end

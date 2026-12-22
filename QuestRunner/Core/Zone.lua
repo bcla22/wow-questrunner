@@ -356,11 +356,6 @@ local function offeredByGreeting()
     return set
 end
 
-local function hasId(list, id)
-    for _, x in ipairs(list or {}) do if x == id then return true end end
-    return false
-end
-
 local function checkOffers(offered)
     local npcId = ns.UnitNpcId("npc")
     local r = ns.Route.current
@@ -372,7 +367,7 @@ local function checkOffers(offered)
     for _, leg in ipairs(r.legs) do
         for _, q in ipairs(leg.stop.pickups or {}) do
             local info = ns.Data.questInfo[q.questID]
-            if info and not offered[q.questID] and hasId(info.npcStarters, npcId)
+            if info and not offered[q.questID] and ns.Util.IndexOf(info.npcStarters, npcId)
                 and not player.inLog[q.questID] and not ns.Route.notOffered[q.questID]
                 -- Not one done, or closed by another quest taken, earlier in this conversation.
                 and not Goal.Completed(q.questID) and Goal.OpenTo(player, info)

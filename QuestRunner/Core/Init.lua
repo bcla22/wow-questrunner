@@ -123,7 +123,6 @@ ns.RegisterEvent("ADDON_LOADED", function(_, name)
 end)
 
 ns.RegisterEvent("PLAYER_LOGIN", function()
-    ns.loggedIn = true
     ns.Fire("LOGIN")
 end)
 

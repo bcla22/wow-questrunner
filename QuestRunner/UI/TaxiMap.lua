@@ -189,7 +189,7 @@ ns.On("ROUTE_UPDATED", function()
 end)
 
 ns.On("SETTING_CHANGED", function(key)
-    if key == "taxiHighlight" or key == "enabled" or key == "*" then
+    if ns.Settings:Affects(key, "taxiHighlight") then
         if taxiShown() then
             TaxiMap.Refresh()
         else

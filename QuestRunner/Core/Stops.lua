@@ -9,12 +9,10 @@ ns.Stops = Stops
 -- "npc and object ids|continent|crossContinent|includeDungeons" -> place, or { code = why not }.
 local placeCache = {}
 
-local function friendly(fac, mine)
-    return (not fac) or fac == "AH" or fac == mine
-end
-
 ---Whether an NPC of this faction code ("A", "H", "AH" or nil) deals with the player.
-function Stops.Friendly(fac) return friendly(fac, ns.PlayerFactionCode()) end
+function Stops.Friendly(fac)
+    return (not fac) or fac == "AH" or fac == ns.PlayerFactionCode()
+end
 
 local function addCandidates(out, points, kind, id, name, dungeon)
     local HBD = ns.HBD
@@ -35,7 +33,6 @@ end
 function Stops.Entities(npcIds, objectIds, playerInst)
     local Data = ns.Data
     local S = ns.Settings
-    local mine = ns.PlayerFactionCode()
     local ents = {}
     for _, id in ipairs(npcIds or {}) do
         local e = Data.npcs[id]
@@ -47,7 +44,7 @@ function Stops.Entities(npcIds, objectIds, playerInst)
     end
     local friendlyEnts = {}
     for _, x in ipairs(ents) do
-        if x.kind == "object" or friendly(x.e[2], mine) then friendlyEnts[#friendlyEnts + 1] = x end
+        if x.kind == "object" or Stops.Friendly(x.e[2]) then friendlyEnts[#friendlyEnts + 1] = x end
     end
     if #friendlyEnts > 0 then ents = friendlyEnts end
     if #ents == 0 then return nil, nil end

@@ -265,9 +265,7 @@ end
 
 function Goal.Has(areaId)
     local g = Goal.Get()
-    if not g then return false end
-    for _, id in ipairs(g.list) do if id == areaId then return true end end
-    return false
+    return g ~= nil and ns.Util.IndexOf(g.list, areaId) ~= nil
 end
 
 local function joinNames(names, order)
@@ -406,9 +404,7 @@ function Goal.Build(playerInst, player, evaluated)
             local area = state.questFor[id]
             local stop = Stops.AddPickup(stops, byKey, "k", place, cands, id, info.name)
             stop.goalAreas = stop.goalAreas or {}
-            local known = false
-            for _, a in ipairs(stop.goalAreas) do if a == area then known = true end end
-            if not known then stop.goalAreas[#stop.goalAreas + 1] = area end
+            if not ns.Util.IndexOf(stop.goalAreas, area) then stop.goalAreas[#stop.goalAreas + 1] = area end
             perDungeon[area].pickupCount = (perDungeon[area].pickupCount or 0) + 1
         end
     end
@@ -505,20 +501,17 @@ end
 function Goal.Remove(areaId, why)
     local g = Goal.Get()
     if not g then return false end
-    for i, id in ipairs(g.list) do
-        if id == areaId then
-            table.remove(g.list, i)
-            why = why or L["stopped preparing for %s."]:format(Goal.Name(areaId) or L["that dungeon"])
-            if #g.list == 0 then
-                Goal.Clear(why)
-            else
-                ns.Print(why)
-                changed()
-            end
-            return true
-        end
+    local i = ns.Util.IndexOf(g.list, areaId)
+    if not i then return false end
+    table.remove(g.list, i)
+    why = why or L["stopped preparing for %s."]:format(Goal.Name(areaId) or L["that dungeon"])
+    if #g.list == 0 then
+        Goal.Clear(why)
+    else
+        ns.Print(why)
+        changed()
     end
-    return false
+    return true
 end
 
 function Goal.Toggle(areaId)
@@ -561,9 +554,8 @@ function Goal.AfterPlan(state)
         local dropped = false
         for _, st in ipairs(state.dungeons) do
             if st.empty then
-                for i, id in ipairs(g.list) do
-                    if id == st.areaId then table.remove(g.list, i); break end
-                end
+                local i = ns.Util.IndexOf(g.list, st.areaId)
+                if i then table.remove(g.list, i) end
                 ns.Print(L["nothing to prepare for %s right now, so it's left out."]:format(st.name))
                 dropped = true
             end
@@ -611,12 +603,8 @@ local function checkArrival()
     end
     local leg = ns.Route.Next()
     if not (leg and leg.stop.kind == "entrance") then return end
-    local px, py, inst = ns.HBD:GetPlayerWorldPosition()
-    local c = leg.cand
-    if not px or c.inst ~= inst then return end
-    local reach = math.max(ENTRANCE_REACH, ns.Settings:Get("arrivalDistance"))
-    local dx, dy = c.x - px, c.y - py
-    if dx * dx + dy * dy <= reach * reach then
+    local d = ns.Legs.DistanceTo(leg.cand)
+    if d and d <= math.max(ENTRANCE_REACH, ns.Settings:Get("arrivalDistance")) then
         Goal.Remove(leg.stop.areaId, L["at the entrance of %s, with everything ready: good luck!"]:format(leg.stop.name))
     end
 end

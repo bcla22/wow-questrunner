@@ -8,6 +8,19 @@ local L = ns.L
 
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
 
+---A shallow copy.
+function Util.Copy(t)
+    local out = {}
+    for k, v in pairs(t) do out[k] = v end
+    return out
+end
+
+---The first index of a value in a list (nil counts as empty), or nil.
+function Util.IndexOf(list, value)
+    for i, v in ipairs(list or {}) do if v == value then return i end end
+    return nil
+end
+
 ---Travel time for lists: "<1 min", "4 min", "1 h 05".
 function Util.Duration(sec)
     sec = tonumber(sec) or 0
@@ -87,6 +100,13 @@ function Util.ProgressText(p)
     return (" %d/%d"):format(p.have or 0, p.need)
 end
 
+---"Fly A to B" and the like, for a ride of one kind ("flight", "boat" or "zeppelin").
+function Util.RideText(kind, from, to)
+    local text = kind == "flight" and L["Fly %s to %s"]
+        or kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"]
+    return text:format(from or "?", to or "?")
+end
+
 ---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype? (without a verb
 ---  for it, the name stands alone), npcName? (the one NPC an objective is about),
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
@@ -127,13 +147,7 @@ function Util.ActionText(a)
     if a.flyingTo then return L["Flying to %s, then %s"]:format(a.flyingTo, after) end
     local t = a.transit
     if t then
-        local how
-        if t.kind == "flight" then
-            how = L["Fly %s to %s"]:format(t.from or "?", t.to or "?")
-        else
-            how = (t.kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"])
-                :format(t.from or "?", t.to or "?")
-        end
+        local how = Util.RideText(t.kind, t.from, t.to)
         if a.viaHearth then how = L["Hearth to %s, %s"]:format(a.hearthName or L["your inn"], Util.LowerFirst(how)) end
         return how
     end

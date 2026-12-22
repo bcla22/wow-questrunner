@@ -83,7 +83,7 @@ function Run.RecordObjectives()
     for _, leg in ipairs(r.legs) do
         local st = leg.stop
         if st.kind == "objective" and not P.doneKeys[st.key] then
-            local now = QL.ObjectiveNow(st.quest.questID, st.objIndex)
+            local now = QL.Progress(st)
             if now and now.done then
                 P.doneKeys[st.key] = true
                 P.objectives = P.objectives + 1
