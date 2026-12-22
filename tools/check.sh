@@ -13,15 +13,19 @@ set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 cd "$REPO" || exit 1
 
-# Python with lupa: this checkout's .venv, else the main checkout's .venv (git worktrees share
-# it), else python3. PYTHON in the environment wins.
-if [ -z "${PYTHON:-}" ]; then
+# The path of an untracked program: this checkout's, else the main checkout's (git worktrees share
+# it), else nothing.
+find_shared() {
+    local common cand
     common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-    for cand in "$REPO/.venv/bin/python" "${common:+$(dirname "$common")/.venv/bin/python}"; do
-        if [ -n "$cand" ] && [ -x "$cand" ]; then PYTHON=$cand; break; fi
+    for cand in "$REPO/$1" "${common:+$(dirname "$common")/$1}"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then echo "$cand"; return; fi
     done
-    PYTHON=${PYTHON:-python3}
-fi
+}
+
+# Python with lupa, from a .venv if there is one. PYTHON in the environment wins.
+PYTHON=${PYTHON:-$(find_shared .venv/bin/python)}
+PYTHON=${PYTHON:-python3}
 LUACHECK=${LUACHECK:-luacheck}
 
 missing=""
@@ -43,13 +47,8 @@ if [ "${1:-}" = "--staged" ]; then
     unset $(git rev-parse --local-env-vars)
 fi
 
-if [ -z "${MDBOOK:-}" ]; then
-    common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-    for cand in "$REPO/build/mdbook/mdbook" "${common:+$(dirname "$common")/build/mdbook/mdbook}"; do
-        if [ -n "$cand" ] && [ -x "$cand" ]; then MDBOOK=$cand; break; fi
-    done
-    MDBOOK=${MDBOOK:-mdbook}
-fi
+MDBOOK=${MDBOOK:-$(find_shared build/mdbook/mdbook)}
+MDBOOK=${MDBOOK:-mdbook}
 
 status=0
 echo "== luacheck ."

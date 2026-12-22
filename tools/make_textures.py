@@ -9,11 +9,12 @@
 Standard library only. Run: python3 tools/make_textures.py
 """
 import math
-import pathlib
 import struct
 import zlib
 
-MEDIA = pathlib.Path(__file__).resolve().parent.parent / "QuestRunner" / "Media"
+from paths import ADDON
+
+MEDIA = ADDON / "Media"
 SS = 4  # supersampling per axis
 
 

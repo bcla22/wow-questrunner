@@ -16,7 +16,7 @@ LOCALES = ADDON / "Locales"
 TOC = ADDON / "QuestRunner.toc"
 # The languages WoW has besides English (enGB clients report enUS).
 LANGUAGES = ["deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"]
-# The same entry grammar as tools/build_locales.py, which this can't import (it needs lupa).
+# The grammar of a locale file's lines, for tools/build_locales.py too (which needs lupa, so it imports this).
 ENTRY = re.compile(r'^\s*L\["((?:[^"\\]|\\.)*)"\]\s*=\s*(.*?)\s*$')
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
 CONTEXT = re.compile(r" \[[^\]]*\]$")

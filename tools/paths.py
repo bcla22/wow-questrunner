@@ -13,3 +13,9 @@ DIST = REPO / "dist"                        # release zips
 DEFAULT_WOW_DIR = "/mnt/c/Program Files (x86)/World of Warcraft/_forever_"
 WOW = pathlib.Path(os.environ.get("WOW_DIR") or DEFAULT_WOW_DIR)
 WOW_ADDONS = WOW / "Interface" / "AddOns"
+
+
+def toc_files(toc_text):
+    """Files a .toc loads, in order, as paths relative to the addon folder."""
+    lines = (line.strip() for line in toc_text.splitlines())
+    return [line.replace("\\", "/") for line in lines if line and not line.startswith("#")]

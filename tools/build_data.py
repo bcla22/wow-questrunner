@@ -28,9 +28,9 @@ OPENMAP_PLACES = WOW_ADDONS / "OpenMap" / "Data" / "Forever" / "Places.lua"
 NEUTRAL_SAILINGS = {"Booty Bay - Ratchet", "Steamwheedle Port - Powderfuse Port"}
 
 
-# ---------------------------------------------------------------- SavedVariables parser
+# ---------------------------------------------------------------- Lua data parser
 class LuaParser:
-    """Parses the subset of Lua the WoW client writes into SavedVariables files."""
+    """Parses the subset of Lua that OpenMap's data files are written in."""
 
     token_re = re.compile(r"""
         (?P<ws>\s+|--[^\n]*)
@@ -129,21 +129,11 @@ class LuaParser:
         self.take("}")
         return result
 
-    def assignments(self):
-        out = {}
-        while self.peek()[0] is not None:
-            name = self.take()[1]
-            self.take("=")
-            out[name] = self.value()
-        return out
-
 
 def as_list(t):
     """Lua array table (dict 1..n) -> Python list."""
     if t is None:
         return []
-    if isinstance(t, list):
-        return t
     return [t[k] for k in sorted(k for k in t if isinstance(k, int))]
 
 
@@ -154,10 +144,6 @@ def lua_str(s):
 
 
 def lua_num(v):
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if v is None:
-        return "nil"
     if isinstance(v, float):
         r = round(v, 2)
         return str(int(r)) if r == int(r) else repr(r)
