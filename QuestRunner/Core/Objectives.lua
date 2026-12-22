@@ -311,9 +311,11 @@ local function bestInsert(D, seq, stop, from)
     for k = from, #seq do
         local a = seq[k].p
         local nxt = seq[k + 1]
+        local to = nxt and not nxt.hearth and nxt.p
+        local direct = to and D(a, to)
         for _, c in ipairs(stop.cands) do
             local d = D(a, c)
-            if nxt and not nxt.hearth then d = d + D(c, nxt.p) - D(a, nxt.p) end
+            if to then d = d + D(c, to) - direct end
             if d < bestC then bestC, bestK, bestP = d, k, c end
         end
     end
