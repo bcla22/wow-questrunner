@@ -98,6 +98,10 @@ quest taken doesn't reshuffle the route for a few seconds of travel. A re-plan t
 may spend 1 second of CPU improving its order (`Route.SOLVE_LIMIT_MS`), spread over frames; the
 first of two solves, which only helps choose objectives, gets a quarter of that.
 
+Looking through the goals' quests (`Goal.Read`, `Zone.Read`) is spread over frames in the same
+coroutine. It changes nothing others can see until it is done, and a quest taken or handed in
+meanwhile makes it look again.
+
 ## Who listens
 
 UI modules only react to messages. They never call the planner's internals.

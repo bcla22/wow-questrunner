@@ -3082,6 +3082,54 @@ do
         G.UnitLevel = unitLevel
     end
 
+    -- Looking through a goal's quests over many frames: nothing half-read shows, and a quest taken
+    -- meanwhile counts.
+    do
+        local clockNow, at = G.debugprofilestop, 0
+        G.QuestRunnerCharDB.zone, Zone.state = nil, nil
+        S:Set("objectives", "off")
+        drop(66)
+        Route.Plan("no goal")
+        H.Advance(3)
+        G.debugprofilestop = function() at = at + 10; return at end -- every look finds the frame's budget spent
+        local old = Route.current
+        Zone.Start(1429)
+        check(Zone.state == nil and Route.current == old, "a goal being looked through changes nothing yet")
+        take(66, "Gnoll Menace II", { { text = "Gnoll slain: 0/1", have = 0, need = 1 } })
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(10)
+        check(Zone.state and Zone.state.force[66] and not picksUp(66), "a quest taken meanwhile is not picked up again: " .. kinds())
+
+        -- Another goal picked: quest log events that change nothing don't start its plan again.
+        local plan, plans = Route.Plan, 0
+        Route.Plan = function(...) plans = plans + 1; return plan(...) end
+        G.QuestRunnerCharDB.zone = nil
+        Zone.Start(1429)
+        H.Advance(0.2)
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(10)
+        Route.Plan = plan
+        check(plans == 1 and Zone.state, "a goal is looked through once: " .. plans .. " plans")
+
+        -- Without a position there is no new route, but the tracker's line follows the goal.
+        local player = H.player
+        H.player = {}
+        Zone.state = nil
+        Route.Plan("in an instance")
+        ns.Tracker.Refresh()
+        local loading = trackerTexts():find("reading Questie", 1, true)
+        H.Advance(10)
+        check(loading and not trackerTexts():find("reading Questie", 1, true), "the goal's line is right in an instance too")
+        H.player = player
+
+        Zone.Start(1411)
+        H.prints = {}
+        H.Advance(10)
+        check(not G.QuestRunnerCharDB.zone and H.Printed("Elwynn Forest has %d+ quests? for you"),
+            "a zone with nothing left suggests the next, however long that takes")
+        G.debugprofilestop = clockNow
+    end
+
     -- Another zone picked in flight: the old one's state isn't shown for it.
     H.onTaxi = true
     Zone.Start(1411)

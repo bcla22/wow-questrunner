@@ -226,6 +226,7 @@ function Goal.Evaluate(areaId, player, name)
     local ctx = newContext(player or newPlayer())
     for _, id in ipairs(list) do state.dungeonSet[id] = true end
     for _, id in ipairs(list) do
+        ns.Solver.MaybeYield()
         local info = ns.Data.questInfo[id]
         local ql = info and info.questLevel
         if ql and ql > 0 and forPlayer(info, ctx.race, ctx.class) then
@@ -300,23 +301,34 @@ end
 
 local listCache, listKey -- Goal.ListDungeons' answer, until the next plan or another Goal.PlayerKey
 
+---Goal.Evaluate for every dungeon on the goal's list, for Goal.Build. This is the slow part, and may
+---take several frames: it changes nothing others can see.
+---@return table<number, table> evaluated { [areaId] = state }
+function Goal.Read(player)
+    local evaluated = {}
+    local g = ns.QuestData.ready and Goal.Get()
+    for _, areaId in ipairs(g and g.list or {}) do evaluated[areaId] = Goal.Evaluate(areaId, player) end
+    return evaluated
+end
+
 ---The goal's stops for the planner. The state merges every dungeon's Goal.Evaluate and adds
 ---dungeons, names = { [areaId] = name }, questFor = { [questId] = areaId }, chainActive (earlier
 ---quests in the log), inLog, ready and nothing.
+---@param evaluated table from Goal.Read for the same player
 ---@return table? state (nil without a goal), table[] pickups, table[] entrance stops
-function Goal.Build(playerInst, player)
+function Goal.Build(playerInst, player, evaluated)
     listCache = nil
     local g = Goal.Get()
     if not (g and ns.QuestData.ready) then
         Goal.state = nil
         return nil, {}, {}
     end
-    player = player or newPlayer()
     local state = { dungeons = {}, names = {}, questFor = {}, total = 0, have = 0, held = 0, pickups = {},
         force = {}, chainActive = 0, left = {}, dungeonSet = {}, inLog = player.inLog }
     local nameList = {}
     for _, areaId in ipairs(g.list) do
-        local st = Goal.Evaluate(areaId, player)
+        -- Added to the list while the others were read (a plan goes on during a flight): read now.
+        local st = evaluated[areaId] or Goal.Evaluate(areaId, player)
         state.dungeons[#state.dungeons + 1] = st
         state.names[areaId] = st.name
         nameList[#nameList + 1] = st.name
