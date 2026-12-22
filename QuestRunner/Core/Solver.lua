@@ -5,7 +5,7 @@
 -- that must come before it.
 --
 -- Small inputs are solved exactly (Held-Karp); larger ones use nearest-neighbour starts improved
--- by 2-opt and relocate moves.
+-- by 2-opt and by moving runs of stops.
 
 local _, ns = ...
 ns = ns or {}
@@ -23,6 +23,9 @@ Solver.EXACT_CANDIDATES = 4
 -- NEIGHBOURS nearest stops, so a round costs about n^2 instead of n^3.
 Solver.FULL_SEARCH_STOPS = 40
 Solver.NEIGHBOURS = 8
+-- The longest run of stops the heuristic moves elsewhere together, such as a quest's objectives and
+-- its turn-in: moving them one at a time costs more on the way, or breaks precedence.
+Solver.MAX_RUN = 3
 local MOVES_PER_YIELD = 16 -- moves tried in a row: on a long route each takes a while
 
 -- Called regularly during long solves; the planner yields its coroutine here to avoid freezing.
@@ -528,6 +531,19 @@ function Solver.KeepSeed(input, legs, total)
     return kept, cost
 end
 
+-- Slides the `len` stops starting at position `from` along the order until they start at `to`: each stop
+-- the run passes goes to its other end.
+local function moveRun(order, from, to, len)
+    while from < to do
+        table.insert(order, from, table.remove(order, from + len))
+        from = from + 1
+    end
+    while from > to do
+        from = from - 1
+        table.insert(order, from + len, table.remove(order, from))
+    end
+end
+
 function Solver.SolveHeuristic(input)
     local stops = input.stops
     local n = #stops
@@ -601,6 +617,12 @@ function Solver.SolveHeuristic(input)
     local hearth = input.hearth
     local ids, scoreLayer = indexedScoring(input)
     local positions = {} -- for feasible
+    local waits = {} -- waits[s][r]: stop s must come after stop r
+    for s = 1, n do
+        waits[s] = {}
+        for _, r in ipairs(stops[s].after or {}) do waits[s][r] = true end
+    end
+    local settled = {} -- the orders longer runs were tried from, by any start
     local clock, deadline = input.clock, nil
     if clock and input.timeLimit then deadline = clock() + input.timeLimit end
     local function late() return deadline ~= nil and clock() > deadline end
@@ -632,9 +654,9 @@ function Solver.SolveHeuristic(input)
             end
         end
         -- The order's score, or huge once it is sure not to beat `best`. from, to: the positions the move
-        -- changed.
-        local function score(from, to)
-            if not feasible(stops, order, positions) then return huge end
+        -- changed. ordered: the order is known to respect precedence.
+        local function score(from, to, ordered)
+            if not ordered and not feasible(stops, order, positions) then return huge end
             local p, s0, s1 = pts[from - 1], c0[from - 1], c1[from - 1]
             local w0, w1, o0, o1 = bufA0, bufA1, bufB0, bufB1
             for i = from, n do
@@ -670,6 +692,48 @@ function Solver.SolveHeuristic(input)
         local improved, rounds = true, 0
         -- Out of time: stop between moves, so the order is always a whole one.
         local stopped = false
+        -- The first and last position the `len` stops at i can move to before precedence stops them.
+        local function reach(i, len)
+            local from, till = i, i
+            local function free(other, ahead)
+                for k = i, i + len - 1 do
+                    if ahead and waits[other][order[k]] or not ahead and waits[order[k]][other] then return false end
+                end
+                return true
+            end
+            while from > lo and free(order[from - 1], false) do from = from - 1 end
+            while till + len <= n and free(order[till + len], true) do till = till + 1 end
+            return from, till
+        end
+        -- Moves each run of `len` stops to where it saves most.
+        local function relocate(len)
+            local last = n - len + 1 -- the last position a run can start at
+            for i = lo, last do
+                maybeYield()
+                if stopped or late() then stopped = true; return end
+                local at, bestJ, bestC = i, nil, best - 1e-6
+                local ordered = best < huge -- a start that puts input.prefer first may not be
+                local from, till = lo, last
+                if ordered then from, till = reach(i, len) end
+                for j = from, till do
+                    if j % MOVES_PER_YIELD == 0 then maybeYield() end
+                    if j ~= i then
+                        moveRun(order, at, j, len)
+                        at = j
+                        local before, after = order[j - 1], order[j + len]
+                        if not near or j == lo or close(before, order[j]) or (after and close(order[j + len - 1], after)) then
+                            local c = score(math.min(i, j), math.max(i, j) + len - 1, ordered)
+                            if c < bestC then bestC, bestJ = c, j end
+                        end
+                    end
+                end
+                moveRun(order, at, bestJ or i, len)
+                if bestJ then
+                    best, improved = bestC, true
+                    keepLayers(math.min(i, bestJ))
+                end
+            end
+        end
         while improved and rounds < 30 and not stopped do
             improved, rounds = false, rounds + 1
             for i = lo, n - 1 do
@@ -692,26 +756,16 @@ function Solver.SolveHeuristic(input)
                     end
                 end
             end
-            for i = lo, n do
-                maybeYield()
-                if stopped or late() then stopped = true; break end
-                local t = table.remove(order, i)
-                local bestJ, bestC = nil, best - 1e-6
-                for j = lo, n do
-                    if j % MOVES_PER_YIELD == 0 then maybeYield() end
-                    -- At j, t sits between order[j - 1] and order[j] (the order without t).
-                    if j ~= i and (not near or j == lo or close(t, order[j - 1]) or (order[j] and close(t, order[j]))) then
-                        table.insert(order, j, t)
-                        local c = score(math.min(i, j), math.max(i, j))
-                        if c < bestC then bestC, bestJ = c, j end
-                        table.remove(order, j)
-                    end
-                end
-                table.insert(order, bestJ or i, t)
-                if bestJ then
-                    best, improved = bestC, true
-                    keepLayers(math.min(i, bestJ))
-                end
+            relocate(1)
+            -- Longer runs only once the cheaper moves find nothing, and once from the same order: another
+            -- start that got here has already gone on from it.
+            if not improved then
+                local key = table.concat(order, ",")
+                if settled[key] then break end
+                settled[key] = true
+            end
+            for len = 2, Solver.MAX_RUN do
+                if not improved then relocate(len) end
             end
         end
         return order, best

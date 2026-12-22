@@ -246,6 +246,25 @@ do
     end
 end
 
+-- Two quests of two objectives and a turn-in each, where the best order takes moving stops together:
+-- one at a time, every move costs more or breaks precedence.
+do
+    local input = { start = { x = 0, y = 0, inst = 0 }, stops = {} }
+    for s, at in ipairs({ { 600, 600 }, { 400, 900 }, { 0, 900 }, { 200, 500 }, { 900, 900 }, { 800, 800 } }) do
+        input.stops[s] = { cands = { { x = at[1], y = at[2], inst = 0 } } }
+    end
+    input.stops[3].after, input.stops[6].after = { 1, 2 }, { 4, 5 }
+    local _, best = Solver.Solve(input)
+    local legs, total = Solver.SolveHeuristic(input)
+    check(validLegs(input, legs) and respects(input, legs) and math.abs(total - best) < 1e-6,
+        ("moving runs of stops finds the best order (%.1f, best %.1f)"):format(total, best))
+    local longest = Solver.MAX_RUN
+    Solver.MAX_RUN = 1
+    local _, single = Solver.SolveHeuristic(input)
+    Solver.MAX_RUN = longest
+    check(single > best * 1.1, ("which moving single stops doesn't (%.1f)"):format(single))
+end
+
 local BENCH_STOPS, BENCH_LIMIT = 30, 800
 -- Speed, counted in work steps (Solver.Yield's calls) so the result is the same on every machine
 -- and under make coverage. Raise the limit only for a change that is meant to do more work.

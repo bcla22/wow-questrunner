@@ -65,11 +65,16 @@ Above that, the solver does a local search (`solver heuristic` in `/qr debug`):
    there are more than 20 stops). Nearest neighbour respects precedence: only stops whose `after`
    stops are done are eligible. Starts that come out as the same order are searched once.
 2. **Improvement:** 2-opt (reverse a segment) and relocate (move one stop elsewhere), repeated
-   until nothing improves or 30 rounds pass. Orders that break precedence are rejected. Above 40
+   until nothing improves or 30 rounds pass. Orders that break precedence are rejected. When a
+   round finds nothing, runs of 2 and then 3 stops (`MAX_RUN`), such as a quest's objectives with
+   its turn-in, are moved together in the same order. On random routes of 13 to 60 stops that
+   shortens between one route in six and over half of them, by 0.6 to 1.8% on average and up to
+   19%, for 1.1 to 1.9 times the CPU time. A run is only tried where precedence lets it go, and
+   starts that reach the same order try the longer runs from it once. Above 40
    stops (`FULL_SEARCH_STOPS`) a move is only tried when it puts a stop next to one of its 8
    nearest stops (`NEIGHBOURS`, by straight line between their nearest candidates), so a round
    costs about n² scores instead of n³. On random routes this keeps within a few percent of the
-   full search and is several times faster: 80 stops take about 0.9 seconds of CPU.
+   full search and is several times faster: 80 stops take up to about a second of CPU.
 3. **Scoring:** every order is scored *exactly* for candidate choice and hearth placement, by a
    small dynamic program along the order. Each move is judged on the best version of that order.
    A move changes the order only from some position on, so the program's layers before that
