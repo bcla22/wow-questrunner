@@ -28,7 +28,7 @@ QuestData.CONTRACT = 6
 QuestData.LEGACY_CONTRACT = 4
 local MAX_SOURCES = 40      -- an item dropped by more NPCs than this is a world drop; keep the first ones
 local SPAWN_CELL = 0.6      -- map percent; spawns closer than this on one map are merged (about 20 yd)
-local SCAN_BUDGET_MS = 4    -- per frame, for the background flight master scan
+local SCAN_BUDGET_MS = 4    -- per frame, for the background scans (flight masters, quest index)
 local floor = math.floor
 
 QuestData.ready = false
