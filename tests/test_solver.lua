@@ -262,5 +262,23 @@ do
     check(steps <= BENCH_LIMIT, ("the big route takes at most %d steps (took %d)"):format(BENCH_LIMIT, steps))
 end
 
-return T.done("solver", ("heuristic worst ratio %.3f, with precedence %.3f, %d stops in %d steps"):format(
-    worst, worstAfter, BENCH_STOPS, steps))
+-- Memory: the largest input solved exactly, in kilobytes allocated, garbage included. The game collects it
+-- while you play. Raise the limit only for a change that is meant to keep more.
+local kilobytes
+do
+    T.reseed(777)
+    local input = randomInput(12, 1, true, false)
+    local hook, mask, count = debug.gethook() -- make coverage's allocates on every call
+    debug.sethook()
+    collectgarbage()
+    collectgarbage("stop")
+    local before = collectgarbage("count")
+    local _, _, method = Solver.Solve(input)
+    kilobytes = collectgarbage("count") - before
+    collectgarbage("restart")
+    debug.sethook(hook, mask, count)
+    check(method == "exact" and kilobytes < 4000, ("12 stops are solved exactly in under 4000 KB (%s, %.0f KB)"):format(method, kilobytes))
+end
+
+return T.done("solver", ("heuristic worst ratio %.3f, with precedence %.3f, %d stops in %d steps, exact in %.0f KB"):format(
+    worst, worstAfter, BENCH_STOPS, steps, kilobytes))
