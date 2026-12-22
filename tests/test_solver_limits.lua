@@ -25,6 +25,32 @@ do
     end
 end
 
+-- However little time there is, moving longer runs of stops never makes a route longer: every start gets
+-- its cheaper moves first. The clock counts its own calls again.
+do
+    T.reseed(12000)
+    local longest, longer, shorter = Solver.MAX_RUN, 0, 0
+    for trial = 1, 6 do
+        local input = randomInput(36, 2, trial % 2 == 0, false)
+        for s = 3, 36, 3 do input.stops[s].after = { s - 2, s - 1 } end
+        for _, limit in ipairs({ 100, 200, 300, 400, 1e6 }) do
+            local function solve(run)
+                local ticks = 0
+                input.clock = function() ticks = ticks + 1; return ticks end
+                input.timeLimit, Solver.MAX_RUN = limit, run
+                local _, total = Solver.SolveHeuristic(input)
+                Solver.MAX_RUN = longest
+                return total
+            end
+            local with, without = solve(longest), solve(1)
+            if with > without + 1e-6 then longer = longer + 1 end
+            if with < without - 1e-6 then shorter = shorter + 1 end
+        end
+    end
+    check(longer == 0, ("longer runs never cost a start its time (%d routes got longer)"):format(longer))
+    check(shorter > 0, "and make some routes shorter")
+end
+
 -- Large inputs only try moves between nearby stops: still valid, and close to the full search.
 do
     T.reseed(31337)

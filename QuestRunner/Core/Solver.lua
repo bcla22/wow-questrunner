@@ -622,7 +622,6 @@ function Solver.SolveHeuristic(input)
         waits[s] = {}
         for _, r in ipairs(stops[s].after or {}) do waits[s][r] = true end
     end
-    local settled = {} -- the orders longer runs were tried from, by any start
     local clock, deadline = input.clock, nil
     if clock and input.timeLimit then deadline = clock() + input.timeLimit end
     local function late() return deadline ~= nil and clock() > deadline end
@@ -639,7 +638,8 @@ function Solver.SolveHeuristic(input)
     -- (pts/c0/c1[k]: state after k stops) and only the rest is rescored. Past the last position a move
     -- changed, the stops are the same as in the kept layers, so a move no cheaper there in any state
     -- can't end up cheaper and is dropped.
-    local function localSearch(order)
+    -- longer: the order is one the cheaper moves can't improve, so begin with moving runs of stops.
+    local function localSearch(order, longer)
         local pts, c0, c1 = { [0] = { 1 } }, { [0] = { 0 } }, { [0] = hearth and {} or false }
         local best = huge
         local bufA0, bufA1, bufB0, bufB1 = {}, hearth and {} or false, {}, hearth and {} or false
@@ -736,35 +736,30 @@ function Solver.SolveHeuristic(input)
         end
         while improved and rounds < 30 and not stopped do
             improved, rounds = false, rounds + 1
-            for i = lo, n - 1 do
-                maybeYield()
-                if late() then stopped = true; break end
-                for j = i + 1, n do
-                    if j % MOVES_PER_YIELD == 0 then maybeYield() end
-                    -- Reversing i..j joins order[i - 1] to order[j] and order[i] to order[j + 1].
-                    if not near or i == lo or close(order[i - 1], order[j]) or (j < n and close(order[i], order[j + 1])) then
-                        local a, b = i, j
-                        while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
-                        local c = score(i, j)
-                        if c < best - 1e-6 then
-                            best, improved = c, true
-                            keepLayers(i)
-                        else
-                            a, b = i, j
+            if not longer or rounds > 1 then
+                for i = lo, n - 1 do
+                    maybeYield()
+                    if late() then stopped = true; break end
+                    for j = i + 1, n do
+                        if j % MOVES_PER_YIELD == 0 then maybeYield() end
+                        -- Reversing i..j joins order[i - 1] to order[j] and order[i] to order[j + 1].
+                        if not near or i == lo or close(order[i - 1], order[j]) or (j < n and close(order[i], order[j + 1])) then
+                            local a, b = i, j
                             while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
+                            local c = score(i, j)
+                            if c < best - 1e-6 then
+                                best, improved = c, true
+                                keepLayers(i)
+                            else
+                                a, b = i, j
+                                while a < b do order[a], order[b] = order[b], order[a]; a, b = a + 1, b - 1 end
+                            end
                         end
                     end
                 end
+                relocate(1)
             end
-            relocate(1)
-            -- Longer runs only once the cheaper moves find nothing, and once from the same order: another
-            -- start that got here has already gone on from it.
-            if not improved then
-                local key = table.concat(order, ",")
-                if settled[key] then break end
-                settled[key] = true
-            end
-            for len = 2, Solver.MAX_RUN do
+            for len = 2, longer and Solver.MAX_RUN or 1 do
                 if not improved then relocate(len) end
             end
         end
@@ -786,19 +781,33 @@ function Solver.SolveHeuristic(input)
         if input.prefer then seeds[#seeds + 1] = input.prefer.stop end
     end
 
-    local bestOrder, bestCost = nil, huge
-    if seeded then bestOrder, bestCost = localSearch(seeded) end
+    -- Longer runs wait until every start had its cheaper moves: out of time, they must not have cost a start.
+    local found, known = {}, {} -- the distinct orders the starts end at: { order, cost }
+    local function add(order, cost)
+        local key = table.concat(order, ",")
+        if not known[key] then
+            known[key] = true
+            found[#found + 1] = { order = order, cost = cost }
+        end
+    end
+    if seeded then add(localSearch(seeded)) end
     -- Nearest neighbour from the player usually is one of the others: search each start once.
     local tried = {}
     for _, seed in ipairs(seeds) do
-        if bestOrder and late() then break end
+        if #found > 0 and late() then break end
         local o = nearestNeighbour(fixed or seed or nil)
         local key = table.concat(o, ",")
         if not tried[key] then
             tried[key] = true
-            local res, c = localSearch(o)
-            if c < bestCost then bestOrder, bestCost = res, c end
+            add(localSearch(o))
         end
+    end
+    table.sort(found, function(a, b) return a.cost < b.cost end)
+    local bestOrder, bestCost = found[1].order, found[1].cost
+    for _, f in ipairs(found) do
+        if late() then break end
+        local order, cost = localSearch(f.order, true)
+        if cost < bestCost then bestOrder, bestCost = order, cost end
     end
 
     return legsOf(input, bestOrder)
