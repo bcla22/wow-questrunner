@@ -78,12 +78,13 @@ happens. `/qr debug` dumps the current route. See
 
 ## Tests
 
-`make test` ([`tools/run_tests.py`](../tools/run_tests.py)) runs these layers:
+`make test` ([`tools/run_tests.py`](../tools/run_tests.py)) runs these layers, at the same time where the
+machine has the processors for it. `tools/run_tests.py addon` runs one of them (`solver`, `util`, ...):
 
 | Layer | File | Covers |
 |---|---|---|
 | Syntax | every `QuestRunner/**/*.lua` | Compiles under Lua 5.1 |
-| Solver | [`tests/test_solver.lua`](../tests/test_solver.lua) | `Core/Solver.lua`: exact and heuristic results, candidates, hearth, precedence, and speed: a 30-stop route from a fixed seed must solve within a set number of work steps, the same on every machine |
+| Solver | [`tests/test_solver.lua`](../tests/test_solver.lua), and the slow tests in [`test_solver_limits.lua`](../tests/test_solver_limits.lua) and [`test_solver_seed.lua`](../tests/test_solver_seed.lua) | `Core/Solver.lua`: exact and heuristic results, candidates, hearth, precedence, and speed: a 30-stop route from a fixed seed must solve within a set number of work steps, the same on every machine |
 | Util | [`tests/test_util.lua`](../tests/test_util.lua) | `Core/Util.lua`: text formatting, next-action sentences, route change detection, dashed-line geometry |
 | End to end | [`tests/test_addon.lua`](../tests/test_addon.lua) with [`tests/wow_mock.lua`](../tests/wow_mock.lua) | Loads every file in `.toc` order into a mock client, with a fake Questie and invented data, and plays a session: login, planning, the tracker and its modes, menus, map drawing, tooltips, nameplates, the item button in combat, alerts, the flight master's map and flights, the hearthstone, zoning, auto turn-in window by window (gossip, greeting, progress, reward), the classic quest log API, turn-ins and the summary |
 | Docs | [`tools/build_docs.py`](../tools/build_docs.py) `--check` | The settings reference matches `Core/Settings.lua`. Every relative link, anchor and image in `README.md` and `docs/` resolves. |
