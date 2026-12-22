@@ -434,12 +434,27 @@ end
 -- openHidden, stops, unknown, skipped, onlyZone (the zone to keep to, or nil), elsewhere (the
 -- quests that leaves out: { quest, map }) }.
 
+local function sameLog(player)
+    local inLog, count = QL.InLogSet()
+    if count ~= player.count then return false end
+    for id in pairs(inLog) do if not player.inLog[id] then return false end end
+    return true
+end
+
+-- Looking through the goals' quests may take several frames. What others see (the goals' state, seen)
+-- changes only after that, in one go with the rest of the plan's reading, so a quest log change in
+-- between is compared with the last plan and not with half of this one.
 local function readGoals(plan)
-    local player = ns.Goal.NewPlayer()
-    plan.goal, plan.goalStops, plan.entrances = ns.Goal.Build(plan.inst, player)
+    local player, dungeons, zone
+    seen.goalActive = false -- a new goal has no state yet to compare a quest log change with
+    repeat
+        player = ns.Goal.NewPlayer()
+        dungeons, zone = ns.Goal.Read(player), ns.Zone.Read(player)
+    until sameLog(player) -- a quest taken or handed in meanwhile: look again
+    plan.goal, plan.goalStops, plan.entrances = ns.Goal.Build(plan.inst, player, dungeons)
     local used = 0
     for _, st in ipairs(plan.goalStops) do used = used + #st.pickups end
-    plan.zone, plan.zoneStops = ns.Zone.Build(plan.x, plan.y, plan.inst, player, plan.goal and plan.goal.questFor, used)
+    plan.zone, plan.zoneStops = ns.Zone.Build(plan.x, plan.y, plan.inst, player, plan.goal and plan.goal.questFor, used, zone)
     plan.force, plan.zoneForce = goalForce()
     seen.force = plan.force
     seen.goal = goalSignature(player.inLog, player.count)
@@ -547,7 +562,7 @@ local function withObjectives(plan, chosen)
     return all
 end
 
--- Runs in a coroutine: the turn-ins first, then again with the objectives worth adding to them.
+-- The turn-ins first, then again with the objectives worth adding to them.
 ---@return table input, table legs, number total, string method, table objLeft
 local function solve(plan, input)
     local groups, objLeft = {}, {}
@@ -579,7 +594,28 @@ local function finish(plan, input, legs, total, method, objLeft)
     ns.Debug(("planned (%s): %d stops, %ds, %s"):format(plan.reason or "?", #legs, total, method))
     publish(result)
     ns.Goal.AfterPlan(plan.goal)
-    ns.Zone.AfterPlan(plan.zone)
+    ns.Zone.AfterPlan(plan.zone, plan.nextZone)
+end
+
+-- The whole plan, in a coroutine: solve's results, or nothing without a position to plan from.
+local function makePlan(plan, clock)
+    readGoals(plan)
+    plan.ready, plan.hidden = readReady(plan.force)
+    if not plan.x then return nil end
+    plan.only = onlyGoal()
+    readOpen(plan)
+    dropSkipped(plan)
+
+    plan.stops, plan.unknown, plan.skipped = ns.Stops.Build(plan.ready, plan.inst)
+    mergePickups(plan.stops, plan.goalStops)
+    mergePickups(plan.stops, plan.zoneStops)
+    plan.onlyZone, plan.elsewhere = zoneFilter(), {}
+    plan.stops = keepZone(plan.stops, plan.onlyZone, plan.force, plan.elsewhere)
+    ns.Solver.MaybeYield()
+    local input, legs, total, method, objLeft = solve(plan, solverInput(plan, clock))
+    -- Looks through every zone, so here and not in Zone.AfterPlan.
+    if plan.zone and plan.zone.nothing then plan.nextZone = ns.Zone.Next(plan.zone.map) end
+    return input, legs, total, method, objLeft
 end
 
 -- Runs work() within the frame budget, over as many frames as it needs, then done(its results).
@@ -630,32 +666,18 @@ function Route.Plan(reason, opts)
     local plan = { reason = reason, quiet = opts.quiet, fixedFirstKey = opts.fixedFirstKey, old = not opts.fresh and Route.current or nil,
         mode = S:Get("objectives") }
     plan.x, plan.y, plan.inst = ns.HBD:GetPlayerWorldPosition()
-    readGoals(plan)
-    plan.ready, plan.hidden = readReady(plan.force)
     -- Inside an instance the client gives no position; keep the old route and retry later.
     Route.waitingForPosition = not plan.x
-    if Route.waitingForPosition then
-        ns.Debug("cannot plan here (no player position); will retry after zoning")
-        return
-    end
-    plan.only = onlyGoal()
-    readOpen(plan)
-    dropSkipped(plan)
-
-    plan.stops, plan.unknown, plan.skipped = ns.Stops.Build(plan.ready, plan.inst)
-    mergePickups(plan.stops, plan.goalStops)
-    mergePickups(plan.stops, plan.zoneStops)
-    plan.onlyZone, plan.elsewhere = zoneFilter(), {}
-    plan.stops = keepZone(plan.stops, plan.onlyZone, plan.force, plan.elsewhere)
+    if Route.waitingForPosition then ns.Debug("cannot plan here (no player position); will retry after zoning") end
     cancelSolve()
     local clock = newClock()
-    local input = solverInput(plan, clock)
-    if #input.stops == 0 and #plan.open == 0 then
-        finish(plan, input, {}, 0, "empty")
-        return
-    end
-    solveOverFrames(clock, function() return solve(plan, input) end,
-        function(...) finish(plan, ...) end)
+    solveOverFrames(clock, function() return makePlan(plan, clock) end, function(input, ...)
+        if input then
+            finish(plan, input, ...)
+        else
+            ns.Fire("PROGRESS_UPDATED") -- no new route, but the goals' lines may have changed
+        end
+    end)
 end
 
 function Route.Refine()

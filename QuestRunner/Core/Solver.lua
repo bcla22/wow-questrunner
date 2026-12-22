@@ -32,6 +32,7 @@ Solver.CheckScores = false
 local function maybeYield()
     if Solver.Yield then Solver.Yield() end
 end
+Solver.MaybeYield = maybeYield -- for the rest of the planner's work
 
 local function dist(a, b, continentCost)
     if a.inst ~= b.inst then return continentCost end

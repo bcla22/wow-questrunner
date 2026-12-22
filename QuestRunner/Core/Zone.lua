@@ -112,6 +112,7 @@ local function evaluate(map, player)
     -- Out of range by the index alone: no need to read the quest.
     local lo2 = low and (low - 1) or -math.huge
     for _, id in ipairs(list) do
+        ns.Solver.MaybeYield()
         if player.inLog[id] then
             state.force[id] = true
             state.have = state.have + 1
@@ -162,16 +163,24 @@ local function checkUnloaded(pickups)
     end)
 end
 
+---The zone's quests looked through, for Zone.Build. This is the slow part, and may take several
+---frames: it changes nothing others can see. Nil without a goal.
+function Zone.Read(player)
+    local z = ns.QuestData.ready and Zone.Get()
+    return z and evaluate(z.map, player) or nil
+end
+
 ---The goal's state and pickup stops for the planner. `taken`: quests the dungeon goal already picks
----up; `used`: quest log slots its pickups take.
-function Zone.Build(px, py, pinst, player, taken, used)
+---up; `used`: quest log slots its pickups take; `evaluated`: from Zone.Read for the same player.
+function Zone.Build(px, py, pinst, player, taken, used, evaluated)
     listCache = nil
     local z = Zone.Get()
     if not (z and ns.QuestData.ready) then
         Zone.state = nil
         return nil, {}
     end
-    local state = evaluate(z.map, player)
+    -- Another zone picked while this one was read (a plan goes on during a flight): read now.
+    local state = evaluated and evaluated.map == z.map and evaluated or evaluate(z.map, player)
     state.name, state.inLog, state.planned = Zone.Name(z.map), player.inLog, 0
     Zone.state = state
     if state.loading then return state, {} end
@@ -229,11 +238,12 @@ function Zone.List()
     local low, high = Zone.Levels(player.level)
     local key = strjoin("|", tostringall(Goal.PlayerKey(player), low, high, ns.Settings:Get("objectiveSkipGroup")))
     if not listCache or listKey ~= key then
-        listCache, listKey = {}, key
+        local list = {}
         for map in pairs(all) do
             local st = evaluate(map, player)
-            listCache[map] = { total = #st.pickups, levelLow = st.levelLow, levelHigh = st.levelHigh }
+            list[map] = { total = #st.pickups, levelLow = st.levelLow, levelHigh = st.levelHigh }
         end
+        listCache, listKey = list, key
     end
     local here = Zone.Here()
     local current = Zone.Get()
@@ -305,10 +315,9 @@ function Zone.Next(except)
     return best
 end
 
-function Zone.AfterPlan(state)
+function Zone.AfterPlan(state, nextZone)
     local z = Zone.Get()
     if not (z and state) or z.map ~= state.map or state.loading or not state.nothing then return end
-    local nextZone = Zone.Next(z.map)
     local why = L["nothing left to do in %s in your level range."]:format(state.name)
     if nextZone then
         why = why .. " " .. L["%s has %s for you: /qr zone %s, or pick it from the route menu."]:format(

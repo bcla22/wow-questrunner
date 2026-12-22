@@ -21,9 +21,7 @@ Objectives.TYPE_KIND = TYPE_KIND
 -- NPC credit that isn't a kill; "other" is anything only the quest's own text can name.
 local ACTION_KIND = { talk = "talk", interact = "other", event = "other" }
 
-local function maybeYield()
-    if ns.Solver.Yield then ns.Solver.Yield() end
-end
+local maybeYield = ns.Solver.MaybeYield
 
 function Objectives.HasData()
     return ns.QuestData.ready
