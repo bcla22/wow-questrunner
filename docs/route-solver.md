@@ -145,10 +145,12 @@ distances into the same cost function when SPF is installed and `walkingPaths` i
 itself doesn't change. It still only calls `cost(a, b)`.
 
 - **Measuring.** After each `ROUTE_UPDATED`, Walks queues one `EstimateWalks` search from every
-  point the route walks from: the start, every stop and the hearth. Each search goes to the
-  route's stop spawns and the 6 flight points or docks nearest that point, within 3000 yd and at
-  most 200 targets. SPF runs one search per caller at a time, under its own frame budget, so the
-  searches go one after another. A search refused in combat waits for `PLAYER_REGEN_ENABLED`.
+  point the route walks from: the start, every stop and the hearth. Each search goes to the 6
+  flight points or docks nearest that point, however far, and to the route's stop spawns within
+  6000 yd, at most 200 targets. A far flight point left at its straight-line guess would beat a
+  nearer one that was measured. SPF runs one search per caller at a time, under its own frame
+  budget, so the searches go one after another. A search refused in combat waits for
+  `PLAYER_REGEN_ENABLED`.
 - **Caching.** Answers are kept for the session in 8-yard squares and used in both directions.
   They are dropped when SPF's `NavVersion()` changes or the setting is switched. A walk SPF found
   no way for keeps the straight-line guess.

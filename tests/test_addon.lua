@@ -2009,6 +2009,27 @@ do
     H.Advance(4)
     check(ns.Walks.stats.refused == "nodata" and Route.current, "a place without a walking map keeps straight lines")
     refuse = nil
+    -- A flight point far away is measured too: left at its guess, it would beat a nearer, measured one.
+    do
+        local nodes = ns.Flights.Network().nodes
+        local at, was
+        for i, node in ipairs(nodes) do if node.inst == 0 and node.kind == "flight" then at, was = i, node end end
+        if check(at, "a flight point to move far away") then
+            local far = { kind = "flight", id = was.id, name = was.name, inst = 0, x = 9000, y = was.y }
+            nodes[at] = far
+            local toZone = G.__HBD.GetZoneCoordinatesFromWorldInstance
+            G.__HBD.GetZoneCoordinatesFromWorldInstance = function(self, x, y, inst, map)
+                if x == far.x then return 0.99, y / 1000 end -- the mock's maps are only 1000 yd across
+                return toZone(self, x, y, inst, map)
+            end
+            Route.Plan("test")
+            H.Advance(12)
+            check(legIndex(function(l) return l.cand.inst == 0 and ns.Walks.Yards(l.cand, far) end),
+                "the walk to a flight point 9000 yd away is measured")
+            G.__HBD.GetZoneCoordinatesFromWorldInstance = toZone
+            nodes[at] = was
+        end
+    end
     local printed = #H.prints
     G.SlashCmdList.QUESTRUNNER("debug")
     local said = table.concat(H.prints, "\n", printed + 1)
