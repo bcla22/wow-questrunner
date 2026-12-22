@@ -61,13 +61,9 @@ The module map is in [docs/development.md](docs/development.md#repository-layout
   for `/dump` debugging. Don't add other globals. The exceptions the game requires are the
   SavedVariables, bindings and slash commands, listed in `.luacheckrc`'s `globals` (luacheck fails
   on any other), and named frames.
-- **Internal messages.** Modules talk through `ns.On(msg, fn)` / `ns.Fire(msg, ...)`. The
-  messages are `INIT`, `LOGIN`, `SETTING_CHANGED` (key, value; `"*"` means everything may have
-  changed), `ROUTE_UPDATED` (route or nil; a replacing route carries `.change`),
-  `PROGRESS_UPDATED`, `OBJECTIVE_DONE`, `ROUTE_COMPLETE`, `FLIGHTS_CHANGED`,
-  `FLIGHT_MASTERS_READY`, `FLIGHT_STARTED`, `FLIGHT_LANDED`, `HEARTH_USED`, `WALKS_UPDATED`,
-  `DATA_READY`, `GOAL_CHANGED` (`"changed"|"cleared"|"ready"`, state) and `DUNGEONS_READY`. UI
-  modules listen for `ROUTE_UPDATED` and never call the planner's internals.
+- **Internal messages.** Modules talk through `ns.On(msg, fn)` / `ns.Fire(msg, ...)`; the messages
+  and their arguments are listed in [docs/how-it-works.md](docs/how-it-works.md#internal-messages).
+  UI modules listen for `ROUTE_UPDATED` and never call the planner's internals.
 - **Errors are contained.** Register events through `ns.RegisterEvent` (`ns.RegisterPlayerEvent`
   for `UNIT_*` events about the player) and listeners through `ns.On`, which run under `xpcall`.
   Timers go through `ns.After` / `ns.NewTicker` (not bare `C_Timer`), hooks and widget scripts
@@ -75,12 +71,7 @@ The module map is in [docs/development.md](docs/development.md#repository-layout
 - **Settings.** Every optional feature is a `def` (or an `experiment`) in `Core/Settings.lua`; the
   panel, `/qr set|get|config` and `docs/settings-reference.md` are generated from it. Read values
   with `S:Get(key)` and react to `SETTING_CHANGED` so changes apply without a reload.
-- **Planner pipeline.** QuestLog → Stops / Objectives (looked up in QuestData) → Flights (cost
-  function over the travel network) → Solver (ordering) → Route publishes `ROUTE_UPDATED`. A
-  dungeon goal (`Core/Goal.lua`) or zone goal (`Core/Zone.lua`) adds pickup stops and forces its
-  quests' objectives.
-- **The solver is pure Lua.** `Core/Solver.lua` and `Core/Util.lua` call no game API, so their
-  tests run under plain Lua 5.1.
+- **The solver is pure Lua.** `Core/Solver.lua` and `Core/Util.lua` must call no game API.
 - **Units.** Costs are seconds, distances world yards, speeds yards per second. The constants
   live at the top of `Core/Flights.lua` and `Core/Route.lua`.
 - **Optional integrations** are detected at runtime and must stay optional: TomTom, OpenMap
@@ -92,18 +83,10 @@ The module map is in [docs/development.md](docs/development.md#repository-layout
 
 ## Rules for specific files
 
-These load automatically in Claude Code from `.claude/rules/` when a matching file is opened.
-Other agents: read the file before changing what it covers.
-
-| Rule | Covers |
-|---|---|
-| [solver.md](.claude/rules/solver.md) | `Core/Solver.lua`, `Core/Util.lua` and their tests |
-| [quest-data.md](.claude/rules/quest-data.md) | `Core/QuestData.lua`, `Goal.lua`, `Zone.lua`, `Auto/TurnIn.lua` |
-| [settings.md](.claude/rules/settings.md) | `Core/Settings.lua`, `UI/SettingsPanel.lua` |
-| [generated-data.md](.claude/rules/generated-data.md) | `QuestRunner/Data/` (generated, never hand-edited) |
-| [libs.md](.claude/rules/libs.md) | `QuestRunner/Libs/` (private HereBeDragons), `NOTICE.md` |
-| [tests.md](.claude/rules/tests.md) | `tests/` (the mock client and end-to-end scenario) |
-| [docs.md](.claude/rules/docs.md) | `docs/` (the guide and documentation site) |
+`.claude/rules/` holds rules for the solver and Util, quest data, settings, generated data, bundled
+libraries, tests and docs. Claude Code loads one when it opens a file listed in the rule's `paths`.
+Other agents, and anyone reading files through the shell: read the matching rule before changing a
+file it covers.
 
 Step-by-step procedures are skills in `.claude/skills/`: `add-setting`, `add-event-handler`,
 `verify-in-game`, `file-issue` and `release`.
@@ -167,8 +150,6 @@ make deploy     # copy QuestRunner/ into the game's AddOns folder (then /reload 
   `minimap`, `route`, `travel` (flights, boats, hearth), `alerts`, `turnin`, `settings`, `units`,
   `target`, `item`, `commands` (`/qr`), `install` (dependencies, installing and updating). Use one
   of these when it fits, and add to this list when a new area appears.
-- Code style: 4-space indents, `local` everything, module tables named after the file
-  (`local Route = {}; ns.Route = Route`), cache hot globals as upvalues in hot paths.
 - Only file an issue when the user asks; follow the `file-issue` skill
   (`.claude/skills/file-issue/SKILL.md`). Wrong NPC positions, spawns or quest finishers belong in
   Questie's issues.

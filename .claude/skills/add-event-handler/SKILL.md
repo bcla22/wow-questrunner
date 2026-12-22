@@ -7,8 +7,8 @@ description: Checklist for handling a new WoW game event or internal message in 
 1. **Register** through `ns.RegisterEvent(event, fn)`, or `ns.RegisterPlayerEvent` for a `UNIT_*`
    event about the player. Never call `frame:RegisterEvent` directly: an event the client doesn't
    have raises an error, and the wrapper skips it quietly and contains handler errors.
-   Internal messages use `ns.On(msg, fn)` / `ns.Fire(msg, ...)`; a new message is listed in
-   `AGENTS.md` under Architecture and in `docs/architecture.md`.
+   Internal messages use `ns.On(msg, fn)` / `ns.Fire(msg, ...)`; a new message goes in the
+   table in `docs/how-it-works.md#internal-messages`.
 2. **Check the client has it.** Any new `C_*` function or global must be in
    `tests/forever_api.txt` (`make check` runs `tools/check_api.py`). If it is a deliberate,
    feature-detected fallback for another client, add it to `tests/api_fallbacks.txt` with the reason.
