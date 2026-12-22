@@ -170,9 +170,10 @@ in, see
 ## Never freezing the game
 
 Route runs `Solver.Solve` inside a coroutine on an `OnUpdate` frame. Route sets `Solver.Yield` to
-a hook that yields once the frame has used **4 ms**. The solver and Objectives call it
-regularly in their loops. A big solve spreads over several frames, while small ones finish in
-the first. A new plan cancels a solve still running. Quests handed in or finished meanwhile are
+a hook that yields once the frame has used **4 ms**. The solver, Objectives and the travel network's
+build (`Flights.Network`) call it regularly in their loops. A big solve spreads over several frames,
+while small ones finish in the first. A network that goes out of date while it is built, such as when
+a flight point is learned, is built again. A new plan cancels a solve still running. Quests handed in or finished meanwhile are
 taken out of the route before it is published.
 
 ## Testing changes

@@ -19,8 +19,10 @@ local NEAREST = 6           -- network points (flight points, docks) considered 
 local LEARNED = { CURRENT = true, REACHABLE = true, UNREACHABLE = true } -- as OpenMap reads them
 local WALK = { kind = "walk" } -- shared, read-only: how[i][j] for every walking pair in the network
 local huge, sqrt = math.huge, math.sqrt
+local maybeYield = ns.Solver.MaybeYield
 
 local net            -- built network, see Flights.Network
+local netVersion = 0 -- counts Flights.Invalidate, to tell when a network is out of date before it is built
 local nameToIds      -- flight point name -> { ids }
 local continentMaps  -- instance -> continent uiMapID
 
@@ -106,6 +108,7 @@ end
 
 function Flights.Invalidate()
     net = nil
+    netVersion = netVersion + 1
 end
 
 function Flights.GroundSpeed()
@@ -149,6 +152,7 @@ local function linkFlightMasters(nodes)
     if not fms or not next(fms) then return end
     local mine = ns.PlayerFactionCode()
     for fmId, fm in pairs(fms) do
+        maybeYield()
         if (not fm[2]) or fm[2] == "AH" or fm[2] == mine then
             for map, coords in pairs(fm[3] or {}) do
                 for i = 1, #coords - 1, 2 do
@@ -175,10 +179,12 @@ end
 function Flights.ShortName(name) return name:match("^([^,]+)") or name end
 
 ---Known flight points and your faction's docks, with the fastest time and next hop between every
----pair. Rebuilt when what you know, the settings or your ground speed change.
+---pair. Rebuilt when what you know, the settings or your ground speed change. In a plan, building it
+---may take several frames.
 function Flights.Network()
     local gs = Flights.WalkSpeed()
     if net and net.gs == gs then return net end
+    local version = netVersion
     local useFlights = S:Get("useFlights")
     local assumeAll = S:Get("flightsAssumeAll")
     local k = known()
@@ -253,6 +259,7 @@ function Flights.Network()
         end
     end
     for m = 1, nFlight do
+        maybeYield()
         local Fm = F[m]
         for i = 1, nFlight do
             local Fi, im = F[i], F[i][m]
@@ -267,6 +274,7 @@ function Flights.Network()
 
     local T, nextHop, how = {}, {}, {}
     for i = 1, N do
+        maybeYield()
         T[i], nextHop[i], how[i] = {}, {}, {}
         local a = nodes[i]
         for j = 1, N do
@@ -309,6 +317,7 @@ function Flights.Network()
         end
     end
     for m = 1, N do
+        maybeYield()
         local Tm = T[m]
         for i = 1, N do
             local Ti, im = T[i], T[i][m]
@@ -326,6 +335,7 @@ function Flights.Network()
     end
 
     linkFlightMasters(nodes)
+    if version ~= netVersion then return Flights.Network() end -- changed meanwhile: build it again
     net = { nodes = nodes, T = T, nextHop = nextHop, how = how, gs = gs, nFlight = nFlight }
     return net
 end
