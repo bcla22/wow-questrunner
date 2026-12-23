@@ -10,7 +10,7 @@ ns.Walks = Walks
 local OWNER_COSTS, OWNER_PATHS, OWNER_LIVE = "QuestRunner", "QuestRunner map", "QuestRunner arrow"
 local CELL = 8             -- yd: points this close share answers
 local MAX_TARGETS = 200    -- per search (SPF takes up to 256)
-local REACH = 3000         -- yd: farther walks keep the straight-line guess (flying wins there anyway)
+local REACH = 6000         -- yd: farther stops keep the straight-line guess, and farther walks are drawn straight
 local PATH_LEGS = 4        -- the route's next legs drawn with their bends
 local REPLAN_GAP = 20      -- s between re-plans caused by walking costs
 local SURPRISE = 0.15      -- a walk this far off the guess (and at least SURPRISE_S) is worth a re-plan
@@ -311,30 +311,27 @@ local function collect(route)
     for _, job in ipairs(queue) do queued[keyOf(job.from)] = true end
     if costJob then queued[keyOf(costJob.from)] = true end
     local nodes = ns.Flights.Network().nodes
-    local reach2 = REACH * REACH
     for _, o in ipairs(origins) do
         local ko = o and o.inst and keyOf(o)
         if ko and not queued[ko] then
             queued[ko] = true
-            local targets, tseen = {}, {}
-            local function consider(p)
-                if p.inst ~= o.inst then return end
-                local dx, dy = p.x - o.x, p.y - o.y
-                local d2 = dx * dx + dy * dy
-                if d2 > reach2 then return end
+            local near, list, listed = {}, {}, {}
+            for _, p in ipairs(spots) do
+                local d = p.inst == o.inst and straight(o, p)
+                if d and d <= REACH then near[#near + 1] = { p = p, d = d } end
+            end
+            table.sort(near, function(a, b) return a.d < b.d end)
+            local function add(p)
                 local kp = keyOf(p)
-                if kp == ko or tseen[kp] or lookup(ko, kp) ~= nil then return end
-                tseen[kp] = true
-                targets[#targets + 1] = { p = p, d = d2 }
+                if #list >= MAX_TARGETS or kp == ko or listed[kp] or lookup(ko, kp) ~= nil then return end
+                listed[kp] = true
+                list[#list + 1] = p
             end
-            for _, p in ipairs(spots) do consider(p) end
-            for _, e in ipairs(ns.Flights.NearestNodes(o, nodes)) do consider(nodes[e.i]) end
-            if #targets > 0 then
-                table.sort(targets, function(a, b) return a.d < b.d end)
-                local list = {}
-                for i = 1, math.min(MAX_TARGETS, #targets) do list[i] = targets[i].p end
-                queue[#queue + 1] = { from = o, targets = list }
-            end
+            -- Flight points and docks first, however far: these compete to be the way there, and a far one
+            -- left at its guess would beat a nearer one measured round the mountains.
+            for _, e in ipairs(ns.Flights.NearestNodes(o, nodes)) do add(nodes[e.i]) end
+            for _, e in ipairs(near) do add(e.p) end
+            if #list > 0 then queue[#queue + 1] = { from = o, targets = list } end
         end
     end
     pumpCosts()
