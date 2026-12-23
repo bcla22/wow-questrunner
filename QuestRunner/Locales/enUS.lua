@@ -480,6 +480,7 @@ L["Use the quest item for the next stop"] = true
 L["Use your hearthstone before this stop, it saves about %s."] = true
 L["Use your hearthstone before this stop."] = true
 L["Used to estimate how long objectives take."] = true
+L["Walk to %s"] = true
 L["Warn if Questie's auto-complete is also on"] = true
 L["What happens when you talk to a quest finisher."] = true
 L["What to include"] = true

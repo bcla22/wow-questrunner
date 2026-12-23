@@ -23,6 +23,10 @@ Real paths wind around hills, rivers and walls, so walking time is multiplied by
 path factor** (`walkFactor`, default 1.3). Raise it if the route runs where flying would be
 quicker. Set it to 1 to treat every walk as a straight line.
 
+Flight points often have mountains between them, like Ironforge and Menethil Harbor. So a walk from
+near one flight point to near another that you can also fly between is counted as at least about
+twice that long, until its real distance is known.
+
 ### Walking paths from Shortest Path Forever
 
 If the [Shortest Path Forever](https://www.curseforge.com/projects/1708599) addon is installed,
@@ -42,7 +46,7 @@ With walking paths on:
 - The ground path factor still applies wherever Shortest Path Forever has no answer: inside
   dungeons, before a walk is measured, or where it finds no way on foot.
 - Shortest Path Forever doesn't answer during combat. Measuring carries on when combat ends.
-- Walks between flight points and docks are still straight lines.
+- The walks between flight points and docks that the route uses are measured too.
 
 Only Shortest Path Forever's walking estimates are used. Its own guidance, arrow and journeys
 stay as they are, and QuestRunner never starts one. `/qr debug` has a `walking paths:` line that

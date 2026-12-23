@@ -126,10 +126,17 @@ every pair of nodes is precomputed once per network (all-pairs shortest paths) f
 
 | Edge | Cost |
 |---|---|
-| Walk between nodes on one continent | distance ÷ walking speed |
+| Walk between nodes on one continent | measured distance ÷ ground speed, else straight line ÷ walking speed, or the linked walk below |
 | Flight (multi-hop allowed) | flight distance ÷ 29.6 yd/s + 20 s take-off and landing + 3 s per hop |
 | Boat or zeppelin between continents | 120 s wait + 150 s crossing |
 | Short same-continent ferry | 120 s wait + 60 s |
+
+**Linked walks.** A straight line between two flight points often crosses mountains. For flight points
+with a flight between them, `linked[i][j]` is the measured walk, or twice the straight-line guess
+(`LINKED_WALK`). An unmeasured walk that starts within 500 yd (`ANCHOR`) of one and ends within 500 yd
+of another costs at least that, less the walks to the two flight points (the triangle inequality).
+A walk measured from the flight point near either end bounds it the same way, so what was measured
+where the player landed still counts once they have moved.
 
 With no way across between continents, the leg costs `continentCost` (300 s). Results are cached
 per point pair. `explain(a, b)` reconstructs the steps of the chosen way (walk, flight, boat,
@@ -146,16 +153,18 @@ itself doesn't change. It still only calls `cost(a, b)`.
 
 - **Measuring.** After each `ROUTE_UPDATED`, Walks queues one `EstimateWalks` search from every
   point the route walks from: the start, every stop and the hearth. Each search goes to the
-  route's stop spawns and the 6 flight points or docks nearest that point, within 3000 yd and at
-  most 200 targets. SPF runs one search per caller at a time, under its own frame budget, so the
+  route's stop spawns, the flight points and docks the route uses, and the 6 nearest that point,
+  within 3000 yd and at most 200 targets. The flight points and docks the route walks or flies
+  from are searched from too. SPF runs one search per caller at a time, under its own frame budget, so the
   searches go one after another. A search refused in combat waits for `PLAYER_REGEN_ENABLED`.
 - **Caching.** Answers are kept for the session in 8-yard squares and used in both directions.
   They are dropped when SPF's `NavVersion()` changes or the setting is switched. A walk SPF found
   no way for keeps the straight-line guess.
 - **Pricing.** `Flights.MakeCost` asks `Flights.WalkTime` (which asks `Walks.Time`) first, for direct walks and for the walks
   to and from network nodes. A measured walk costs yards ÷ ground speed, without the path factor.
-  Walks between two network nodes stay straight.
-- **Re-planning.** When an answer differs from the straight-line guess by more than 15% and
+  Walks between network nodes are priced when the network is built, so it is rebuilt before the
+  re-plan when one was measured.
+- **Re-planning.** When an answer differs from what the planner counted (`Flights.PlannedWalk`) by more than 15% and
   10 s, Walks calls `Route.Refine()` once the queue is empty, at most every 20 s. That plan keeps
   a stop the player chose to do first. A refined route doesn't search from its own start again,
   since that would only lead to another re-plan while you walk. So measuring ends once the
