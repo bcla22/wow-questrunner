@@ -555,9 +555,18 @@ local function stopColor(st, i)
 end
 
 local RIDE_TEXT = { flight = L["Fly %s to %s"], boat = L["Boat: %s to %s"], zeppelin = L["Zeppelin: %s to %s"] }
+local LONG_WALK = 500 -- yd: a walk to a flight point or dock this long gets its own travel row
 local function place(node) return ns.Flights.ShortName(node.name) end
 
--- Travel rows share the flight colour and an icon per kind. With more than one ride they are
+-- The walk to the stop itself needs no row: the stop's own line says where it is.
+local function hasRow(step)
+    if step.kind ~= "walk" then return true end
+    if not step.to.name or not (step.to.kind == "flight" or step.to.kind == "dock") then return false end
+    local dx, dy = step.to.x - step.from.x, step.to.y - step.from.y
+    return dx * dx + dy * dy >= LONG_WALK * LONG_WALK
+end
+
+-- Travel rows share the flight colour and an icon per kind. With more than one they are
 -- lettered, so the order reads as steps rather than as alternatives.
 local function addTravel(leg, i)
     local landing = (i == 1) and ns.Flights.InFlightTo() or nil
@@ -567,18 +576,19 @@ local function addTravel(leg, i)
     end
     local steps = leg.steps
     if not steps then return end
-    local rides = 0
+    local count = 0
     for _, step in ipairs(steps) do
-        if step.kind ~= "walk" then rides = rides + 1 end
+        if hasRow(step) then count = count + 1 end
     end
     local n = 0
     for _, step in ipairs(steps) do
         local k = step.kind
-        if k ~= "walk" then
+        if hasRow(step) then
             n = n + 1
-            local letter = rides > 1 and (string.char(96 + n) .. ". ") or ""
-            addRow("quest", letter .. C.TRAVEL_ICON[k] .. RIDE_TEXT[k]:format(place(step.from), place(step.to)),
-                unpack(COLOR.flight))
+            local letter = count > 1 and (string.char(96 + n) .. ". ") or ""
+            local text = k == "walk" and L["Walk to %s"]:format(place(step.to))
+                or C.TRAVEL_ICON[k] .. RIDE_TEXT[k]:format(place(step.from), place(step.to))
+            addRow("quest", letter .. text, unpack(COLOR.flight))
             if step.via then addRow("quest", L["Stay aboard at %s."]:format(place(step.via)), unpack(COLOR.flight)) end
         end
     end

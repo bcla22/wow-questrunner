@@ -38,6 +38,7 @@ local liveFor            -- the target key the live request under way is for
 local liveFrom           -- where you stood when the live path was asked for
 local steerIndex         -- the live path's bend the arrow heads for, to notice a change
 local surprised, lastReplan = false, -huge
+local networkStale = false -- a walk of the travel network was measured since it was built
 local keyCache = setmetatable({}, { __mode = "k" })
 
 Walks.stats = { searches = 0, answers = 0, failed = 0, paths = 0, replans = 0, refused = nil }
@@ -124,7 +125,8 @@ local function forget()
     wipe(pathQueue)
     costJob, pathJob, liveToken, liveFor = nil, nil, nil, nil
     live, steerIndex, liveFrom = nil, nil, nil
-    surprised = false
+    surprised, networkStale = false, false
+    ns.Flights.Invalidate()
 end
 
 local function checkVersion(A)
@@ -180,21 +182,28 @@ local function tryReplan()
     end
     surprised = false
     lastReplan = GetTime()
+    if networkStale then
+        networkStale = false
+        ns.Flights.Invalidate()
+    end
     Walks.stats.replans = Walks.stats.replans + 1
     ns.Route.Refine()
 end
+
+local function isNode(p) return p.kind == "flight" or p.kind == "dock" end
 
 local function record(job, answer, reason)
     local kf = keyOf(job.from)
     local ok = type(answer) == "table" and not reason
     if not ok then Walks.stats.failed = Walks.stats.failed + 1 end
-    local gs, speed = ns.Flights.WalkSpeed(), ns.Flights.GroundSpeed()
+    local speed = ns.Flights.GroundSpeed()
     for i, p in ipairs(job.points) do
         local y = ok and answer[i]
         if type(y) == "number" and y >= 0 then
+            local guess, t = ns.Flights.PlannedWalk(job.from, p), y / speed
             setCost(kf, keyOf(p), y)
             Walks.stats.answers = Walks.stats.answers + 1
-            local guess, t = straight(job.from, p) / gs, y / speed
+            if isNode(job.from) and isNode(p) then networkStale = true end
             local diff = math.abs(t - guess)
             if diff > SURPRISE_S and diff > SURPRISE * guess then surprised = true end
         else
@@ -277,6 +286,10 @@ local function collect(route)
     for _, leg in ipairs(route.legs) do
         for _, c in ipairs(leg.stop.cands or {}) do addSpot(c) end
         addSpot(leg.cand)
+        for _, st in ipairs(leg.steps or {}) do
+            if isNode(st.from) then addSpot(st.from) end
+            if isNode(st.to) then addSpot(st.to) end
+        end
     end
 
     local origins = {}
@@ -287,6 +300,10 @@ local function collect(route)
     for _, leg in ipairs(route.legs) do
         origins[#origins + 1] = leg.cand
         if leg.viaHearth then usesHearth = true end
+        -- Walks between flight points and docks, also where the route flies: the walk may be quicker.
+        for _, st in ipairs(leg.steps or {}) do
+            if (st.kind == "walk" or st.kind == "flight") and isNode(st.from) then origins[#origins + 1] = st.from end
+        end
     end
     if usesHearth and route.hearth then origins[#origins + 1] = route.hearth end
 

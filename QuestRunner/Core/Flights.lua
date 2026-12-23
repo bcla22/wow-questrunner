@@ -14,10 +14,13 @@ Flights.SPEEDS = { run = 7, mount = 11.2, epic = 14 } -- yd/s
 Flights.WAIT = 120          -- s: average wait for a boat or zeppelin
 Flights.CROSSING = 150      -- s: sailing between continents
 Flights.FERRY = 60          -- s: a short crossing on the same continent (Rut'theran, Feathermoon)
+Flights.LINKED_WALK = 2      -- x the straight-line guess: an unmeasured walk where you can also fly
+local ANCHOR = 500          -- yd: this close to a flight point, a walk is judged as one from there
 local NEAREST = 6           -- network points (flight points, docks) considered at each end of a leg
 
 local LEARNED = { CURRENT = true, REACHABLE = true, UNREACHABLE = true } -- as OpenMap reads them
 local WALK = { kind = "walk" } -- shared, read-only: how[i][j] for every walking pair in the network
+local WEAK_KEYS = { __mode = "k" }
 local huge, sqrt = math.huge, math.sqrt
 local maybeYield = ns.Solver.MaybeYield
 
@@ -172,6 +175,48 @@ end
 ---display only; the tooltips keep the full name.
 function Flights.ShortName(name) return name:match("^([^,]+)") or name end
 
+-- The nearest flight point within ANCHOR of p: its node index and the seconds to walk there.
+local function anchorOf(network, p)
+    local a = network.anchors[p]
+    if a == nil then
+        local best, bestD = nil, ANCHOR * ANCHOR
+        for i = 1, network.nFlight do
+            local n = network.nodes[i]
+            if n.inst == p.inst then
+                local dx, dy = n.x - p.x, n.y - p.y
+                local d = dx * dx + dy * dy
+                if d <= bestD then best, bestD = i, d end
+            end
+        end
+        a = best and { i = best, t = Flights.WalkTime(p, network.nodes[best], network.gs) } or false
+        network.anchors[p] = a
+    end
+    return a
+end
+
+-- A walk's seconds: measured, else the straight-line guess. Flight points are often linked over
+-- mountains (Ironforge - Menethil Harbor), where that guess is far too short. So an unmeasured walk
+-- from near one flight point to near another takes at least the walk between those two, less the
+-- ends (the triangle inequality). The same goes for a walk measured from the flight point near
+-- either end, so what was measured where you landed still counts once you've moved off.
+local function walkTime(network, a, b)
+    local t = ns.Walks.Time(a, b)
+    if t then return t end
+    t = Flights.WalkTime(a, b, network.gs)
+    local from, to = anchorOf(network, a), anchorOf(network, b)
+    local nodes = network.nodes
+    local linked = from and to and network.linked[from.i][to.i]
+    if linked then t = math.max(t, linked - from.t - to.t) end
+    local measured = from and ns.Walks.Time(nodes[from.i], b)
+    if measured then t = math.max(t, measured - from.t) end
+    measured = to and ns.Walks.Time(a, nodes[to.i])
+    if measured then t = math.max(t, measured - to.t) end
+    return t
+end
+
+---What the planner counts for a walk between two points on one continent, in seconds.
+function Flights.PlannedWalk(a, b) return walkTime(Flights.Network(), a, b) end
+
 ---Known flight points and your faction's docks, with the fastest time and next hop between every
 ---pair. Rebuilt when what you know, the settings or your ground speed change. In a plan, building it
 ---may take several frames.
@@ -266,7 +311,22 @@ function Flights.Network()
         end
     end
 
+    -- linked[i][j]: seconds to walk between two flight points you can also fly between.
+    local linked = {}
+    for i = 1, nFlight do
+        maybeYield()
+        linked[i] = {}
+        for j = 1, nFlight do
+            local a, b = nodes[i], nodes[j]
+            if i ~= j and a.inst == b.inst and (F[i][j] < huge or F[j][i] < huge) then
+                linked[i][j] = ns.Walks.Time(a, b) or Flights.WalkTime(a, b, gs) * Flights.LINKED_WALK
+            end
+        end
+    end
+
     local T, nextHop, how = {}, {}, {}
+    local built = { nodes = nodes, nFlight = nFlight, linked = linked, anchors = setmetatable({}, WEAK_KEYS),
+        T = T, nextHop = nextHop, how = how, gs = gs }
     for i = 1, N do
         maybeYield()
         T[i], nextHop[i], how[i] = {}, {}, {}
@@ -276,8 +336,7 @@ function Flights.Network()
             if i == j then
                 T[i][j] = 0
             elseif a.inst == b.inst then
-                local dx, dy = a.x - b.x, a.y - b.y
-                T[i][j] = sqrt(dx * dx + dy * dy) / gs
+                T[i][j] = walkTime(built, a, b)
                 how[i][j] = WALK
             else
                 T[i][j] = huge
@@ -330,7 +389,7 @@ function Flights.Network()
 
     linkFlightMasters(nodes)
     if version ~= netVersion then return Flights.Network() end -- changed meanwhile: build it again
-    net = { nodes = nodes, T = T, nextHop = nextHop, how = how, gs = gs }
+    net = built
     return net
 end
 
@@ -375,19 +434,16 @@ function Flights.NearestNodes(p, nodes)
     return list
 end
 
-local WEAK_KEYS = { __mode = "k" }
-
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
 ---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, via = point? }, ... }
 ---(via: the last dock a boat or zeppelin stops at on the way, where you stay aboard)
 function Flights.MakeCost(continentCost)
     local network = Flights.Network()
-    local gs = network.gs
     local nodes, T = network.nodes, network.T
     local nearestCache = setmetatable({}, WEAK_KEYS)
     local pairCache = setmetatable({}, WEAK_KEYS)
-    local function walk(a, b) return Flights.WalkTime(a, b, gs) end
+    local function walk(a, b) return walkTime(network, a, b) end
 
     local function nearest(p)
         local list = nearestCache[p]

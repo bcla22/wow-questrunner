@@ -332,6 +332,18 @@ if boatLeg then
     check(a and b and a < b and lettered:find("a. |T[^\n]*Fly Goldshire to Far Point") and lettered:find("b. |T[^\n]*Boat:"),
         "a flight then a boat are lettered a. and b.: " .. lettered)
     boatLeg.steps = steps
+    -- A long walk between rides gets a row, a short one doesn't.
+    local function walked(yards)
+        boatLeg.steps = { fly, { kind = "walk", from = { kind = "flight", name = "Far Point, Elwynn", x = 0, y = 0 },
+            to = { kind = "dock", name = "Marsh docks", x = yards, y = 0 } } }
+        for _, st in ipairs(steps) do boatLeg.steps[#boatLeg.steps + 1] = st end
+        ns.Tracker.Refresh()
+        return trackerTexts()
+    end
+    local long = walked(1100)
+    check(long:find("b. Walk to Marsh docks", 1, true) and long:find("c. |T[^\n]*Boat:"), "a long walk to a dock has its own row: " .. long)
+    check(not walked(200):find("Walk to", 1, true), "a short one has none")
+    boatLeg.steps = steps
     ns.Tracker.Refresh()
 end
 
@@ -1184,6 +1196,55 @@ do
 end
 noErrors("one-way boat loop")
 
+-- Two flight points over a mountain from each other, a boat near the second: laid out like Ironforge,
+-- Menethil Harbor and Theramore. The straight line is short, but it is no way to walk.
+do
+    local Flights, D = ns.Flights, ns.Data
+    local flights, transports, known, walkTime = D.flights, D.transports, G.QuestRunnerCharDB.flightsKnown, ns.Walks.Time
+    D.flights = { nodes = { [1] = { "Hill City, North", 0, -1155, -4822, 1, nil }, [2] = { "Marsh Harbor, Fens", 0, -783, -3792, 1, nil } },
+        edges = { 1, 2, 3694, 2, 1, 2207 } }
+    D.transports = { { "boat", "Marsh Boat", 3, 0, -586, -3905, 1, -4741, -4016 } }
+    G.QuestRunnerCharDB.flightsKnown = { [1] = true, [2] = true }
+    local goal = { inst = 1, x = -3395, y = -4032 }
+    local function rides(from)
+        Flights.Invalidate()
+        local _, explain = Flights.MakeCost(99999)
+        local out = {}
+        for _, step in ipairs(explain(from, goal) or {}) do
+            if step.kind ~= "walk" then out[#out + 1] = step.kind end
+        end
+        return table.concat(out, " ")
+    end
+    -- Not on an epic mount: there the two are about as quick.
+    for _, speed in ipairs({ "run", "mount" }) do
+        S:Set("travelSpeed", speed)
+        for _, off in ipairs({ 0, 60, 200 }) do
+            local got = rides({ inst = 0, x = -1155 + off, y = -4822 })
+            check(got == "flight boat", ("%s, %d yd from the flight master: fly over the mountain, then the boat (%s)"):format(speed, off, got))
+        end
+    end
+    -- Measured: a short way on foot is taken, a long one isn't, also from beside where it was measured.
+    S:Set("travelSpeed", "mount")
+    local yards
+    ns.Walks.Time = function(a, b)
+        if a.kind and b.kind and a.y ~= b.y and (a.x == -1155 or b.x == -1155) then return yards / Flights.GroundSpeed() end
+    end
+    yards = 1100
+    check(rides({ inst = 0, x = -1155, y = -4822 }) == "boat", "a walk measured to be short is walked")
+    yards = 2284
+    for _, off in ipairs({ 0, 25, 100 }) do
+        check(rides({ inst = 0, x = -1155 + off, y = -4822 }) == "flight boat", "a walk measured to be long is flown, " .. off .. " yd on")
+    end
+    ns.Walks.Time = walkTime
+
+    D.flights, D.transports, G.QuestRunnerCharDB.flightsKnown = flights, transports, known
+    S:Set("travelSpeed", "auto")
+    Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(2)
+end
+noErrors("flight points over a mountain")
+
 local function inNetwork(network, id)
     for _, n in ipairs(network.nodes) do if n.id == id then return true end end
     return false
@@ -1809,6 +1870,14 @@ do
     local line = a and b and math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
     check(yards and math.abs(yards - line * 3) < 30, ("a walk between two stops is SPF's (%s yd, straight %s)"):format(tostring(yards), tostring(line)))
     check(yards and math.abs(ns.Walks.Time(a, b) - yards / ns.Flights.GroundSpeed()) < 0.01, "and timed at your ground speed")
+    -- Walks between a flight point and a dock are measured too, and the network is built from them.
+    local network, fp, dock = ns.Flights.Network(), nil, nil
+    for i, node in ipairs(network.nodes) do
+        if node.id == 2 then fp = i elseif node.kind == "dock" and node.inst == 0 then dock = i end
+    end
+    local toDock = fp and dock and ns.Walks.Yards(network.nodes[fp], network.nodes[dock])
+    check(toDock and math.abs(network.T[fp][dock] - toDock / ns.Flights.GroundSpeed()) < 0.01,
+        "the walk from a flight point to a dock is measured and used: " .. tostring(toDock))
 
     -- The arrow heads for the live path's bend, the map draws the bends.
     local target = ns.Legs.NavTarget(Route.Next())
