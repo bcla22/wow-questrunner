@@ -45,6 +45,8 @@ With walking paths on:
   arrow leads you along it instead of straight at the stop ([Guidance](guidance.md#the-arrow)).
 - The ground path factor still applies wherever Shortest Path Forever has no answer: inside
   dungeons, before a walk is measured, or where it finds no way on foot.
+- Measured walks are counted as a tenth longer than a clear run, for fights and detours on the way.
+  So when running and flying would take about as long, the route flies.
 - Shortest Path Forever doesn't answer during combat. Measuring carries on when combat ends.
 - The walks between flight points and docks that the route uses are measured too.
 

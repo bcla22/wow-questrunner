@@ -149,7 +149,7 @@ end
 ---nil where unknown; callers then keep their straight-line guess (Flights.WalkTime).
 function Walks.Time(a, b)
     local y = Walks.Yards(a, b)
-    if y then return y / ns.Flights.GroundSpeed() end
+    if y then return ns.Flights.RunTime(y) end
     return nil
 end
 
@@ -196,11 +196,10 @@ local function record(job, answer, reason)
     local kf = keyOf(job.from)
     local ok = type(answer) == "table" and not reason
     if not ok then Walks.stats.failed = Walks.stats.failed + 1 end
-    local speed = ns.Flights.GroundSpeed()
     for i, p in ipairs(job.points) do
         local y = ok and answer[i]
         if type(y) == "number" and y >= 0 then
-            local guess, t = ns.Flights.PlannedWalk(job.from, p), y / speed
+            local guess, t = ns.Flights.PlannedWalk(job.from, p), ns.Flights.RunTime(y)
             setCost(kf, keyOf(p), y)
             Walks.stats.answers = Walks.stats.answers + 1
             if isNode(job.from) and isNode(p) then networkStale = true end

@@ -90,7 +90,7 @@ local function legTime(leg, index)
             local _, yards
             if not leg.transit then _, yards = ns.Walks.Steer(leg.cand, px, py, pinst) end
             if yards then
-                travel = yards / ns.Flights.GroundSpeed()
+                travel = ns.Flights.RunTime(yards)
             else
                 local ok, c = pcall(ns.Route.costFn, { x = px, y = py, inst = pinst }, leg.cand)
                 if ok and c then travel = c end

@@ -15,6 +15,7 @@ Flights.WAIT = 120          -- s: average wait for a boat or zeppelin
 Flights.CROSSING = 150      -- s: sailing between continents
 Flights.FERRY = 60          -- s: a short crossing on the same continent (Rut'theran, Feathermoon)
 Flights.LINKED_WALK = 2      -- x the straight-line guess: an unmeasured walk where you can also fly
+Flights.SLOWDOWN = 1.1       -- x a clear run, for measured walks: fights and detours, which a flight doesn't have
 local ANCHOR = 500          -- yd: this close to a flight point, a walk is judged as one from there
 local NEAREST = 6           -- network points (flight points, docks) considered at each end of a leg
 
@@ -126,6 +127,9 @@ end
 function Flights.WalkSpeed()
     return Flights.GroundSpeed() / (S:Get("walkFactor") or 1)
 end
+
+---Seconds to run yards measured along a path.
+function Flights.RunTime(yards) return yards / Flights.GroundSpeed() * Flights.SLOWDOWN end
 
 function Flights.KnownCount()
     local count = 0
