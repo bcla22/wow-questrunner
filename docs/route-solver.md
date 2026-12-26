@@ -126,7 +126,7 @@ every pair of nodes is precomputed once per network (all-pairs shortest paths) f
 
 | Edge | Cost |
 |---|---|
-| Walk between nodes on one continent | measured distance ÷ ground speed, else straight line ÷ walking speed, or the linked walk below |
+| Walk between nodes on one continent | measured distance ÷ ground speed × 1.1, else straight line ÷ walking speed, or the linked walk below |
 | Flight (multi-hop allowed) | flight distance ÷ 29.6 yd/s + 20 s take-off and landing + 3 s per hop |
 | Boat or zeppelin between continents | 120 s wait + 150 s crossing |
 | Short same-continent ferry | 120 s wait + 60 s |
@@ -163,7 +163,9 @@ itself doesn't change. It still only calls `cost(a, b)`.
   They are dropped when SPF's `NavVersion()` changes or the setting is switched. A walk SPF found
   no way for keeps the straight-line guess.
 - **Pricing.** `Flights.MakeCost` asks `Flights.WalkTime` (which asks `Walks.Time`) first, for direct walks and for the walks
-  to and from network nodes. A measured walk costs yards ÷ ground speed, without the path factor.
+  to and from network nodes. A measured walk costs yards ÷ ground speed × 1.1 (`Flights.SLOWDOWN`),
+  without the path factor. The tenth stands for fights, dismounts and detours, so a flight wins
+  over a run that is only as quick on paper.
   Walks between network nodes are priced when the network is built, so it is rebuilt before the
   re-plan when one was measured.
 - **Re-planning.** When an answer differs from what the planner counted (`Flights.PlannedWalk`) by more than 15% and
