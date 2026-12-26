@@ -121,7 +121,7 @@ routes with 120 stops, about 7% longer than a full search, less after a re-plan 
 - **walking to one of the 6 network nodes nearest `a`**, travelling the network, and **walking
   from one of the 6 nodes nearest `b`**.
 
-The network's nodes are known flight points and boat/zeppelin docks. The fastest time between
+The network's nodes are known flight points and boat/zeppelin docks and tram stations. The fastest time between
 every pair of nodes is precomputed once per network (all-pairs shortest paths) from these edges:
 
 | Edge | Cost |
@@ -130,6 +130,7 @@ every pair of nodes is precomputed once per network (all-pairs shortest paths) f
 | Flight (multi-hop allowed) | flight distance ÷ 29.6 yd/s + 20 s take-off and landing + 3 s per hop |
 | Boat or zeppelin between continents | 120 s wait + 150 s crossing |
 | Short same-continent ferry | 120 s wait + 60 s |
+| Deeprun Tram (Alliance) | 35 s wait + 95 s inside |
 
 **Linked walks.** A straight line between two flight points often crosses mountains. For flight points
 with a flight between them, `linked[i][j]` is the measured walk, or twice the straight-line guess
@@ -140,7 +141,7 @@ where the player landed still counts once they have moved.
 
 With no way across between continents, the leg costs `continentCost` (300 s). Results are cached
 per point pair. `explain(a, b)` reconstructs the steps of the chosen way (walk, flight, boat,
-zeppelin), which the tracker and arrow show.
+zeppelin, tram), which the tracker and arrow show.
 
 Constants are at the top of [`Core/Flights.lua`](../QuestRunner/Core/Flights.lua) and
 [`Core/Route.lua`](../QuestRunner/Core/Route.lua).

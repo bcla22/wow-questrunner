@@ -1276,6 +1276,28 @@ withTravel({ nodes = { [1] = { "South Keep, Wastes", 0, -3436, -11112, 1, nil },
 end)
 noErrors("flying over an equal run")
 
+-- The Deeprun Tram: two cities laid out like Ironforge and Stormwind, a flight between them.
+do
+    local tram = { { "tram", "Deeprun Tram", 1, 0, -1330, -4840, 0, 514, -8346 }, { "tram", "Deeprun Tram", 1, 0, 514, -8346, 0, -1330, -4840 } }
+    local cities = { nodes = { [1] = { "Hill City, North", 0, -1155, -4822, 1, nil }, [2] = { "Harbor City, South", 0, 479, -8833, 1, nil } },
+        edges = { 1, 2, 6103, 2, 1, 7628 } }
+    local hill, harbor = { inst = 0, x = -1330, y = -4800 }, { inst = 0, x = 500, y = -8380 }
+    withTravel(cities, tram, function()
+        S:Set("travelSpeed", "run")
+        check(rides(hill, harbor) == "tram", "entrance to entrance goes by tram: " .. rides(hill, harbor))
+        check(rides({ inst = 0, x = -1155, y = -4822 }, { inst = 0, x = 479, y = -8900 }) == "flight", "flight master to flight master flies")
+        local cost = ns.Flights.MakeCost(99999)
+        local F = ns.Flights
+        check(math.abs(cost({ inst = 0, x = -1330, y = -4840 }, { inst = 0, x = 514, y = -8346 }) - F.TRAM_WAIT - F.TRAM) < 0.01,
+            "a tram trip is its own wait and ride")
+    end)
+    withTravel({ nodes = {}, edges = {} }, tram, function()
+        S:Set("travelSpeed", "run")
+        check(rides({ inst = 0, x = -1155, y = -4822 }, { inst = 0, x = 479, y = -8900 }) == "tram", "without flight points the tram is taken")
+    end)
+end
+noErrors("the tram")
+
 local function inNetwork(network, id)
     for _, n in ipairs(network.nodes) do if n.id == id then return true end end
     return false
@@ -1572,6 +1594,63 @@ do
     -- Goldshire's flight master stands next to Marshal Dughan, so the flight map checks above have
     -- already announced arriving there; the arrival checks below start afresh.
     ns.Alerts.Reset()
+end
+
+-- In the Deeprun Tram the route stays and shows the ride; coming out plans again. Both ways the client
+-- may put it: a position on the tram's own map, or none.
+do
+    local Flights, transports, player = ns.Flights, ns.Data.transports, H.player
+    local target
+    for _, leg in ipairs(Route.current.legs) do if leg.cand.inst == 0 then target = leg end end
+    local c = target.cand
+    local from, to = { x = c.x + 20000, y = c.y }, { x = c.x + 10, y = c.y }
+    ns.Data.transports = { { "tram", "Deeprun Tram", 1, 0, from.x, from.y, 0, to.x, to.y }, { "tram", "Deeprun Tram", 1, 0, to.x, to.y, 0, from.x, from.y } }
+    -- (The third: HereBeDragons takes the tram's instance for the city's.)
+    for _, inside in ipairs({ { x = 68, y = 2491, inst = 369 }, {}, { x = 68, y = 2491, inst = 0 } }) do
+        local how = inside.inst == 0 and " (a position taken for the city's)" or inside.x and " (a position on its map)" or " (no position)"
+        H.player = { x = from.x + 100, y = from.y, inst = 0 }
+        Flights.Invalidate()
+        Route.Plan("test")
+        H.Advance(2)
+        Route.SetNext(target.stop.key)
+        H.Advance(2)
+        local leg = Route.Next()
+        if check(leg.transit and leg.transit.kind == "tram", "the leg goes by tram" .. how) then
+            check(trackerTexts():find("Tram: ", 1, true), "the tracker has a row for the tram" .. how)
+            check(ns.UICommon.ActionText(leg):find("^Take the tram at "), "the action line sends you to it" .. how)
+            H.player = inside
+            G.GetInstanceInfo = function() return "Deeprun Tram", "none", 0, "", 0, 0, false, 369 end
+            H.Fire("PLAYER_ENTERING_WORLD")
+            H.Fire("ZONE_CHANGED_NEW_AREA")
+            H.Advance(5)
+            check(Route.Next() == leg, "the route stays as it is in the tram" .. how)
+            check(tracker.action._text:find("Ride the tram to ", 1, true), "the action line shows the ride" .. how .. ": " .. tostring(tracker.action._text))
+            check(not (G.QuestRunnerArrow and G.QuestRunnerArrow:IsShown()), "no arrow in the tram" .. how)
+            check(not Flights.PlayerPosition(), "no position to plan from in the tram" .. how)
+            leg.cost = leg.cost + 5000 -- planned from far away
+            check(ns.Legs.LegTime(leg, 1) < 5000, "the time left counts the ride, not the way to the tram" .. how)
+            leg.cost = leg.cost - 5000
+            local pick = Route.current.legs[2].stop.key
+            Route.SetNext(pick)
+            Route.Refine() -- must not undo the pick
+            Route.Plan("in the tram")
+            H.Advance(2)
+            check(Route.Next() == leg and Route.waitingForPosition, "planning in the tram waits" .. how)
+            H.player = { x = to.x + 5, y = to.y, inst = 0 }
+            G.GetInstanceInfo = nil
+            H.Advance(5)
+            check(Route.current.reason == "left the tram" and not Route.waitingForPosition, "coming out plans again" .. how .. ": " .. Route.current.reason)
+            check(not (Route.Next().transit and Route.Next().transit.kind == "tram"), "and not back through the tram" .. how)
+            check(Route.current.fixedFirstKey == pick and Route.Next().stop.key == pick, "the stop picked during the ride comes first" .. how)
+        end
+    end
+    G.GetInstanceInfo = nil
+    ns.Data.transports, H.player = transports, player
+    Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(3)
+    ns.Alerts.Reset()
+    noErrors("riding the tram")
 end
 
 -- Arrival alert -------------------------------------------------------------------------------

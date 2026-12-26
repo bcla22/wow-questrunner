@@ -100,17 +100,19 @@ function Util.ProgressText(p)
     return (" %d/%d"):format(p.have or 0, p.need)
 end
 
----"Fly A to B" and the like, for a ride of one kind ("flight", "boat" or "zeppelin").
+local RIDE = { flight = L["Fly %s to %s"], boat = L["Take the boat at %s to %s"],
+    zeppelin = L["Take the zeppelin at %s to %s"], tram = L["Take the tram at %s to %s"] }
+
+---"Fly A to B" and the like, for a ride of one kind ("flight", "boat", "zeppelin" or "tram").
 function Util.RideText(kind, from, to)
-    local text = kind == "flight" and L["Fly %s to %s"]
-        or kind == "zeppelin" and L["Take the zeppelin at %s to %s"] or L["Take the boat at %s to %s"]
-    return text:format(from or "?", to or "?")
+    return RIDE[kind]:format(from or "?", to or "?")
 end
 
 ---@param a table { stop = name, kind = "turnin"|"objective"|"pending"|"pickup"|"entrance", otype? (without a verb
 ---  for it, the name stands alone), npcName? (the one NPC an objective is about),
 ---  have?, need?, where? (zone), quests? (count), pickups? (count of quests to pick up there),
 ---  arrived? (bool), isObject? (bool), viaHearth? (bool), hearthName?, flyingTo?,
+---  ridingTo? (the tram station ahead, while in the tram),
 ---  transit? { kind, from, to }, target? (name the target key aims at) }
 ---@return string
 function Util.ActionText(a)
@@ -145,6 +147,7 @@ function Util.ActionText(a)
     if a.arrived then return goal end
     local after = bare and goal or Util.LowerFirst(goal)
     if a.flyingTo then return L["Flying to %s, then %s"]:format(a.flyingTo, after) end
+    if a.ridingTo then return L["Ride the tram to %s"]:format(a.ridingTo) end
     local t = a.transit
     if t then
         local how = Util.RideText(t.kind, t.from, t.to)

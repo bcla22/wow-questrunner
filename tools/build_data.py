@@ -26,6 +26,9 @@ OPENMAP_PLACES = WOW_ADDONS / "OpenMap" / "Data" / "Forever" / "Places.lua"
 # OpenMap's own faction rules for its sailings (Map/Routes.lua): zeppelins are the Horde's, the
 # goblin ports neutral, every other boat the Alliance's.
 NEUTRAL_SAILINGS = {"Booty Bay - Ratchet", "Steamwheedle Port - Powderfuse Port"}
+# OpenMap has no Deeprun Tram ride, so it is written here: the way in from each city, as
+# (continent, north, west) in game world yards. Both ends are in Alliance cities.
+TRAM = ("Deeprun Tram", (0, -4840, -1330), (0, -8346, 514))  # Ironforge, Stormwind
 
 
 # ---------------------------------------------------------------- Lua data parser
@@ -192,7 +195,7 @@ def build_flights(src=OPENMAP_FLIGHTS, out_dir=DATA):
 
 
 def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
-    """OpenMap's boat and zeppelin legs -> Data/Transports.lua.
+    """OpenMap's boat and zeppelin legs, and the Deeprun Tram -> Data/Transports.lua.
 
     Reads Places.lua's `transports`: one row per direction a boat or zeppelin sails, dock to dock.
     Most routes sail both ways, but some are one-way loops (Menethil -> Southshore -> Auberdine ->
@@ -205,16 +208,17 @@ def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
         return 1
     text = src.read_text(encoding="utf-8", errors="replace")
     start = text.index("transports =") + len("transports =")
-    legs = as_list(LuaParser(text[start:]).value())
-    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports)"),
+    legs = [as_list(leg) for leg in as_list(LuaParser(text[start:]).value())]
+    name, a, b = TRAM
+    legs += [["tram", name, *a, *b], ["tram", name, *b, *a]]
+    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports) and TRAM in the script"),
              "-- { kind, name, faction (1 A, 2 H, 3 both), contFrom, xFrom, yFrom, contTo, xTo, yTo } (HereBeDragons world yards)",
              "-- One row per direction sailed: a route that sails both ways has two rows, a loop one per leg.",
              "local _, ns = ...", "ns.Data = ns.Data or {}", "ns.Data.transports = {"]
     kept = 0
     for leg in legs:
-        leg = as_list(leg)
         kind, name, ca, ax, ay, cb, bx, by = leg[:8]
-        if kind not in ("boat", "zeppelin") or ca not in (0, 1) or cb not in (0, 1):
+        if kind not in ("boat", "zeppelin", "tram") or ca not in (0, 1) or cb not in (0, 1):
             continue
         faction = 2 if kind == "zeppelin" else (3 if name in NEUTRAL_SAILINGS else 1)
         # game order (north, west) -> HereBeDragons (x = west, y = north)
@@ -223,7 +227,7 @@ def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
         kept += 1
     lines += ["}", ""]
     (out_dir / "Transports.lua").write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"transports: {kept} boat/zeppelin legs from {src.name} -> Data/Transports.lua")
+    print(f"transports: {kept} boat, zeppelin and tram legs from {src.name} and TRAM -> Data/Transports.lua")
     return 0
 
 

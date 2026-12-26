@@ -1,8 +1,8 @@
 # Travel: flights, boats and the hearthstone
 
 QuestRunner prices every leg of the route in seconds, and picks the fastest way to make it:
-running straight there, or any mix of running, flight paths, boats and zeppelins, and your
-hearthstone. This page explains what it knows about each, and the settings that tune it.
+running straight there, or any mix of running, flight paths, boats, zeppelins, the Deeprun Tram and
+your hearthstone. This page explains what it knows about each, and the settings that tune it.
 
 Settings are in the **Travel** section of `/qr config route`. See the
 [settings reference](settings-reference.md#route-planning-travel).
@@ -100,6 +100,17 @@ Some boats only sail one way round a loop. The Alliance boat out of Menethil Har
 Southshore, then on to Auberdine, then back to Menethil. So Menethil to Auberdine is one trip
 with a stop at Southshore on the way: the tracker shows "Stay aboard at Southshore docks." under
 the boat. Getting off there ends the trip early, and the route is planned again from Southshore.
+
+## The Deeprun Tram
+
+For Alliance characters the tram between Ironforge and Stormwind is part of the network too. It
+counts as 35 seconds of waiting plus 95 seconds for the ride, the walk to and from the platform and
+the loading screens. Between the two flight masters, flying takes about as long, so the tram is used
+mostly when you don't know both flight points yet, or when you or your next stop are near an entrance.
+
+The arrow and tracker send you to the tram's entrance in the city. Inside, the arrow steps aside,
+the tracker says which station you're riding to, and the route stays as it is. It's planned again
+when you come out, at either end.
 
 ## Hearthstone
 

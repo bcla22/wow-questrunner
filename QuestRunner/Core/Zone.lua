@@ -301,7 +301,7 @@ end
 
 ---The zone with the most quests for you, other than this one, on the same continent if any.
 function Zone.Next(except)
-    local _, _, pinst = ns.HBD:GetPlayerWorldPosition()
+    local _, _, pinst = ns.Flights.PlayerPosition()
     local best, bestNear
     for _, e in ipairs(Zone.List()) do
         if e.map ~= except and e.total > 0 then

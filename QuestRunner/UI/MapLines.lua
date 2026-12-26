@@ -27,6 +27,8 @@ local sincePlayer = 0
 local drawnX, drawnY, drawnInst -- where the player stood at the last drawing
 MapLines.stats = { lines = 0, pins = 0, skippedLegs = 0, draws = 0 }
 
+local RIDE_PIN = { boat = L["Boat: %s"], zeppelin = L["Zeppelin: %s"], tram = L["Tram: %s"] }
+
 local function pinOnEnter(self)
     local leg = self.leg
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -37,8 +39,8 @@ local function pinOnEnter(self)
             GameTooltip:AddLine(L["Fly to %s, on the way to %s"]:format(st.to.name, leg.stop.name), 1, 1, 1)
             if st.from.fm then GameTooltip:AddLine(L["Flight master: %s"]:format(st.from.fm), 0.7, 0.7, 0.7) end
         else
-            GameTooltip:AddLine((st.kind == "zeppelin" and L["Zeppelin: %s"] or L["Boat: %s"]):format(st.from.name))
-            GameTooltip:AddLine(L["Sail to %s, on the way to %s"]:format(st.to.name, leg.stop.name), 1, 1, 1)
+            GameTooltip:AddLine(RIDE_PIN[st.kind]:format(st.from.name))
+            GameTooltip:AddLine((st.kind == "tram" and L["Ride to %s, on the way to %s"] or L["Sail to %s, on the way to %s"]):format(st.to.name, leg.stop.name), 1, 1, 1)
         end
     elseif self.isHearth then
         GameTooltip:AddLine(L["Hearthstone"])
@@ -203,10 +205,10 @@ local function putLine(ax, ay, bx, by, color, alpha, thick)
     MapLines.stats.lines = MapLines.stats.lines + 1
 end
 
--- kind: "walk", "objective" (a walk to one), "flight", "boat" or "zeppelin".
+-- kind: "walk", "objective" (a walk to one), "flight", "boat", "zeppelin" or "tram".
 local function segment(p1, p2, i, kind)
     local isFlight = kind == "flight"
-    local isBoat = kind == "boat" or kind == "zeppelin"
+    local isBoat = kind == "boat" or kind == "zeppelin" or kind == "tram"
     local x1, y1 = view.project(view.mapID, p1)
     local x2, y2 = view.project(view.mapID, p2)
     if not (x1 and x2) then
@@ -280,7 +282,7 @@ local function drawLegPins(leg, i, hearth, landing)
             if st.kind == "flight" then
                 pinAt(st.from, "F", i, leg, COLOR.flight, { step = st })
             elseif st.kind ~= "walk" then
-                pinAt(st.from, "B", i, leg, COLOR.boat, { step = st })
+                pinAt(st.from, st.kind == "tram" and "T" or "B", i, leg, COLOR.boat, { step = st })
             end
         end
     end
@@ -300,7 +302,7 @@ local function draw()
     if not mapID then return end
     readView(mapID)
 
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     drawnX, drawnY, drawnInst = px, py, pinst
     local prev = px and { x = px, y = py, inst = pinst } or route.start
     for i, leg in ipairs(route.legs) do
@@ -330,7 +332,7 @@ local function redraw()
 end
 
 local function playerMoved()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     if not px or not drawnX then return px ~= drawnX end
     if pinst ~= drawnInst then return true end
     local dx, dy = px - drawnX, py - drawnY

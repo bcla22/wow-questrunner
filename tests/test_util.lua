@@ -53,6 +53,8 @@ eq(A({ kind = "turnin", name = "Guard", quests = 1, transit = { kind = "flight",
     "Fly Stormwind to Lakeshire", "flight")
 eq(A({ kind = "turnin", name = "Guard", quests = 1, transit = { kind = "zeppelin", from = "Orgrimmar", to = "Grom'gol" } }),
     "Take the zeppelin at Orgrimmar to Grom'gol", "zeppelin")
+eq(A({ kind = "turnin", name = "Guard", quests = 1, ridingTo = "Stormwind", transit = { kind = "tram", from = "Ironforge", to = "Stormwind" } }),
+    "Ride the tram to Stormwind", "in the tram")
 eq(A({ kind = "turnin", name = "Guard", quests = 1, viaHearth = true, hearthName = "Goldshire" }),
     "Hearth to Goldshire, then turn in 1 quest at Guard", "hearth")
 eq(A({ kind = "turnin", name = "Guard", quests = 1, viaHearth = true, hearthName = "Goldshire",
@@ -225,6 +227,7 @@ do
 end
 eq(Util.RideText("flight", "A", "B"), "Fly A to B", "a flight")
 eq(Util.RideText("zeppelin", "A", "B"), "Take the zeppelin at A to B", "a zeppelin")
+eq(Util.RideText("tram", "A", "B"), "Take the tram at A to B", "the tram")
 eq(Util.RideText("boat", "A", nil), "Take the boat at A to ?", "a boat to nowhere known")
 
 eq(Util.MobXP(30, 30), 195, "same level: level x 5 + 45")
