@@ -1,5 +1,6 @@
 -- The travel network and the planner's cost function. All costs are seconds: the cheapest of
--- running straight there, or any mix of flights, boats/zeppelins and running through the network.
+-- running straight there, or any mix of flights, boats/zeppelins, the Deeprun Tram and running through
+-- the network.
 -- Changing continent always takes a boat or zeppelin of your faction.
 local _, ns = ...
 local L = ns.L
@@ -14,8 +15,11 @@ Flights.SPEEDS = { run = 7, mount = 11.2, epic = 14 } -- yd/s
 Flights.WAIT = 120          -- s: average wait for a boat or zeppelin
 Flights.CROSSING = 150      -- s: sailing between continents
 Flights.FERRY = 60          -- s: a short crossing on the same continent (Rut'theran, Feathermoon)
+Flights.TRAM_WAIT = 35       -- s: average wait for the Deeprun Tram, two trains half of a 143 s loop apart
+Flights.TRAM = 95            -- s: the 59 s ride, ~175 yd on foot inside and two loading screens
 Flights.LINKED_WALK = 2      -- x the straight-line guess: an unmeasured walk where you can also fly
 Flights.SLOWDOWN = 1.1       -- x a clear run, for measured walks: fights and detours, which a flight doesn't have
+Flights.TRAM_MAP = 369       -- the tram's own map, an instance id
 local ANCHOR = 500          -- yd: this close to a flight point, a walk is judged as one from there
 local NEAREST = 6           -- network points (flight points, docks) considered at each end of a leg
 
@@ -251,6 +255,7 @@ function Flights.Network()
                 if not bestD or d < bestD then best, bestD = n[1], d end
             end
         end
+        if kind == "tram" then return L["%s tram station"]:format(best and Flights.ShortName(best) or routeName) end
         -- No flight point nearby (within ~1200 yd): name it after the route instead.
         if not best or bestD > 1200 * 1200 then
             return (kind == "zeppelin" and L["%s zeppelin"] or L["%s boat"]):format(routeName)
@@ -360,10 +365,11 @@ function Flights.Network()
     -- Menethil, so Menethil -> Auberdine goes by way of Southshore).
     for _, r in ipairs(routes) do
         for _, from in ipairs(r.starts) do
-            local at, to, via, time = from, r.onward[from], nil, Flights.WAIT
+            local at, to, via, time = from, r.onward[from], nil, r.kind == "tram" and Flights.TRAM_WAIT or Flights.WAIT
             local seen = { [from] = true }
             while to and not seen[to] do
-                time = time + (nodes[at].inst ~= nodes[to].inst and Flights.CROSSING or Flights.FERRY)
+                time = time + (r.kind == "tram" and Flights.TRAM
+                    or nodes[at].inst ~= nodes[to].inst and Flights.CROSSING or Flights.FERRY)
                 if time < T[from][to] then
                     T[from][to] = time
                     how[from][to] = { kind = r.kind, via = via and nodes[via] }
@@ -440,7 +446,7 @@ end
 
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
----Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin", from = point, to = point, via = point? }, ... }
+---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin"|"tram", from = point, to = point, via = point? }, ... }
 ---(via: the last dock a boat or zeppelin stops at on the way, where you stay aboard)
 function Flights.MakeCost(continentCost)
     local network = Flights.Network()
@@ -515,6 +521,33 @@ function Flights.MakeCost(continentCost)
     end
 
     return cost, explain
+end
+
+-- The Deeprun Tram ---------------------------------------------------------------------------
+
+---Your world position, or nil where there is none to plan from. The Deeprun Tram has a map of its own
+---that joins no other, so a position in it counts as none, as inside an instance.
+---@return number? x, number? y, number? inst (TRAM_MAP in the tram)
+function Flights.PlayerPosition()
+    local x, y, inst = ns.HBD:GetPlayerWorldPosition()
+    -- HereBeDragons can take the tram's instance for the city's when the zone changes before the
+    -- position does, so the instance's own id is asked too.
+    if inst == Flights.TRAM_MAP
+        or GetInstanceInfo and ns.Plain((select(8, GetInstanceInfo()))) == Flights.TRAM_MAP then
+        return nil, nil, Flights.TRAM_MAP
+    end
+    return x, y, inst
+end
+
+function Flights.InTram()
+    return select(3, Flights.PlayerPosition()) == Flights.TRAM_MAP
+end
+
+---The tram station you are riding to on this leg, or nil.
+function Flights.TramTo(leg)
+    local t = leg and leg.transit
+    if t and t.kind == "tram" and not leg.viaHearth and Flights.InTram() then return t.to end
+    return nil
 end
 
 -- Learning and flight state ------------------------------------------------------------------

@@ -592,6 +592,10 @@ function Route.Replan(reason)
     Route.Plan(reason, { fresh = true })
 end
 
+-- The stop picked to go to first while in the tram. Kept until checkProgress sees you out of it, since
+-- its plan may cut short one made on zoning out.
+local tramFirstKey
+
 ---@param reason string for /qr debug only
 ---@param opts table? { fixedFirstKey = key of the stop to go to first, fresh = bool (from scratch, not
 ---  close to the last route), quiet = bool (the player changed a stop or quest, so a new next stop is
@@ -608,8 +612,13 @@ function Route.Plan(reason, opts)
 
     local plan = { reason = reason, quiet = opts.quiet, refine = opts.refine, fixedFirstKey = opts.fixedFirstKey,
         old = not opts.fresh and Route.current or nil, mode = S:Get("objectives") }
-    plan.x, plan.y, plan.inst = ns.HBD:GetPlayerWorldPosition()
-    -- Inside an instance the client gives no position; keep the old route and retry later.
+    plan.x, plan.y, plan.inst = ns.Flights.PlayerPosition()
+    if tramFirstKey or ns.Flights.InTram() then
+        -- A refining plan only repeats the route's own first stop: that is no new pick.
+        if not plan.refine then tramFirstKey = plan.fixedFirstKey or tramFirstKey end
+        plan.fixedFirstKey = tramFirstKey or plan.fixedFirstKey
+    end
+    -- No position inside an instance or the tram: keep the old route and retry later.
     Route.waitingForPosition = not plan.x
     if Route.waitingForPosition then ns.Debug("cannot plan here (no player position); will retry after zoning") end
     cancelSolve()
@@ -844,8 +853,25 @@ end)
 local lastInst
 local function checkProgress()
     if not S:Get("enabled") or ns.Flights.OnTaxi() then return end
-    local px, py, inst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, inst = ns.Flights.PlayerPosition()
+    local wasInTram = lastInst == ns.Flights.TRAM_MAP
+    if inst == ns.Flights.TRAM_MAP then
+        lastInst = inst
+        if not wasInTram then ns.Fire("PROGRESS_UPDATED") end -- the same route, now showing the ride
+        return
+    end
     if not px then return end
+    local picked = tramFirstKey
+    tramFirstKey = nil
+    if wasInTram then
+        lastInst = inst
+        if Route.current or Route.waitingForPosition then
+            followZone = true
+            -- At either end. The stop picked to go to first, in the tram or before it, stays first.
+            Route.Plan("left the tram", { fixedFirstKey = picked or Route.current and Route.current.fixedFirstKey })
+            return
+        end
+    end
     if lastInst and inst ~= lastInst and Route.current then
         lastInst = inst
         followZone = true

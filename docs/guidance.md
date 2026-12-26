@@ -9,7 +9,8 @@ Settings are on the **Guidance** page (`/qr config guidance`). See the
 ## The arrow
 
 An arrow points to where you should head next: the next stop, or the flight master or dock if the
-next leg is a flight, boat or zeppelin. While you're flying, it points to where you'll land.
+next leg is a flight, boat, zeppelin or tram. While you're flying, it points to where you'll land.
+It's hidden inside the Deeprun Tram.
 
 While you're dead the arrow steps aside, so that whatever guides you to your corpse (TomTom's
 corpse arrow, Shortest Path Forever's corpse run) has it to itself. It returns when you're alive

@@ -141,7 +141,7 @@ The flight network and boat/zeppelin routes **are** bundled, in
 [`QuestRunner/Data/Flights.lua`](../QuestRunner/Data/Flights.lua) and
 [`Data/Transports.lua`](../QuestRunner/Data/Transports.lua). They're generated from OpenMap's
 data files, which are MIT licensed (see [`NOTICE.md`](../QuestRunner/NOTICE.md)), by
-[`tools/build_data.py`](../tools/build_data.py):
+[`tools/build_data.py`](../tools/build_data.py), which adds the Deeprun Tram itself:
 
 ```sh
 make flights    # reads OpenMap from $WOW_DIR/Interface/AddOns/OpenMap

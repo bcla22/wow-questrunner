@@ -46,7 +46,9 @@ assuming it is.
   messages to `RaidWarningFrame` either (an Edit Mode frame): alerts have their own frame.
 - **Coordinates.** Data is stored per `uiMapID` as 0–100 map percentages. It is converted to
   world coordinates (yards plus a continent/instance id) with HereBeDragons, and the solver and
-  travel costs work in world yards.
+  travel costs work in world yards. Read the player's position through
+  `ns.Flights.PlayerPosition()`, never `HBD:GetPlayerWorldPosition()`: it gives nil in the Deeprun
+  Tram, whose map joins no other.
 
 You cannot run the game client here. Anything that touches the WoW API can only be verified
 in game by the user. Say so instead of claiming an in-game change works.

@@ -448,7 +448,7 @@ end
 local function updateLive()
     local A = refresh() and api()
     local target = A and type(A.WalkPath) == "function" and liveTarget()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     local me = target and px and { x = px, y = py, inst = pinst }
     -- Close by, or inside an objective's area, head straight for it: there is nothing to steer round.
     local near = SHORT
@@ -493,7 +493,7 @@ end
 local function whereOnPath(target, px, py, pinst)
     local pts = Walks.LivePath(target)
     if not pts then return nil end
-    if not px then px, py, pinst = ns.HBD:GetPlayerWorldPosition() end
+    if not px then px, py, pinst = ns.Flights.PlayerPosition() end
     if not px or pinst ~= target.inst then return nil end
     local off, idx, sx, sy, remaining = ns.Util.PathProgress(pts, px, py)
     if not off or off > OFF_PATH * 2 then return nil end

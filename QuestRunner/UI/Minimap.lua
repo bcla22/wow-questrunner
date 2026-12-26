@@ -188,7 +188,7 @@ local function placeEdgePin(ox, oy)
 end
 
 local function sameView()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     local radius, rotating
     if ns.HBDPins.GetMinimapView then radius, rotating = ns.HBDPins:GetMinimapView() end
     local facing = rotating and ns.Plain(GetPlayerFacing()) or nil

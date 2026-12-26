@@ -10,7 +10,7 @@ local S, QL = ns.Settings, ns.QuestLog
 ---Yards from the player to a point, or nil when that can't be known (no position, another continent).
 function Legs.DistanceTo(p)
     if not p then return nil end
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     if not px or p.inst ~= pinst then return nil end
     local dx, dy = p.x - px, p.y - py
     return math.sqrt(dx * dx + dy * dy)
@@ -37,6 +37,8 @@ function Legs.NavPoint(leg)
     return (navPoint(leg))
 end
 
+local RIDE_LABEL = { boat = L["Boat to %s, at %s"], zeppelin = L["Zeppelin to %s, at %s"], tram = L["Tram to %s, at %s"] }
+
 ---Where to head right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label
 function Legs.NavTarget(leg)
@@ -45,7 +47,7 @@ function Legs.NavTarget(leg)
     local t = leg.transit
     if t then
         if t.kind == "flight" then return p, L["Flight master, %s"]:format(t.from.name) end
-        return p, (t.kind == "zeppelin" and L["Zeppelin to %s, at %s"] or L["Boat to %s, at %s"]):format(t.to.name, t.from.name)
+        return p, RIDE_LABEL[t.kind]:format(t.to.name, t.from.name)
     end
     if leg.stop.kind == "objective" then
         return p, leg.stop.name .. ns.Util.ProgressText(QL.Progress(leg.stop))
@@ -65,7 +67,7 @@ end
 -- your speed changes, or QL.version or ns.generation does.
 local memo = {}
 local function memoFresh()
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     local landing, speed = ns.Flights.InFlightTo(), ns.Flights.GroundSpeed()
     local v, gen = QL.version, ns.generation
     local m = memo
@@ -79,11 +81,14 @@ end
 local function legTime(leg, index)
     local travel = leg.cost or 0
     if index == 1 and ns.Route.costFn and not leg.viaHearth then
-        local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
-        local landing = ns.Flights.InFlightTo()
-        if landing then
-            local rest = (Legs.DistanceTo(landing) or 0) / ns.Flights.FLIGHT_SPEED
-            local ok, c = pcall(ns.Route.costFn, landing, leg.cand)
+        local px, py, pinst = ns.Flights.PlayerPosition()
+        local station = ns.Flights.TramTo(leg)
+        local ahead = station or ns.Flights.InFlightTo()
+        if ahead then
+            -- What is left of the ride (all of it in the tram, which gives no position), then on from its end.
+            local rest = station and ns.Flights.TRAM_WAIT + ns.Flights.TRAM
+                or (Legs.DistanceTo(ahead) or 0) / ns.Flights.FLIGHT_SPEED
+            local ok, c = pcall(ns.Route.costFn, ahead, leg.cand)
             if ok and c then travel = rest + c end
         elseif px then
             -- On foot along a measured path: what is left of it. Otherwise priced from here.

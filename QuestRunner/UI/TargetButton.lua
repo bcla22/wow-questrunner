@@ -34,7 +34,7 @@ function TargetButton.Update()
             -- fm and fmId are nil until the flight masters have been read from Questie
             currentName, currentId = leg.transit.from.fm, leg.transit.from.fmId
         elseif leg.transit then
-            currentName = nil -- boats and zeppelins: nobody to target
+            currentName = nil -- boats, zeppelins and the tram: nobody to target
         elseif leg.stop.kind == "objective" then
             if not leg.cand.isObject then -- the mob most common in the area
                 currentName, currentId = leg.cand.name, leg.cand.id
@@ -74,8 +74,7 @@ button:SetScript("PostClick", ns.Safe(function(_, _, down)
     end
     local t = leg.transit
     if t and t.kind ~= "flight" then
-        ns.Print((t.kind == "zeppelin" and L["next: take the zeppelin at %s to %s."] or L["next: take the boat at %s to %s."])
-            :format(t.from.name, t.to.name))
+        ns.Print(L["next: %s."]:format(ns.Util.LowerFirst(ns.Util.RideText(t.kind, t.from.name, t.to.name))))
         return
     end
     if t and not currentName then

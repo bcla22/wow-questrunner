@@ -31,6 +31,7 @@ Common.TRAVEL_ICON = {
     flight = "|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:12:12:0:0|t ",
     boat = atlasIcon("Ships_CargoShip-Map", "Interface\\Icons\\INV_Misc_Spyglass_02"),
     zeppelin = atlasIcon("vehicle-air-horde", "Interface\\Vehicles\\SeatIndicator\\Vehicle-HordeZeppelin"),
+    tram = "|TInterface\\Icons\\INV_Misc_Gear_01:12:12:0:0|t ",
 }
 
 ---The numbered dot of a stop, as frame.tex and frame.text.
@@ -143,6 +144,8 @@ function Common.ActionText(leg)
     else
         a.kind = "turnin"
     end
+    local station = ns.Flights.TramTo(leg)
+    a.ridingTo = station and station.name or nil
     if leg.transit and not landing then
         a.transit = { kind = leg.transit.kind, from = leg.transit.from.name, to = leg.transit.to.name }
     end

@@ -17,7 +17,7 @@ local GetItemCooldown = (C_Container and C_Container.GetItemCooldown) or GetItem
 local GetItemCount = (C_Item and C_Item.GetItemCount) or GetItemCount
 
 local function record(reason)
-    local x, y, inst = ns.HBD:GetPlayerWorldPosition()
+    local x, y, inst = ns.Flights.PlayerPosition()
     if not x then return end
     QuestRunnerCharDB.hearth = { bind = GetBindLocation(), x = x, y = y, inst = inst, version = RECORD_VERSION }
     ns.Debug("hearth location learned (" .. reason .. "):", GetBindLocation())
@@ -57,11 +57,11 @@ local arrival -- ticker waiting for the teleport
 ns.RegisterPlayerEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, _, spellID)
     if spellID ~= HEARTHSTONE_SPELL then return end
     if arrival then arrival:Cancel() end
-    local lastX, lastY, lastInst = ns.HBD:GetPlayerWorldPosition()
+    local lastX, lastY, lastInst = ns.Flights.PlayerPosition()
     local checks = 0
     arrival = ns.NewTicker(CHECK_EVERY, function()
         checks = checks + 1
-        local x, y, inst = ns.HBD:GetPlayerWorldPosition()
+        local x, y, inst = ns.Flights.PlayerPosition()
         -- No last position: the hearth was cast inside an instance.
         local jumped = x and (not lastX or inst ~= lastInst
             or (x - lastX) ^ 2 + (y - lastY) ^ 2 > ARRIVAL_YARDS ^ 2)

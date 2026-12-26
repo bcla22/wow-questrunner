@@ -73,6 +73,10 @@ local function watchArrowTarget()
     end))
 end
 
+local RIDE_TITLE = { boat = L["QuestRunner: boat at %s to %s (for %s)"], zeppelin = L["QuestRunner: zeppelin at %s to %s (for %s)"],
+    tram = L["QuestRunner: tram at %s to %s (for %s)"] }
+local RIDE_TO = { boat = L["boat to %s"], zeppelin = L["zeppelin to %s"], tram = L["tram to %s"] }
+
 local function legTitle(leg, label)
     local landing = ns.Flights.InFlightTo()
     if landing then
@@ -82,8 +86,7 @@ local function legTitle(leg, label)
     if t and t.kind == "flight" then
         return L["QuestRunner: fly %s to %s (for %s)"]:format(t.from.name, t.to.name, leg.stop.name)
     elseif t then
-        return (t.kind == "zeppelin" and L["QuestRunner: zeppelin at %s to %s (for %s)"] or L["QuestRunner: boat at %s to %s (for %s)"])
-            :format(t.from.name, t.to.name, leg.stop.name)
+        return RIDE_TITLE[t.kind]:format(t.from.name, t.to.name, leg.stop.name)
     end
     if leg.stop.kind == "objective" then
         return ("QuestRunner: %s (%s)"):format(label, leg.stop.quest.title)
@@ -154,7 +157,7 @@ local function hijackUpdate(_, dt)
     hijackElapsed = hijackElapsed + dt
     if hijackElapsed < 0.04 then return end
     hijackElapsed = 0
-    local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+    local px, py, pinst = ns.Flights.PlayerPosition()
     local ax, ay, along
     if px and hijackTarget and not othersTarget() then ax, ay, along = aimFor(hijackTarget, px, py, pinst) end
     if not ax then
@@ -270,7 +273,7 @@ local function createArrow()
         local leg = ns.Route.Next()
         if not leg then self:Hide(); return end
         local c = ns.Legs.NavPoint(leg)
-        local px, py, pinst = ns.HBD:GetPlayerWorldPosition()
+        local px, py, pinst = ns.Flights.PlayerPosition()
         if not px then
             self.arrow:Hide()
             self.dist:SetText(L["position unavailable here"])
@@ -313,7 +316,7 @@ local function arrowTitle(leg)
     if t and t.kind == "flight" then
         return lines(L["Flight master: %s"]:format(t.from.name), "flight", L["fly to %s"]:format(t.to.name))
     elseif t then
-        return lines(t.from.name, "boat", (t.kind == "zeppelin" and L["zeppelin to %s"] or L["boat to %s"]):format(t.to.name))
+        return lines(t.from.name, "boat", RIDE_TO[t.kind]:format(t.to.name))
     elseif st.kind == "objective" then
         local _, label = ns.Legs.NavTarget(leg)
         return lines(label, "objective", st.quest.title)
@@ -329,6 +332,7 @@ function Nav.Refresh()
     local S = ns.Settings
     local leg = ns.Route.Next()
     local wanted = leg and S:On("arrow") and not UnitIsDeadOrGhost("player")
+        and not ns.Flights.InTram() -- nothing there to point at
     if wanted and useTomTom() then
         if arrowFrame then arrowFrame:Hide() end
         setTomTom(leg)
