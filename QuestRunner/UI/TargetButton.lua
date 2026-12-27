@@ -34,7 +34,7 @@ function TargetButton.Update()
             -- fm and fmId are nil until the flight masters have been read from Questie
             currentName, currentId = leg.transit.from.fm, leg.transit.from.fmId
         elseif leg.transit then
-            currentName = nil -- boats, zeppelins and the tram: nobody to target
+            currentName = nil -- boats, zeppelins, the tram and portals: nobody to target
         elseif leg.stop.kind == "objective" then
             if not leg.cand.isObject then -- the mob most common in the area
                 currentName, currentId = leg.cand.name, leg.cand.id

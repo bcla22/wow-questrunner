@@ -44,7 +44,7 @@ flowchart LR
    looks them up. In "along the way" mode it picks which quests join by cheapest insertion into
    the turn-in-only route.
 4. **[`Core/Flights.lua`](../QuestRunner/Core/Flights.lua)** builds the travel network from
-   known flight points, the Deeprun Tram and the boats and zeppelins your faction can use (each sailing is one-way;
+   known flight points, the Deeprun Tram, the Darnassus portal and the boats and zeppelins your faction can use (each sailing is one-way;
    a loop's legs chain into trips that stay aboard past a dock). It precomputes the
    fastest time between every pair of network nodes, and returns a `cost(a, b)` function in
    seconds plus an `explain(a, b)` that lists the steps. Walks are straight lines times the
@@ -172,8 +172,8 @@ route (what was handed in or picked up is crossed off). The plan waits until `GO
 emptied this way doesn't end the run: its totals carry on until that plan finds nothing left.
 
 A 2-second ticker also re-plans after changing continent, after 5 seconds in another zone with
-`currentZoneOnly` on (`ZONE_SETTLE`; until then every plan keeps to the old zone), at the far end of a boat or zeppelin
-crossing, on coming out of the Deeprun Tram (whose own map gives no position to plan from:
+`currentZoneOnly` on (`ZONE_SETTLE`; until then every plan keeps to the old zone), at the far end of a boat, zeppelin
+or portal crossing, on coming out of the Deeprun Tram (whose own map gives no position to plan from:
 `Flights.PlayerPosition` returns nil there), and on leaving an objective area unfinished (more than 250 yards past its edge). Each
 plan records a reason (`r.reason`) that `/qr debug` prints.
 

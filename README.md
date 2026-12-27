@@ -29,7 +29,7 @@ your maps, guides you stop by stop, and turns the quests in when you reach the N
   route every open quest, or turn-ins only. It re-plans as you go: when a quest becomes ready, you
   accept one, you land from a flight, and so on.
 - **Counts every way to travel.** Each leg is priced in seconds: running, flight paths (several
-  hops if needed), boats and zeppelins, the Deeprun Tram, and your hearthstone when it saves time. With
+  hops if needed), boats and zeppelins, the Deeprun Tram, the Darnassus portal, and your hearthstone when it saves time. With
   [Shortest Path Forever](https://www.curseforge.com/projects/1708599) installed, walks are
   measured around mountains and walls instead of in straight lines.
 - **Shows you the way.** Numbered pins and a route line on the world map (OpenMap's stitched map

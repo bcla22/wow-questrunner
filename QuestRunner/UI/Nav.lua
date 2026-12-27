@@ -74,8 +74,9 @@ local function watchArrowTarget()
 end
 
 local RIDE_TITLE = { boat = L["QuestRunner: boat at %s to %s (for %s)"], zeppelin = L["QuestRunner: zeppelin at %s to %s (for %s)"],
-    tram = L["QuestRunner: tram at %s to %s (for %s)"] }
-local RIDE_TO = { boat = L["boat to %s"], zeppelin = L["zeppelin to %s"], tram = L["tram to %s"] }
+    tram = L["QuestRunner: tram at %s to %s (for %s)"], portal = L["QuestRunner: portal at %s to %s (for %s)"] }
+local RIDE_TO = { boat = L["boat to %s"], zeppelin = L["zeppelin to %s"], tram = L["tram to %s"],
+    portal = L["portal to %s"] }
 
 local function legTitle(leg, label)
     local landing = ns.Flights.InFlightTo()

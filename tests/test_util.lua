@@ -228,6 +228,7 @@ end
 eq(Util.RideText("flight", "A", "B"), "Fly A to B", "a flight")
 eq(Util.RideText("zeppelin", "A", "B"), "Take the zeppelin at A to B", "a zeppelin")
 eq(Util.RideText("tram", "A", "B"), "Take the tram at A to B", "the tram")
+eq(Util.RideText("portal", "A", "B"), "Take the portal at A to B", "a portal")
 eq(Util.RideText("boat", "A", nil), "Take the boat at A to ?", "a boat to nowhere known")
 
 eq(Util.MobXP(30, 30), 195, "same level: level x 5 + 45")

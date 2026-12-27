@@ -29,6 +29,9 @@ NEUTRAL_SAILINGS = {"Booty Bay - Ratchet", "Steamwheedle Port - Powderfuse Port"
 # OpenMap has no Deeprun Tram ride, so it is written here: the way in from each city, as
 # (continent, north, west) in game world yards. Both ends are in Alliance cities.
 TRAM = ("Deeprun Tram", (0, -4840, -1330), (0, -8346, 514))  # Ironforge, Stormwind
+# Nor the portal between the beach at Teldrassil's foot and the treetop. Same shape, plus the uiMapID
+# that names an end (None: the nearest flight point does). Anyone can use it.
+PORTAL = ("Rut'theran - Darnassus", (1, 8799, 970), None, (1, 9947, 2630), 1457)
 
 
 # ---------------------------------------------------------------- Lua data parser
@@ -195,7 +198,7 @@ def build_flights(src=OPENMAP_FLIGHTS, out_dir=DATA):
 
 
 def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
-    """OpenMap's boat and zeppelin legs, and the Deeprun Tram -> Data/Transports.lua.
+    """OpenMap's boat and zeppelin legs, the Deeprun Tram and the Darnassus portal -> Data/Transports.lua.
 
     Reads Places.lua's `transports`: one row per direction a boat or zeppelin sails, dock to dock.
     Most routes sail both ways, but some are one-way loops (Menethil -> Southshore -> Auberdine ->
@@ -211,23 +214,27 @@ def build_transports(src=OPENMAP_PLACES, out_dir=DATA):
     legs = [as_list(leg) for leg in as_list(LuaParser(text[start:]).value())]
     name, a, b = TRAM
     legs += [["tram", name, *a, *b], ["tram", name, *b, *a]]
-    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports) and TRAM in the script"),
-             "-- { kind, name, faction (1 A, 2 H, 3 both), contFrom, xFrom, yFrom, contTo, xTo, yTo } (HereBeDragons world yards)",
+    name, a, map_a, b, map_b = PORTAL
+    legs += [["portal", name, *a, *b, map_a, map_b], ["portal", name, *b, *a, map_b, map_a]]
+    lines = [HEADER.format(src="OpenMap's Data/Forever/Places.lua (transports) and TRAM and PORTAL in the script"),
+             "-- { kind, name, faction (1 A, 2 H, 3 both), contFrom, xFrom, yFrom, contTo, xTo, yTo, mapFrom?, mapTo? } (HereBeDragons world yards)",
+             "-- mapFrom, mapTo: the uiMapID an end is named after, where the nearest flight point is the wrong name.",
              "-- One row per direction sailed: a route that sails both ways has two rows, a loop one per leg.",
              "local _, ns = ...", "ns.Data = ns.Data or {}", "ns.Data.transports = {"]
     kept = 0
     for leg in legs:
         kind, name, ca, ax, ay, cb, bx, by = leg[:8]
-        if kind not in ("boat", "zeppelin", "tram") or ca not in (0, 1) or cb not in (0, 1):
+        if kind not in ("boat", "zeppelin", "tram", "portal") or ca not in (0, 1) or cb not in (0, 1):
             continue
-        faction = 2 if kind == "zeppelin" else (3 if name in NEUTRAL_SAILINGS else 1)
+        faction = 2 if kind == "zeppelin" else (3 if kind == "portal" or name in NEUTRAL_SAILINGS else 1)
+        maps = "".join("," + (str(m) if m else "nil") for m in leg[8:10]) if kind == "portal" else ""
         # game order (north, west) -> HereBeDragons (x = west, y = north)
         lines.append(f"    {{{lua_str(kind)},{lua_str(name)},{faction},{ca},{lua_num(round(float(ay)))},{lua_num(round(float(ax)))},"
-                     f"{cb},{lua_num(round(float(by)))},{lua_num(round(float(bx)))}}},")
+                     f"{cb},{lua_num(round(float(by)))},{lua_num(round(float(bx)))}{maps}}},")
         kept += 1
     lines += ["}", ""]
     (out_dir / "Transports.lua").write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    print(f"transports: {kept} boat, zeppelin and tram legs from {src.name} and TRAM -> Data/Transports.lua")
+    print(f"transports: {kept} boat, zeppelin, tram and portal legs from {src.name}, TRAM and PORTAL -> Data/Transports.lua")
     return 0
 
 

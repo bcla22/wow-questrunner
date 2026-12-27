@@ -316,7 +316,7 @@ local function collect(route)
             queued[ko] = true
             local near, list, listed = {}, {}, {}
             for _, p in ipairs(spots) do
-                local d = p.inst == o.inst and straight(o, p)
+                local d = p.inst == o.inst and not ns.Flights.NoWalk(o, p) and straight(o, p)
                 if d and d <= REACH then near[#near + 1] = { p = p, d = d } end
             end
             table.sort(near, function(a, b) return a.d < b.d end)
