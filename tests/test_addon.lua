@@ -303,6 +303,11 @@ local function trackerTexts()
     end
     return table.concat(out, "\n")
 end
+local function tooltip(leg, index)
+    G.GameTooltip._lines = {}
+    ns.UICommon.LegTooltip(G.GameTooltip, leg, index or 1)
+    return table.concat(G.GameTooltip._lines, "\n")
+end
 local function stopRows()
     local n = 0
     for _, w in ipairs(H.frames) do
@@ -2974,6 +2979,31 @@ do
     local goNext = false
     for _, it in ipairs(ns.Menu.StopItems(entLeg, 2)) do if it.text == "Go here next" then goNext = true end end
     check(not goNext, "an entrance can't be made the next stop")
+    -- Which entrance, and turn-ins inside a dungeon that may not need the trip.
+    local function legLines(stop)
+        stop.quests = stop.quests or { { questID = 1, title = "Far Bowl" } }
+        return tooltip({ stop = stop, cand = stop.cands[1], cost = 60 }, 2)
+    end
+    local function door(kind, mx, dungeon)
+        return { kind = kind, id = 1, name = "Bowl", map = 1429, mx = mx, my = 0.5, x = 0, y = 0, inst = 0, dungeon = dungeon }
+    end
+    local function turnIn(...) return { kind = "turnin", key = "x", name = "Bowl", cands = { ... } } end
+    local ent = legLines(entLeg.stop)
+    check(not ent:find("entrances", 1, true), "one entrance: nothing to choose from: " .. ent)
+    ent = legLines({ kind = "entrance", key = "g1", name = "Two Doors", quests = {},
+        cands = { door("entrance", 0.2), door("entrance", 0.7) } })
+    check(ent:find("It has 2 entrances", 1, true), "an entrance stop says there were two: " .. ent)
+    local HINT = "Check the quest text"
+    ent = legLines(turnIn(door("object", 0.2, true), door("object", 0.7, true), door("object", 0.7, true)))
+    check(ent:find("Inside a dungeon with 2 entrances", 1, true) and ent:find(HINT, 1, true),
+        "an object in a dungeon: its entrances counted once each, and the hint: " .. ent)
+    ent = legLines(turnIn(door("npc", 0.2, true)))
+    check(ent:find("Inside a dungeon: the route", 1, true) and not ent:find(HINT, 1, true), "an NPC there gets no hint: " .. ent)
+    ent = legLines(turnIn(door("object", 0.2, true), door("object", 0.7)))
+    check(ent:find("Inside a dungeon: the route", 1, true) and not ent:find(HINT, 1, true),
+        "nor does an object also found outside: " .. ent)
+    ent = legLines(turnIn(door("object", 0.2)))
+    check(not ent:find("dungeon", 1, true) and not ent:find(HINT, 1, true), "nor one outside: " .. ent)
     -- A battleground, or a dungeon you aren't preparing for, doesn't end the goal.
     G.IsInInstance = function() return true, "pvp" end
     G.GetInstanceInfo = function() return "Warsong Gulch", "pvp", 1, "", 10, 0, false, 489 end
@@ -3854,11 +3884,6 @@ do
     end
     local function leftReason(id)
         for _, l in ipairs(Route.current.objLeft or {}) do if l.quest.questID == id then return l.reason end end
-    end
-    local function tooltip(leg)
-        G.GameTooltip._lines = {}
-        ns.UICommon.LegTooltip(G.GameTooltip, leg, 1)
-        return table.concat(G.GameTooltip._lines or {}, "\n")
     end
     local function replan()
         QL.ClearRewardCache()

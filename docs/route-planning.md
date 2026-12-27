@@ -111,7 +111,12 @@ under the stop instead.
   another continent".
 - **Include finishers inside dungeons** (`includeDungeons`, default on): a finisher who stands
   inside a dungeon is routed to the dungeon's entrance. The stop's tooltip says "Inside a
-  dungeon: the route goes to the entrance."
+  dungeon: the route goes to the entrance." If you turn in at an object rather than an NPC, it also
+  suggests checking the quest text: some of these objects appear when you use a quest item, so you
+  may not need to go to the dungeon at all.
+- **Dungeons with several entrances:** the route goes to the quickest one to reach, and the stop's
+  tooltip says how many there are. They can lead to different parts of the dungeon: Uldaman has a
+  back door, for example.
 
 ## Only the zone you're in
 

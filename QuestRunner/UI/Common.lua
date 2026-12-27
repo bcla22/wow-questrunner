@@ -227,6 +227,29 @@ local function becauseDungeon(tt, st)
     because(tt, L["In the route because you are preparing for %s."]:format(st.goal or L["a dungeon"]))
 end
 
+-- How many different places a stop's candidates are, and whether all of them are dungeon entrances.
+local function countPlaces(cands)
+    local seen, count, allDungeon = {}, 0, true
+    for _, c in ipairs(cands or {}) do
+        local key = ("%s:%s:%s"):format(c.map, c.mx, c.my)
+        if not seen[key] then seen[key], count = true, count + 1 end
+        if not c.dungeon then allDungeon = false end
+    end
+    return count, allDungeon
+end
+
+local function dungeonLines(tt, leg)
+    if not leg.cand.dungeon then return end
+    local count, allDungeon = countPlaces(leg.stop.cands)
+    add(tt, (allDungeon and count > 1) and L["Inside a dungeon with %d entrances: the route goes to the quickest one to reach."]:format(count)
+        or L["Inside a dungeon: the route goes to the entrance."], 0.7, 0.7, 0.7)
+    -- Some of these objects are made by a quest item, wherever you use it (Talvash's Scrying Bowl).
+    -- Questie doesn't say which, so this can only be a hint.
+    if allDungeon and leg.cand.kind == "object" then
+        add(tt, L["Check the quest text: you may be able to turn this in from anywhere, with a quest item."], unpack(COLOR.goal))
+    end
+end
+
 ---@param opts table? { clickable = bool (shows the click hints) }
 function Common.LegTooltip(tt, leg, index, opts)
     local st = leg.stop
@@ -267,6 +290,10 @@ function Common.LegTooltip(tt, leg, index, opts)
     elseif st.kind == "entrance" then
         tt:AddLine(L["%d. Entrance of %s"]:format(index, st.name))
         add(tt, L["The last stop while you prepare for this dungeon. Reach it once everything is picked up."], 0.8, 0.8, 0.8)
+        -- They can lead to different parts of the dungeon (Uldaman's back door), so say there was a choice.
+        if #st.cands > 1 then
+            add(tt, L["It has %d entrances: the route goes to the quickest one to reach."]:format(#st.cands), 0.7, 0.7, 0.7)
+        end
     else
         local pick = Common.SinglePickup(st)
         tt:AddLine(("%d. %s"):format(index, (single and single.title) or (pick and L["Pick up: %s"]:format(pick.title)) or st.name))
@@ -282,7 +309,7 @@ function Common.LegTooltip(tt, leg, index, opts)
         if st.goal or not st.zoneGoal then becauseDungeon(tt, st) end
         if st.zoneGoal then becauseZone(tt, st) end
     end
-    if leg.cand.dungeon then add(tt, L["Inside a dungeon: the route goes to the entrance."], 0.7, 0.7, 0.7) end
+    dungeonLines(tt, leg)
     if leg.viaHearth then
         add(tt, leg.hearthSaves and L["Use your hearthstone before this stop, it saves about %s."]:format(U.Duration(leg.hearthSaves))
             or L["Use your hearthstone before this stop."], unpack(COLOR.hearth))
