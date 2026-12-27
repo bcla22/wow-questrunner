@@ -1709,6 +1709,82 @@ do
     noErrors("riding the tram")
 end
 
+-- A hearth before a tram ride: every display says to hearth, none points at the tram far away.
+do
+    local transports, player, DB = ns.Data.transports, H.player, G.QuestRunnerCharDB
+    local target
+    for _, leg in ipairs(Route.current.legs) do if leg.cand.inst == 0 then target = leg end end
+    local c = target.cand
+    local from, to = { x = c.x + 20000, y = c.y }, { x = c.x + 10, y = c.y }
+    ns.Data.transports = { { "tram", "Deeprun Tram", 1, 0, from.x, from.y, 0, to.x, to.y } }
+    H.player = { x = c.x + 40000, y = c.y, inst = 0 }
+    DB.hearth = { bind = "Goldshire", x = from.x + 600, y = from.y, inst = 0, version = 2 }
+    local waypoints, onTarget = 0, nil
+    G.TomTom = {
+        AddWaypoint = function() waypoints = waypoints + 1; return {} end,
+        RemoveWaypoint = function() waypoints = waypoints - 1 end,
+        RegisterCallback = function(_, _, fn) onTarget = fn end,
+    }
+    ns.Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(2)
+    Route.SetNext(target.stop.key)
+    H.Advance(2)
+    local leg = Route.Next()
+    if check(leg.viaHearth and leg.transit and leg.transit.kind == "tram", "the leg goes by hearth, then tram") then
+        local texts = trackerTexts()
+        check(texts:find("a%. [^\n]*Hearth to Goldshire"), "the hearth is the first step: " .. texts)
+        check(texts:find("b%. Walk to ") and texts:find("c%. [^\n]*Tram: "), "the walk and the tram follow it")
+        local arrow = G.QuestRunnerArrow
+        check(waypoints == 0, "no TomTom waypoint before the hearth")
+        check(arrow and arrow:IsShown() and arrow.title._text:find("^Hearth to Goldshire"), "the built-in frame says to hearth")
+        check(arrow.dist._text == "use your hearthstone" and arrow.arrow._texture == ns.UICommon.HEARTH_ICON, "with the hearthstone, not an arrow")
+        local away = H.player
+        H.player = { x = c.x, y = c.y, inst = 0 }
+        H.Advance(0.5)
+        check(Route.Next() == leg and arrow.dist._text ~= "use your hearthstone" and not arrow.title._text:find("Hearth to", 1, true),
+            "at the stop without hearthing, the frame no longer says to hearth: " .. arrow.title._text)
+        H.player = away
+        H.Advance(0.5)
+        check(arrow.dist._text == "use your hearthstone" and arrow.title._text:find("^Hearth to"), "and says it again away from it")
+        S:Set("autoPlan", false)
+        local pick = Route.current.fixedFirstKey
+        check(pick == target.stop.key, "the stop was picked to go to first")
+        onTarget("ArrowTargetChanged", { title = "the player's own" })
+        H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-8", 8690)
+        H.itemCooldown = { H.now, 3600 }
+        H.player = { x = from.x + 600, y = from.y, inst = 0 }
+        H.Advance(3)
+        leg = Route.Next()
+        check(not leg.viaHearth and leg.transit and leg.transit.kind == "tram", "after the hearth, the tram is next, even with autoPlan off")
+        check(Route.current.fixedFirstKey == pick and leg.stop.key == pick, "and the stop picked to go to first is still first")
+        check(waypoints == 0 and not arrow:IsShown(), "a waypoint the player set before hearthing keeps TomTom's arrow")
+        onTarget("ArrowTargetChanged", nil)
+        H.Advance(0.1)
+        check(waypoints == 1 and not arrow:IsShown(), "and once it's gone, TomTom's arrow points at the tram")
+        -- Hearthing before the route's hearth comes up: that later leg can't use it any more.
+        Route.current.legs[#Route.current.legs].viaHearth = true
+        local at = Route.current.plannedAt
+        H.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-9", 8690)
+        H.Advance(1)
+        H.player = { x = from.x + 300, y = from.y, inst = 0 }
+        H.Advance(3)
+        check(Route.current.plannedAt > at and Route.current.reason == "hearth used", "a hearth used early plans again, even with autoPlan off")
+        S:Set("autoPlan", true)
+        S:Set("arrowSource", "builtin")
+        H.Advance(0.5)
+        check(arrow:IsShown() and arrow.arrow._texture ~= ns.UICommon.HEARTH_ICON, "the built-in arrow is an arrow again")
+        S:Set("arrowSource", "tomtom")
+    end
+    G.TomTom, DB.hearth, H.itemCooldown = nil, nil, { 0, 0 }
+    ns.Data.transports, H.player = transports, player
+    ns.Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(3)
+    ns.Alerts.Reset()
+    noErrors("a hearth before the tram")
+end
+
 -- Up through the Darnassus portal: shown on the way, planned again on the far side.
 do
     local transports, player = ns.Data.transports, H.player

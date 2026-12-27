@@ -575,21 +575,25 @@ local function addTravel(leg, i)
         addRow("quest", C.TRAVEL_ICON.flight .. L["Flying to %s"]:format(place(landing)), unpack(COLOR.flight))
         return
     end
-    local steps = leg.steps
-    if not steps then return end
-    local count = 0
+    local steps = leg.steps or {}
+    local count = leg.viaHearth and 1 or 0
     for _, step in ipairs(steps) do
         if hasRow(step) then count = count + 1 end
     end
     local n = 0
+    local function letter()
+        n = n + 1
+        return count > 1 and (string.char(96 + n) .. ". ") or ""
+    end
+    if leg.viaHearth then
+        addRow("quest", letter() .. C.TRAVEL_ICON.hearth .. C.HearthText(), unpack(COLOR.hearth))
+    end
     for _, step in ipairs(steps) do
         local k = step.kind
         if hasRow(step) then
-            n = n + 1
-            local letter = count > 1 and (string.char(96 + n) .. ". ") or ""
             local text = k == "walk" and L["Walk to %s"]:format(place(step.to))
                 or C.TRAVEL_ICON[k] .. RIDE_TEXT[k]:format(place(step.from), place(step.to))
-            addRow("quest", letter .. text, unpack(COLOR.flight))
+            addRow("quest", letter() .. text, unpack(COLOR.flight))
             if step.via then addRow("quest", L["Stay aboard at %s."]:format(place(step.via)), unpack(COLOR.flight)) end
         end
     end
@@ -621,7 +625,8 @@ local function addStops(view)
         local row = addRow("stop", ("%d. %s%s"):format(i, leg.viaHearth and HEARTH_TAG or "", stopLabel(leg.stop, view)),
             unpack(stopColor(leg.stop, i)))
         row.leg, row.index = leg, i
-        row.point = (i == 1) and ns.Legs.NavPoint(leg) or leg.cand
+        row.point = leg.cand
+        if i == 1 then row.point = ns.Legs.NavPoint(leg) end -- nil before a hearth: the time is shown
         if S:Get("trackerDistance") then row.dist:SetText(measureText(row)) end
         addTravel(leg, i)
         if view.showQuests then addStopQuests(leg) end

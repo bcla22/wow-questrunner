@@ -27,12 +27,14 @@ local function atlasIcon(atlas, file)
     end
     return ("|T%s:12:12:0:0|t "):format(file)
 end
+Common.HEARTH_ICON = "Interface\\Icons\\INV_Misc_Rune_01"
 Common.TRAVEL_ICON = {
     flight = "|TInterface\\TaxiFrame\\UI-Taxi-Icon-Green:12:12:0:0|t ",
     boat = atlasIcon("Ships_CargoShip-Map", "Interface\\Icons\\INV_Misc_Spyglass_02"),
     zeppelin = atlasIcon("vehicle-air-horde", "Interface\\Vehicles\\SeatIndicator\\Vehicle-HordeZeppelin"),
     tram = "|TInterface\\Icons\\INV_Misc_Gear_01:12:12:0:0|t ",
     portal = "|TInterface\\Icons\\Spell_Arcane_PortalDarnassus:12:12:0:0|t ",
+    hearth = "|T" .. Common.HEARTH_ICON .. ":12:12:0:0|t ",
 }
 
 ---The numbered dot of a stop, as frame.tex and frame.text.
@@ -123,13 +125,21 @@ function Common.SingleTurnIn(stop)
     return stop.kind ~= "objective" and #stop.quests == 1 and stop.quests[1] or nil
 end
 
+local function hearthName()
+    return GetBindLocation and GetBindLocation() or L["your inn"]
+end
+
+function Common.HearthText()
+    return L["Hearth to %s"]:format(hearthName())
+end
+
 function Common.ActionText(leg)
     if not leg then return "" end
     local st = leg.stop
     local landing = ns.Flights.InFlightTo()
     local a = {
         name = st.name, isObject = st.isObject, viaHearth = leg.viaHearth,
-        hearthName = GetBindLocation and GetBindLocation() or nil,
+        hearthName = hearthName(),
         flyingTo = landing and landing.name or nil,
         arrived = Common.Arrived(leg),
         quests = #st.quests, pickups = st.pickups and #st.pickups or 0,

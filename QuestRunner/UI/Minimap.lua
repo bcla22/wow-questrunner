@@ -81,21 +81,21 @@ function MinimapUI.Refresh()
         end
     end
     for i, leg in ipairs(route.legs) do
-        if i == 1 or showPins then
+        -- Before a hearth nothing here leads the way: no line, and no pin kept on the edge.
+        local lead = i == 1 and ns.Legs.NavPoint(leg) or nil
+        if lead or showPins then
             local pin = pins:Get()
             pin.index, pin.leg = i, leg
             pin.text:SetText(i)
             if i == 1 then pin.tex:SetVertexColor(unpack(COLOR.go))
             elseif leg.stop.kind == "objective" then pin.tex:SetVertexColor(unpack(COLOR.objective))
             else pin.tex:SetVertexColor(r, g, b) end
-            local c = (i == 1) and ns.Legs.NavPoint(leg) or leg.cand
-            Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, i == 1)
-            if i == 1 then
-                nextPin, nextTarget = pin, c
-                -- With only the line enabled, keep the next-stop pin as an invisible anchor.
-                nextAlpha = showPins and 1 or 0
-                pin:SetAlpha(nextAlpha)
-            end
+            local c = lead or leg.cand
+            Pins:AddMinimapIconWorld(REF, pin, c.inst, c.x, c.y, lead ~= nil)
+            -- With only the line enabled, keep the next-stop pin as an invisible anchor.
+            local alpha = showPins and 1 or 0
+            pin:SetAlpha(alpha)
+            if lead then nextPin, nextTarget, nextAlpha = pin, lead, alpha end
         end
     end
     if lineFrame and nextPin and showLine then lineFrame:Show() end

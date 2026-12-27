@@ -12,6 +12,10 @@ An arrow points to where you should head next: the next stop, or the flight mast
 next leg is a flight, boat, zeppelin, tram or portal. While you're flying, it points to where you'll land.
 It's hidden inside the Deeprun Tram.
 
+When the next step is your hearthstone, there is nowhere to head yet: QuestRunner's own arrow frame
+shows the hearthstone and "Hearth to Stormwind City" instead, also when you use TomTom's arrow. The
+arrow comes back once you've arrived.
+
 While you're dead the arrow steps aside, so that whatever guides you to your corpse (TomTom's
 corpse arrow, Shortest Path Forever's corpse run) has it to itself. It returns when you're alive
 again.

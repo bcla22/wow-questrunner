@@ -931,7 +931,16 @@ end)
 
 ns.On("HEARTH_USED", function()
     followZone = true
-    if S:Get("enabled") and S:Get("autoPlan") and Route.current then Route.Plan("hearth used") end
+    local r = Route.current
+    if not S:Get("enabled") or not r then return end
+    -- A route that counted on the hearth, now or later, is planned again even with autoPlan off: with the
+    -- hearthstone on cooldown it can't be followed.
+    local replan = S:Get("autoPlan")
+    for _, leg in ipairs(r.legs) do replan = replan or leg.viaHearth end
+    if not replan then return end
+    -- A stop picked to go to first stays first when the hearth was the way to it.
+    local leg = Route.Next()
+    Route.Plan("hearth used", { fixedFirstKey = leg and leg.viaHearth and r.fixedFirstKey or nil })
 end)
 
 ns.On("SETTING_CHANGED", function(key)
