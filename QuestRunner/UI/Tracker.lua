@@ -555,7 +555,7 @@ local function stopColor(st, i)
 end
 
 local RIDE_TEXT = { flight = L["Fly %s to %s"], boat = L["Boat: %s to %s"], zeppelin = L["Zeppelin: %s to %s"],
-    tram = L["Tram: %s to %s"] }
+    tram = L["Tram: %s to %s"], portal = L["Portal: %s to %s"] }
 local LONG_WALK = 500 -- yd: a walk to a flight point or dock this long gets its own travel row
 local function place(node) return ns.Flights.ShortName(node.name) end
 

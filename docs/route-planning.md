@@ -240,7 +240,7 @@ QuestRunner plans:
 - after each turn-in. With **Re-optimise after each turn-in** off, finished stops are dropped
   and the rest keep their order,
 - when an objective is finished, or a quest is ticked, unticked, abandoned or skipped,
-- when you change continent, step off a boat or zeppelin, leave the Deeprun Tram, land from a flight, or use your
+- when you change continent, step off a boat or zeppelin, come out of a portal, leave the Deeprun Tram, land from a flight, or use your
   hearthstone,
 - when you settle in another zone, with **Only stops in the zone you're in** on,
 - when you leave an objective's area without finishing it (it's weighed again from where you
@@ -269,7 +269,7 @@ can't go first.
 
 ## How travel is priced
 
-Every leg is priced in seconds: running, flights, boats and zeppelins, the Deeprun Tram, and the hearthstone. The
+Every leg is priced in seconds: running, flights, boats and zeppelins, the Deeprun Tram, the Darnassus portal, and the hearthstone. The
 route minimises total time, not distance. See [Travel](travel.md), and
 [How the solver works](route-solver.md) for the details.
 

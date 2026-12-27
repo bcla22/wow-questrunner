@@ -1298,6 +1298,55 @@ do
 end
 noErrors("the tram")
 
+-- The portal between Rut'theran Village (the beach) and Darnassus (the treetop), with the shipped rows.
+do
+    local rows, shipped = {}, {}
+    for _, f in ipairs(files) do
+        if f[1]:find("^Data.Transports%.lua$") then assert(loadstring(f[2]))("QuestRunner", shipped) end
+    end
+    for _, t in ipairs(shipped.Data.transports) do
+        if t[1] == "portal" or t[2] == "Rut'theran - Auberdine" then rows[#rows + 1] = t end
+    end
+    check(#rows == 4, "the portal is shipped both ways: " .. #rows)
+    local beachFM = { "Rut'theran Village, Teldrassil", 1, 841, 8643.6, 1, nil }
+    local shoreFM = { "Auberdine, Darkshore", 1, 557.7, 6341.4, 1, nil }
+    local beach, city = { inst = 1, x = 950, y = 8700 }, { inst = 1, x = 2400, y = 9900 }
+    local village, shore = { inst = 1, x = 960, y = 9850 }, { inst = 1, x = 560, y = 6400 }
+    for _, flights in ipairs({ { nodes = {}, edges = {} }, { nodes = { [27] = beachFM, [26] = shoreFM }, edges = { 27, 26, 2400, 26, 27, 2400 } } }) do
+        local how = next(flights.nodes) and " (flights known)" or " (no flights known)"
+        local over = next(flights.nodes) and "flight" or "boat"
+        withTravel(flights, rows, function()
+            for _, speed in ipairs({ "run", "epic" }) do
+                S:Set("travelSpeed", speed)
+                for name, top in pairs({ ["the city"] = city, ["a village on the treetop"] = village }) do
+                    local up, down = rides(beach, top), rides(top, beach)
+                    check(up == "portal", "beach to " .. name .. how .. ": " .. up)
+                    check(down == "portal", name .. " to the beach" .. how .. ": " .. down)
+                end
+                check(rides(village, city) == "", "on the treetop you walk" .. how)
+            end
+            S:Set("travelSpeed", "run")
+            check(rides(shore, village) == over .. " portal", "from the mainland" .. how .. ": " .. rides(shore, village))
+            check(rides(village, shore) == "portal " .. over, "to the mainland" .. how .. ": " .. rides(village, shore))
+            local cost, explain = ns.Flights.MakeCost(99999)
+            local foot, top = { inst = 1, x = 970, y = 8799 }, { inst = 1, x = 2630, y = 9947 }
+            check(math.abs(cost(foot, top) - ns.Flights.PORTAL) < 0.01, "end to end is the portal's own time" .. how .. ": " .. cost(foot, top))
+            for _, step in ipairs(explain(beach, city)) do
+                if step.kind == "portal" then
+                    check(step.to.name == "Darnassus", "the top end is named after the city: " .. step.to.name)
+                    if next(flights.nodes) then check(step.from.name == "Rut'theran Village", "and the beach after its flight point: " .. step.from.name) end
+                end
+            end
+            check(ns.Flights.PlannedWalk(beach, village) == math.huge, "no walk up the tree" .. how)
+        end)
+    end
+    withTravel({ nodes = {}, edges = {} }, {}, function()
+        ns.Flights.Invalidate()
+        check(ns.Flights.MakeCost(99999)(beach, city) == 99999, "with no portal there is no way up")
+    end)
+end
+noErrors("the portal to Darnassus")
+
 local function inNetwork(network, id)
     for _, n in ipairs(network.nodes) do if n.id == id then return true end end
     return false
@@ -1651,6 +1700,41 @@ do
     H.Advance(3)
     ns.Alerts.Reset()
     noErrors("riding the tram")
+end
+
+-- Up through the Darnassus portal: shown on the way, planned again on the far side.
+do
+    local transports, player = ns.Data.transports, H.player
+    local target
+    for _, leg in ipairs(Route.current.legs) do if leg.cand.inst == 0 then target = leg end end
+    local c = target.cand
+    -- Only the treetop bars a walk, so the stop is reached by a portal from far off instead.
+    local from, to = { x = c.x + 20000, y = c.y }, { x = c.x + 10, y = c.y }
+    ns.Data.transports = { { "portal", "Portal", 3, 0, from.x, from.y, 0, to.x, to.y, nil, 1457 } }
+    H.player = { x = from.x + 100, y = from.y, inst = 0 }
+    ns.Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(2)
+    Route.SetNext(target.stop.key)
+    H.Advance(2)
+    local leg = Route.Next()
+    if check(leg.transit and leg.transit.kind == "portal", "the leg goes by portal") then
+        check(trackerTexts():find("Portal: ", 1, true), "the tracker has a row for the portal")
+        check(ns.UICommon.ActionText(leg):find("^Take the portal at .* to Darnassus"), "the action line sends you to it")
+        check(ns.Legs.NavPoint(leg) == leg.transit.from, "the arrow points at it")
+        H.player = { x = to.x + 5, y = to.y, inst = 0 }
+        H.Advance(3)
+        check(Route.current.reason == "crossed by portal", "coming out plans again: " .. Route.current.reason)
+        check(not Route.Next().transit, "and walks on from there")
+        check(Route.current.fixedFirstKey == target.stop.key and Route.Next().stop.key == target.stop.key,
+            "the stop picked to go to first stays first")
+    end
+    ns.Data.transports, H.player = transports, player
+    ns.Flights.Invalidate()
+    Route.Plan("test")
+    H.Advance(3)
+    ns.Alerts.Reset()
+    noErrors("the portal ride")
 end
 
 -- Arrival alert -------------------------------------------------------------------------------

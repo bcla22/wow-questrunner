@@ -12,7 +12,7 @@ database in game (`QuestRunner/Core/QuestData.lua`), so a Questie update is all 
 
 `build_data.py` copies the flight network (flight points and the routes between them) from
 OpenMap's `OpenMap/Data/Forever/FlightData.lua` into `Data/Flights.lua`, and the boat and zeppelin
-routes from `OpenMap/Data/Forever/Places.lua` into `Data/Transports.lua`, with the Deeprun Tram added (`TRAM` in the script). To refresh them,
+routes from `OpenMap/Data/Forever/Places.lua` into `Data/Transports.lua`, with the Deeprun Tram and the Darnassus portal added (`TRAM` and `PORTAL` in the script). To refresh them,
 e.g. after an OpenMap update, run:
 
 ```

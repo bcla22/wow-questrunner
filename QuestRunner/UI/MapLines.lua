@@ -27,7 +27,9 @@ local sincePlayer = 0
 local drawnX, drawnY, drawnInst -- where the player stood at the last drawing
 MapLines.stats = { lines = 0, pins = 0, skippedLegs = 0, draws = 0 }
 
-local RIDE_PIN = { boat = L["Boat: %s"], zeppelin = L["Zeppelin: %s"], tram = L["Tram: %s"] }
+local RIDE_PIN = { boat = L["Boat: %s"], zeppelin = L["Zeppelin: %s"], tram = L["Tram: %s"], portal = L["Portal: %s"] }
+local RIDE_PIN_TO = { tram = L["Ride to %s, on the way to %s"], portal = L["Go through to %s, on the way to %s"] }
+local RIDE_LETTER = { tram = "T", portal = "P" } -- else "B"
 
 local function pinOnEnter(self)
     local leg = self.leg
@@ -40,7 +42,7 @@ local function pinOnEnter(self)
             if st.from.fm then GameTooltip:AddLine(L["Flight master: %s"]:format(st.from.fm), 0.7, 0.7, 0.7) end
         else
             GameTooltip:AddLine(RIDE_PIN[st.kind]:format(st.from.name))
-            GameTooltip:AddLine((st.kind == "tram" and L["Ride to %s, on the way to %s"] or L["Sail to %s, on the way to %s"]):format(st.to.name, leg.stop.name), 1, 1, 1)
+            GameTooltip:AddLine((RIDE_PIN_TO[st.kind] or L["Sail to %s, on the way to %s"]):format(st.to.name, leg.stop.name), 1, 1, 1)
         end
     elseif self.isHearth then
         GameTooltip:AddLine(L["Hearthstone"])
@@ -205,10 +207,10 @@ local function putLine(ax, ay, bx, by, color, alpha, thick)
     MapLines.stats.lines = MapLines.stats.lines + 1
 end
 
--- kind: "walk", "objective" (a walk to one), "flight", "boat", "zeppelin" or "tram".
+-- kind: "walk", "objective" (a walk to one), "flight", "boat", "zeppelin", "tram" or "portal".
 local function segment(p1, p2, i, kind)
     local isFlight = kind == "flight"
-    local isBoat = kind == "boat" or kind == "zeppelin" or kind == "tram"
+    local isBoat = kind == "boat" or kind == "zeppelin" or kind == "tram" or kind == "portal"
     local x1, y1 = view.project(view.mapID, p1)
     local x2, y2 = view.project(view.mapID, p2)
     if not (x1 and x2) then
@@ -282,7 +284,7 @@ local function drawLegPins(leg, i, hearth, landing)
             if st.kind == "flight" then
                 pinAt(st.from, "F", i, leg, COLOR.flight, { step = st })
             elseif st.kind ~= "walk" then
-                pinAt(st.from, st.kind == "tram" and "T" or "B", i, leg, COLOR.boat, { step = st })
+                pinAt(st.from, RIDE_LETTER[st.kind] or "B", i, leg, COLOR.boat, { step = st })
             end
         end
     end

@@ -1,6 +1,6 @@
 -- The travel network and the planner's cost function. All costs are seconds: the cheapest of
--- running straight there, or any mix of flights, boats/zeppelins, the Deeprun Tram and running through
--- the network.
+-- running straight there, or any mix of flights, boats/zeppelins, the Deeprun Tram, portals and running
+-- through the network.
 -- Changing continent always takes a boat or zeppelin of your faction.
 local _, ns = ...
 local L = ns.L
@@ -17,11 +17,21 @@ Flights.CROSSING = 150      -- s: sailing between continents
 Flights.FERRY = 60          -- s: a short crossing on the same continent (Rut'theran, Feathermoon)
 Flights.TRAM_WAIT = 35       -- s: average wait for the Deeprun Tram, two trains half of a 143 s loop apart
 Flights.TRAM = 95            -- s: the 59 s ride, ~175 yd on foot inside and two loading screens
+Flights.PORTAL = 5           -- s: stepping through a portal and its loading screen
 Flights.LINKED_WALK = 2      -- x the straight-line guess: an unmeasured walk where you can also fly
 Flights.SLOWDOWN = 1.1       -- x a clear run, for measured walks: fights and detours, which a flight doesn't have
 Flights.TRAM_MAP = 369       -- the tram's own map, an instance id
 local ANCHOR = 500          -- yd: this close to a flight point, a walk is judged as one from there
 local NEAREST = 6           -- network points (flight points, docks) considered at each end of a leg
+
+-- Teldrassil's treetop: nobody walks between it and the beach at its foot (Rut'theran Village) or the
+-- mainland. North of this on Kalimdor there is only the treetop (yd: the beach ends near 8810, the
+-- treetop starts near 9070).
+local TREETOP_INST, TREETOP_NORTH = 1, 8940
+
+-- s, by kind of ride: the wait before it and each leg of it. Boats and zeppelins: WAIT, CROSSING, FERRY.
+local RIDE_WAIT = { tram = Flights.TRAM_WAIT, portal = 0 }
+local RIDE_TIME = { tram = Flights.TRAM, portal = Flights.PORTAL }
 
 local LEARNED = { CURRENT = true, REACHABLE = true, UNREACHABLE = true } -- as OpenMap reads them
 local WALK = { kind = "walk" } -- shared, read-only: how[i][j] for every walking pair in the network
@@ -183,6 +193,11 @@ end
 ---display only; the tooltips keep the full name.
 function Flights.ShortName(name) return name:match("^([^,]+)") or name end
 
+---True when there is no way on foot between two points on one continent, whatever a straight line says.
+function Flights.NoWalk(a, b)
+    return a.inst == TREETOP_INST and b.inst == TREETOP_INST and (a.y > TREETOP_NORTH) ~= (b.y > TREETOP_NORTH)
+end
+
 -- The nearest flight point within ANCHOR of p: its node index and the seconds to walk there.
 local function anchorOf(network, p)
     local a = network.anchors[p]
@@ -190,7 +205,7 @@ local function anchorOf(network, p)
         local best, bestD = nil, ANCHOR * ANCHOR
         for i = 1, network.nFlight do
             local n = network.nodes[i]
-            if n.inst == p.inst then
+            if n.inst == p.inst and not Flights.NoWalk(n, p) then
                 local dx, dy = n.x - p.x, n.y - p.y
                 local d = dx * dx + dy * dy
                 if d <= bestD then best, bestD = i, d end
@@ -207,7 +222,9 @@ end
 -- from near one flight point to near another takes at least the walk between those two, less the
 -- ends (the triangle inequality). The same goes for a walk measured from the flight point near
 -- either end, so what was measured where you landed still counts once you've moved off.
+-- math.huge where there is no way on foot.
 local function walkTime(network, a, b)
+    if Flights.NoWalk(a, b) then return huge end
     local t = ns.Walks.Time(a, b)
     if t then return t end
     t = Flights.WalkTime(a, b, network.gs)
@@ -222,7 +239,7 @@ local function walkTime(network, a, b)
     return t
 end
 
----What the planner counts for a walk between two points on one continent, in seconds.
+---What the planner counts for a walk between two points on one continent, in seconds (math.huge: no way on foot).
 function Flights.PlannedWalk(a, b) return walkTime(Flights.Network(), a, b) end
 
 ---Known flight points and your faction's docks, with the fastest time and next hop between every
@@ -247,7 +264,11 @@ function Flights.Network()
     end
     local nFlight = #nodes
 
-    local function dockName(kind, routeName, inst, x, y)
+    local function dockName(kind, routeName, inst, x, y, map)
+        if map then
+            local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+            return info and info.name or routeName
+        end
         local best, bestD
         for _, n in pairs(nodesData()) do
             if n[2] == inst then
@@ -256,6 +277,7 @@ function Flights.Network()
             end
         end
         if kind == "tram" then return L["%s tram station"]:format(best and Flights.ShortName(best) or routeName) end
+        if kind == "portal" then return best and Flights.ShortName(best) or routeName end
         -- No flight point nearby (within ~1200 yd): name it after the route instead.
         if not best or bestD > 1200 * 1200 then
             return (kind == "zeppelin" and L["%s zeppelin"] or L["%s boat"]):format(routeName)
@@ -264,12 +286,12 @@ function Flights.Network()
     end
     -- Docks are shared by position, so a route's legs meet at the same node.
     local docks = {}
-    local function dock(kind, routeName, inst, x, y)
+    local function dock(kind, routeName, inst, x, y, map)
         local key = inst .. ":" .. x .. ":" .. y
         local i = docks[key]
         if not i then
             i = #nodes + 1
-            nodes[i] = { kind = "dock", name = dockName(kind, routeName, inst, x, y), inst = inst, x = x, y = y }
+            nodes[i] = { kind = "dock", name = dockName(kind, routeName, inst, x, y, map), inst = inst, x = x, y = y }
             docks[key] = i
         end
         return i
@@ -280,7 +302,7 @@ function Flights.Network()
     for _, t in ipairs(ns.Data.transports or {}) do
         local kind, name, fac = t[1], t[2], t[3]
         if fac == 3 or fac == mine then
-            local a, b = dock(kind, name, t[4], t[5], t[6]), dock(kind, name, t[7], t[8], t[9])
+            local a, b = dock(kind, name, t[4], t[5], t[6], t[10]), dock(kind, name, t[7], t[8], t[9], t[11])
             local r = byName[name]
             if not r then
                 r = { kind = kind, starts = {}, onward = {} }
@@ -344,7 +366,7 @@ function Flights.Network()
             local b = nodes[j]
             if i == j then
                 T[i][j] = 0
-            elseif a.inst == b.inst then
+            elseif a.inst == b.inst and not Flights.NoWalk(a, b) then
                 T[i][j] = walkTime(built, a, b)
                 how[i][j] = WALK
             else
@@ -365,10 +387,10 @@ function Flights.Network()
     -- Menethil, so Menethil -> Auberdine goes by way of Southshore).
     for _, r in ipairs(routes) do
         for _, from in ipairs(r.starts) do
-            local at, to, via, time = from, r.onward[from], nil, r.kind == "tram" and Flights.TRAM_WAIT or Flights.WAIT
+            local at, to, via, time = from, r.onward[from], nil, RIDE_WAIT[r.kind] or Flights.WAIT
             local seen = { [from] = true }
             while to and not seen[to] do
-                time = time + (r.kind == "tram" and Flights.TRAM
+                time = time + (RIDE_TIME[r.kind]
                     or nodes[at].inst ~= nodes[to].inst and Flights.CROSSING or Flights.FERRY)
                 if time < T[from][to] then
                     T[from][to] = time
@@ -430,11 +452,11 @@ function Flights.WalkTime(a, b, gs)
     return sqrt(dx * dx + dy * dy) / (gs or Flights.WalkSpeed())
 end
 
----At most NEAREST nodes on p's continent: { { i = node index, d = squared yards }, ... }, nearest first.
+---At most NEAREST nodes on p's continent that can be walked to: { { i = node index, d = squared yards }, ... }, nearest first.
 function Flights.NearestNodes(p, nodes)
     local list = {}
     for i, node in ipairs(nodes) do
-        if node.inst == p.inst then
+        if node.inst == p.inst and not Flights.NoWalk(node, p) then
             local dx, dy = node.x - p.x, node.y - p.y
             list[#list + 1] = { i = i, d = dx * dx + dy * dy }
         end
@@ -446,7 +468,7 @@ end
 
 ---@param continentCost number fallback for a leg between continents with no known way across
 ---@return function cost(a, b), function explain(a, b) -> steps|nil
----Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin"|"tram", from = point, to = point, via = point? }, ... }
+---Steps: { { kind = "walk"|"flight"|"boat"|"zeppelin"|"tram"|"portal", from = point, to = point, via = point? }, ... }
 ---(via: the last dock a boat or zeppelin stops at on the way, where you stay aboard)
 function Flights.MakeCost(continentCost)
     local network = Flights.Network()

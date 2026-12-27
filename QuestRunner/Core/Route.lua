@@ -112,7 +112,7 @@ local function heldStop(input)
 end
 
 local function walkTime(a, b)
-    if not (a and b) or a.inst ~= b.inst then return nil end
+    if not (a and b) or a.inst ~= b.inst or ns.Flights.NoWalk(a, b) then return nil end
     return ns.Flights.WalkTime(a, b)
 end
 
@@ -898,7 +898,8 @@ local function checkProgress()
     -- Not while solving: starting over every tick, a plan that takes longer would never finish.
     if t and t.kind ~= "flight" and not solving then
         local d = ns.Legs.DistanceTo(t.to)
-        if d and d < 80 then Route.Plan("crossed by " .. t.kind) end
+        -- A stop picked to go to first stays first: you are still on the way to it.
+        if d and d < 80 then Route.Plan("crossed by " .. t.kind, { fixedFirstKey = Route.current.fixedFirstKey }) end
     end
 end
 

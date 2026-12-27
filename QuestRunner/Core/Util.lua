@@ -101,9 +101,10 @@ function Util.ProgressText(p)
 end
 
 local RIDE = { flight = L["Fly %s to %s"], boat = L["Take the boat at %s to %s"],
-    zeppelin = L["Take the zeppelin at %s to %s"], tram = L["Take the tram at %s to %s"] }
+    zeppelin = L["Take the zeppelin at %s to %s"], tram = L["Take the tram at %s to %s"],
+    portal = L["Take the portal at %s to %s"] }
 
----"Fly A to B" and the like, for a ride of one kind ("flight", "boat", "zeppelin" or "tram").
+---"Fly A to B" and the like, for a ride of one kind ("flight", "boat", "zeppelin", "tram" or "portal").
 function Util.RideText(kind, from, to)
     return RIDE[kind]:format(from or "?", to or "?")
 end

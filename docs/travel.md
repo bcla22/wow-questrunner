@@ -1,8 +1,8 @@
 # Travel: flights, boats and the hearthstone
 
 QuestRunner prices every leg of the route in seconds, and picks the fastest way to make it:
-running straight there, or any mix of running, flight paths, boats, zeppelins, the Deeprun Tram and
-your hearthstone. This page explains what it knows about each, and the settings that tune it.
+running straight there, or any mix of running, flight paths, boats, zeppelins, the Deeprun Tram, the
+Darnassus portal and your hearthstone. This page explains what it knows about each, and the settings that tune it.
 
 Settings are in the **Travel** section of `/qr config route`. See the
 [settings reference](settings-reference.md#route-planning-travel).
@@ -111,6 +111,14 @@ mostly when you don't know both flight points yet, or when you or your next stop
 The arrow and tracker send you to the tram's entrance in the city. Inside, the arrow steps aside,
 the tracker says which station you're riding to, and the route stays as it is. It's planned again
 when you come out, at either end.
+
+## The Darnassus portal
+
+The portal between Rut'theran Village and Darnassus is part of the network, both ways, and counts as
+5 seconds. It's the only way between the beach and the top of Teldrassil: the route never plans a
+walk up or down the tree, so a stop in Dolanaar goes through Darnassus too.
+
+The arrow and tracker send you to the portal. The route is planned again when you come out.
 
 ## Hearthstone
 

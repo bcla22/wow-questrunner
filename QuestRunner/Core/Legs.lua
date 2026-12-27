@@ -37,7 +37,8 @@ function Legs.NavPoint(leg)
     return (navPoint(leg))
 end
 
-local RIDE_LABEL = { boat = L["Boat to %s, at %s"], zeppelin = L["Zeppelin to %s, at %s"], tram = L["Tram to %s, at %s"] }
+local RIDE_LABEL = { boat = L["Boat to %s, at %s"], zeppelin = L["Zeppelin to %s, at %s"], tram = L["Tram to %s, at %s"],
+    portal = L["Portal to %s, at %s"] }
 
 ---Where to head right now: the departure flight master on a flight leg, else the stop.
 ---@return table point, string label

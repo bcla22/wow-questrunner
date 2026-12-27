@@ -32,6 +32,7 @@ Common.TRAVEL_ICON = {
     boat = atlasIcon("Ships_CargoShip-Map", "Interface\\Icons\\INV_Misc_Spyglass_02"),
     zeppelin = atlasIcon("vehicle-air-horde", "Interface\\Vehicles\\SeatIndicator\\Vehicle-HordeZeppelin"),
     tram = "|TInterface\\Icons\\INV_Misc_Gear_01:12:12:0:0|t ",
+    portal = "|TInterface\\Icons\\Spell_Arcane_PortalDarnassus:12:12:0:0|t ",
 }
 
 ---The numbered dot of a stop, as frame.tex and frame.text.

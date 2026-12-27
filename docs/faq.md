@@ -131,6 +131,10 @@ the far end. See [Travel: boats and zeppelins](travel.md#boats-and-zeppelins).
 Yes, on Alliance characters, when it's quicker than flying or running. See
 [Travel: the Deeprun Tram](travel.md#the-deeprun-tram).
 
+### Does it use the portal to Darnassus?
+
+Yes, both ways. See [Travel: the Darnassus portal](travel.md#the-darnassus-portal).
+
 ### Does it know about my hearthstone and its cooldown?
 
 Yes. The route uses your hearthstone at most once, where it saves the most time, and only when
