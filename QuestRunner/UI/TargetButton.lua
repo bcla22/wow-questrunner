@@ -74,7 +74,8 @@ button:SetScript("PostClick", ns.Safe(function(_, _, down)
     end
     local t = leg.transit
     if t and t.kind ~= "flight" then
-        ns.Print(L["next: %s."]:format(ns.Util.LowerFirst(ns.Util.RideText(t.kind, t.from.name, t.to.name))))
+        local how = ns.Legs.HearthFirst(leg) and ns.UICommon.ActionText(leg) or ns.Util.RideText(t.kind, t.from.name, t.to.name)
+        ns.Print(L["next: %s."]:format(ns.Util.LowerFirst(how)))
         return
     end
     if t and not currentName then

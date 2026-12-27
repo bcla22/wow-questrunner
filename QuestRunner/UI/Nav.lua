@@ -4,7 +4,8 @@
 -- arrow, the waypoint goes on the next bend (or stays on the stop, by the arrowDirection setting)
 -- with the yards left in its title. A waypoint of the player's own keeps the arrow until the route
 -- moves to another stop. While you're dead there is no arrow: the way back to your corpse belongs
--- to the addons that guide it.
+-- to the addons that guide it. Before a hearth there is nowhere to head: the built-in frame says to
+-- use it, in TomTom's place too, since a TomTom waypoint can only point somewhere.
 local _, ns = ...
 local L = ns.L
 
@@ -19,6 +20,7 @@ local hijackFn, hijackTarget -- the OnUpdate we gave TomTom's arrow while we hol
 local arrowTarget            -- TomTom's arrow target, from its ArrowTargetChanged callback
 local callbacksFor           -- the TomTom table that callback is registered with
 local alongShown             -- the yards left in the fallback title, while it shows them
+local heldStop, heldTarget   -- the stop we have no waypoint for because of a hearth, and TomTom's target as it began
 local arrowFrame
 
 local function tomtomAvailable()
@@ -69,8 +71,17 @@ local function watchArrowTarget()
     callbacksFor, arrowTarget = TomTom, nil
     pcall(TomTom.RegisterCallback, Nav, "ArrowTargetChanged", ns.Safe(function(_, uid)
         arrowTarget = uid
-        if uid and uid == tomtomUid and not hijackFn then ns.After(0, Nav.Refresh) end
+        if uid and uid == tomtomUid and not hijackFn or not uid and heldStop then ns.After(0, Nav.Refresh) end
     end))
+end
+
+-- No waypoint before a hearth. One the player sets meanwhile keeps the arrow after it, as at any stop.
+local function holdTomTom(leg)
+    watchArrowTarget()
+    local key = leg.stop.key
+    local theirs = othersTarget() and tomtomStop == key
+    clearTomTom()
+    if heldStop ~= key then heldStop, heldTarget = key, not theirs and arrowTarget or nil end
 end
 
 local RIDE_TITLE = { boat = L["QuestRunner: boat at %s to %s (for %s)"], zeppelin = L["QuestRunner: zeppelin at %s to %s (for %s)"],
@@ -190,6 +201,8 @@ end
 local function setTomTom(leg)
     watchArrowTarget()
     if othersTarget() and leg.stop.key == tomtomStop then release(); return end
+    if heldStop == leg.stop.key and arrowTarget and arrowTarget ~= heldTarget then return end
+    heldStop = nil
     local target, label = ns.Legs.NavTarget(leg)
     local arrival = Common.Reach(target)
     local title = legTitle(leg, label)
@@ -246,73 +259,16 @@ end
 
 -- Built-in arrow --------------------------------------------------------------------------
 
-local function createArrow()
-    local f = CreateFrame("Frame", "QuestRunnerArrow", UIParent)
-    f:SetSize(120, 92)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetClampedToScreen(true)
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", ns.Safe(function(self)
-        self:StopMovingOrSizing()
-        Common.SavePosition(self, "arrow")
-    end))
-    if not Common.RestorePosition(f, "arrow") then f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
-
-    f.arrow = f:CreateTexture(nil, "ARTWORK")
-    f.arrow:SetTexture(ARROW_TEX)
-    f.arrow:SetSize(48, 48)
-    f.arrow:SetPoint("TOP")
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.title:SetPoint("TOP", f.arrow, "BOTTOM", 0, -2)
-    f.title:SetWidth(220)
-    f.dist = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.dist:SetPoint("TOP", f.title, "BOTTOM", 0, -1)
-
-    f:SetScript("OnUpdate", ns.SafeUpdate(function(self)
-        local leg = ns.Route.Next()
-        if not leg then self:Hide(); return end
-        local c = ns.Legs.NavPoint(leg)
-        local px, py, pinst = ns.Flights.PlayerPosition()
-        if not px then
-            self.arrow:Hide()
-            self.dist:SetText(L["position unavailable here"])
-            return
-        end
-        if pinst ~= c.inst then
-            self.arrow:Hide()
-            self.dist:SetText(leg.viaHearth and L["use your hearthstone"] or L["travel to the other continent"])
-            return
-        end
-        local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
-        local ax, ay, along = aimFor(c, px, py, pinst)
-        if ax then angle = ns.HBD:GetWorldVector(pinst, px, py, ax, ay) end
-        if angle then angle = easeBearing(angle) end
-        local facing = ns.Plain(GetPlayerFacing())
-        if not angle or not facing then
-            self.arrow:Hide()
-            self.dist:SetText(distance and L["%d yd"]:format(distance) or "")
-            return
-        end
-        self.arrow:Show()
-        self.arrow:SetRotation(angle - facing)
-        if distance <= Common.Reach(c) then
-            self.arrow:SetVertexColor(unpack(Common.COLOR.go))
-            self.dist:SetText(c.area and L["in the area"] or L["arrived"])
-        else
-            local t = math.min(distance / 400, 1)
-            self.arrow:SetVertexColor(1, 1 - 0.5 * t, 0.2 + 0.1 * (1 - t))
-            self.dist:SetText((leg.viaHearth and L["%d yd  (hearth first)"] or L["%d yd"]):format(along or distance))
-        end
-    end, 0.04))
-    return f
-end
+local function arrivedText(c) return c.area and L["in the area"] or L["arrived"] end
 
 -- Two lines: where the arrow points, and what for.
 local function arrowTitle(leg)
     local function lines(where, color, what) return where .. "|n" .. Common.Colored(color, what) end
     local landing, t, st = ns.Flights.InFlightTo(), leg.transit, leg.stop
+    if ns.Legs.HearthFirst(leg) then
+        if not Common.Arrived(leg) then return lines(Common.HearthText(), "hearth", L["for %s"]:format(st.name)) end
+        t = nil -- already there: no ride to take
+    end
     if landing then return lines(L["Flying to %s"]:format(landing.name), "flight", L["for %s"]:format(st.name)) end
     if t and t.kind == "flight" then
         return lines(L["Flight master: %s"]:format(t.from.name), "flight", L["fly to %s"]:format(t.to.name))
@@ -329,17 +285,97 @@ local function arrowTitle(leg)
     return ("%s (%d)"):format(st.name, #st.quests)
 end
 
+local function createArrow()
+    local f = CreateFrame("Frame", "QuestRunnerArrow", UIParent)
+    f:SetSize(120, 92)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetClampedToScreen(true)
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", ns.Safe(function(self)
+        self:StopMovingOrSizing()
+        Common.SavePosition(self, "arrow")
+    end))
+    if not Common.RestorePosition(f, "arrow") then f:SetPoint("TOP", UIParent, "TOP", 0, -140) end
+
+    f.arrow = f:CreateTexture(nil, "ARTWORK")
+    f.arrow:SetTexture(ARROW_TEX)
+    f.hearth = false
+    f.arrow:SetSize(48, 48)
+    f.arrow:SetPoint("TOP")
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.title:SetPoint("TOP", f.arrow, "BOTTOM", 0, -2)
+    f.title:SetWidth(220)
+    f.dist = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.dist:SetPoint("TOP", f.title, "BOTTOM", 0, -1)
+
+    f:SetScript("OnUpdate", ns.SafeUpdate(function(self)
+        local leg = ns.Route.Next()
+        if not leg then self:Hide(); return end
+        local hearth = ns.Legs.HearthFirst(leg)
+        if hearth ~= self.hearth then
+            self.hearth = hearth
+            self.arrow:SetTexture(hearth and Common.HEARTH_ICON or ARROW_TEX)
+        end
+        if hearth then
+            local arrived = Common.Arrived(leg) -- you can also get there without the hearthstone
+            self.title:SetText(arrowTitle(leg))
+            self.arrow:SetShown(not arrived)
+            self.arrow:SetRotation(0)
+            self.arrow:SetVertexColor(1, 1, 1)
+            self.dist:SetText(arrived and arrivedText(leg.cand) or L["use your hearthstone"])
+            return
+        end
+        local c = ns.Legs.NavPoint(leg)
+        local px, py, pinst = ns.Flights.PlayerPosition()
+        if not px then
+            self.arrow:Hide()
+            self.dist:SetText(L["position unavailable here"])
+            return
+        end
+        if pinst ~= c.inst then
+            self.arrow:Hide()
+            self.dist:SetText(L["travel to the other continent"])
+            return
+        end
+        local angle, distance = ns.HBD:GetWorldVector(pinst, px, py, c.x, c.y)
+        local ax, ay, along = aimFor(c, px, py, pinst)
+        if ax then angle = ns.HBD:GetWorldVector(pinst, px, py, ax, ay) end
+        if angle then angle = easeBearing(angle) end
+        local facing = ns.Plain(GetPlayerFacing())
+        if not angle or not facing then
+            self.arrow:Hide()
+            self.dist:SetText(distance and L["%d yd"]:format(distance) or "")
+            return
+        end
+        self.arrow:Show()
+        self.arrow:SetRotation(angle - facing)
+        if distance <= Common.Reach(c) then
+            self.arrow:SetVertexColor(unpack(Common.COLOR.go))
+            self.dist:SetText(arrivedText(c))
+        else
+            local t = math.min(distance / 400, 1)
+            self.arrow:SetVertexColor(1, 1 - 0.5 * t, 0.2 + 0.1 * (1 - t))
+            self.dist:SetText(L["%d yd"]:format(along or distance))
+        end
+    end, 0.04))
+    return f
+end
+
 function Nav.Refresh()
     local S = ns.Settings
     local leg = ns.Route.Next()
     local wanted = leg and S:On("arrow") and not UnitIsDeadOrGhost("player")
         and not ns.Flights.InTram() -- nothing there to point at
-    if wanted and useTomTom() then
-        if arrowFrame then arrowFrame:Hide() end
+    if not (wanted and useTomTom()) then
+        clearTomTom()
+    elseif ns.Legs.HearthFirst(leg) then
+        holdTomTom(leg)
+    else
         setTomTom(leg)
-        return
+        wanted = false -- TomTom's arrow has it
     end
-    clearTomTom()
     if not wanted then
         if arrowFrame then arrowFrame:Hide() end
         return

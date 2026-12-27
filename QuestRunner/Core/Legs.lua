@@ -23,6 +23,11 @@ function Legs.InsideArea(cand, x, y, inst, slack)
     return dx * dx + dy * dy <= ((cand.radius or 0) + slack) ^ 2
 end
 
+---Whether the thing to do now is to use the hearthstone: until then, no place on this leg is worth heading to.
+function Legs.HearthFirst(leg)
+    return leg ~= nil and leg.viaHearth and leg == ns.Route.Next() and not ns.Flights.InFlightTo() or false
+end
+
 -- Where to head for a leg right now, and true when that is the flight point you are landing at.
 local function navPoint(leg)
     local landing = ns.Flights.InFlightTo()
@@ -32,8 +37,9 @@ local function navPoint(leg)
     return leg.cand, false
 end
 
----NavTarget without the label, for callers that run often.
+---NavTarget without the label, for callers that run often; nil before a hearth.
 function Legs.NavPoint(leg)
+    if Legs.HearthFirst(leg) then return nil end
     return (navPoint(leg))
 end
 

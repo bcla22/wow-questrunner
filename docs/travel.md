@@ -125,7 +125,8 @@ The arrow and tracker send you to the portal. The route is planned again when yo
 
 With **Use hearthstone when it saves time** (`useHearth`) on, the route may use your hearthstone
 once: wherever in the route it saves the most time. A hearth counts as 20 seconds (the 10-second
-cast plus arriving). The stop that follows it says "Use your hearthstone before this stop, it
+cast plus arriving). When it's the next step, the tracker lists "Hearth to ..." before any ride
+that follows, and the arrow tells you to use it. The stop that follows it says "Use your hearthstone before this stop, it
 saves about N min."
 
 QuestRunner never guesses where your hearthstone goes. It is used only when **all** of these are
