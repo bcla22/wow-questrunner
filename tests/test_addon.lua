@@ -1654,6 +1654,7 @@ do
     local c = target.cand
     local from, to = { x = c.x + 20000, y = c.y }, { x = c.x + 10, y = c.y }
     ns.Data.transports = { { "tram", "Deeprun Tram", 1, 0, from.x, from.y, 0, to.x, to.y }, { "tram", "Deeprun Tram", 1, 0, to.x, to.y, 0, from.x, from.y } }
+    S:Set("mapDashed", false) -- one line per step, to count them
     -- (The third: HereBeDragons takes the tram's instance for the city's.)
     for _, inside in ipairs({ { x = 68, y = 2491, inst = 369 }, {}, { x = 68, y = 2491, inst = 0 } }) do
         local how = inside.inst == 0 and " (a position taken for the city's)" or inside.x and " (a position on its map)" or " (no position)"
@@ -1667,6 +1668,9 @@ do
         if check(leg.transit and leg.transit.kind == "tram", "the leg goes by tram" .. how) then
             check(trackerTexts():find("Tram: ", 1, true), "the tracker has a row for the tram" .. how)
             check(ns.UICommon.ActionText(leg):find("^Take the tram at "), "the action line sends you to it" .. how)
+            local mapStats = ns.MapLines.stats
+            local before = mapStats.lines + mapStats.skippedLegs
+            check(leg.steps[1].kind == "walk", "the leg opens with the walk to the tram" .. how)
             H.player = inside
             G.GetInstanceInfo = function() return "Deeprun Tram", "none", 0, "", 0, 0, false, 369 end
             H.Fire("PLAYER_ENTERING_WORLD")
@@ -1676,6 +1680,8 @@ do
             check(tracker.action._text:find("Ride the tram to ", 1, true), "the action line shows the ride" .. how .. ": " .. tostring(tracker.action._text))
             check(not (G.QuestRunnerArrow and G.QuestRunnerArrow:IsShown()), "no arrow in the tram" .. how)
             check(not Flights.PlayerPosition(), "no position to plan from in the tram" .. how)
+            local after = mapStats.lines + mapStats.skippedLegs
+            check(after == before - 1, ("the map drops the walk to the tram, and only that%s: %d lines, %d before"):format(how, after, before))
             leg.cost = leg.cost + 5000 -- planned from far away
             check(ns.Legs.LegTime(leg, 1) < 5000, "the time left counts the ride, not the way to the tram" .. how)
             leg.cost = leg.cost - 5000
@@ -1694,6 +1700,7 @@ do
         end
     end
     G.GetInstanceInfo = nil
+    S:Set("mapDashed", true)
     ns.Data.transports, H.player = transports, player
     Flights.Invalidate()
     Route.Plan("test")

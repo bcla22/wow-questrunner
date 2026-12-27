@@ -262,14 +262,16 @@ local function drawLegLines(leg, i, from, landing)
         segment(from, landing, i, "flight")
         walkSegment(landing, leg.cand, i, walkKind)
     elseif leg.steps then
+        -- In the tram the way to its entrance is behind you, and there is no position to draw it from.
+        local riding = i == 1 and ns.Flights.TramTo(leg)
         for k, st in ipairs(leg.steps) do
             -- The first leg's opening walk starts where you are now, not where it was planned.
             local here = k == 1 and i == 1 and st.kind == "walk"
             local p1 = here and from or st.from
-            if st.kind == "walk" then
-                walkSegment(p1, st.to, i, walkKind, here)
-            else
+            if st.kind ~= "walk" then
                 segment(p1, st.to, i, st.kind)
+            elseif not (here and riding) then
+                walkSegment(p1, st.to, i, walkKind, here)
             end
         end
     else
