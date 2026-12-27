@@ -21,6 +21,40 @@ route through it: the objectives of the quests you still have open and the quest
 to turn in. It counts flight paths, boats, zeppelins and your hearthstone, draws the route on
 your maps, guides you stop by stop, and turns the quests in when you reach the NPC.
 
+## Installation
+
+<table>
+<tr>
+  <td width="33%" align="center" valign="top">
+    <a href="https://www.curseforge.com/projects/1839136"><img src="docs/icons/install-app.svg" width="32" height="32" alt=""><br><strong>CurseForge app</strong></a>
+    <p>Installs Questie too, and keeps both up to date.</p>
+    <a href="https://www.curseforge.com/projects/1839136"><strong>Install →</strong></a>
+  </td>
+  <td width="33%" align="center" valign="top">
+    <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><img src="docs/icons/install-zip.svg" width="32" height="32" alt=""><br><strong>Manual download</strong></a>
+    <p>Copy one folder into your AddOns.</p>
+    <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><strong>Get the latest zip →</strong></a>
+  </td>
+  <td width="33%" align="center" valign="top">
+    <a href="https://bcla22.github.io/wow-questrunner/getting-started.html"><img src="docs/icons/install-guide.svg" width="32" height="32" alt=""><br><strong>Getting started</strong></a>
+    <p>Set up your first route.</p>
+    <a href="https://bcla22.github.io/wow-questrunner/getting-started.html"><strong>Read the guide →</strong></a>
+  </td>
+</tr>
+</table>
+
+QuestRunner needs **WoW Forever** and **[Questie](https://www.curseforge.com/wow/addons/questie)**
+(see [Requirements](#requirements)). The CurseForge app installs Questie for you.
+
+**Installing by hand:** install Questie, then copy the `QuestRunner` folder from the zip into
+`World of Warcraft/_forever_/Interface/AddOns/`.
+
+Then, once per character: **open any flight master on each continent** (the game only tells an
+addon your flight points while a flight map is open) and **bind your hearthstone or use it once**
+(QuestRunner never guesses where it goes). After that the route uses both whenever they save time.
+
+More in [Installation](https://bcla22.github.io/wow-questrunner/installation.html).
+
 ## What it does
 
 - **Plans one route for your whole quest log.** Kills, items, objects, places to explore and
@@ -62,24 +96,6 @@ Every feature can be switched off on its own in `/qr config`. The
   and paths around mountains.
 
 QuestRunner's own text is in English only.
-
-## Installation
-
-**With the CurseForge app:** open [QuestRunner on CurseForge](https://www.curseforge.com/projects/1839136)
-and click Install, or search for QuestRunner under World of Warcraft (WoW Forever) in the app.
-The app installs [Questie](https://www.curseforge.com/wow/addons/questie), which QuestRunner
-needs, along with it, and keeps both up to date.
-
-**By hand:** download the latest `QuestRunner-X.Y.Z.zip` from
-[CurseForge](https://www.curseforge.com/projects/1839136) or the
-[Releases](https://github.com/bcla22/wow-questrunner/releases) page, and copy the `QuestRunner`
-folder into `World of Warcraft/_forever_/Interface/AddOns/`.
-
-Then, once per character: **open any flight master on each continent** (the game only tells an
-addon your flight points while a flight map is open) and **bind your hearthstone or use it once**
-(QuestRunner never guesses where it goes). After that the route uses both whenever they save time.
-
-More in [Installation](https://bcla22.github.io/wow-questrunner/installation.html) and [Getting started](https://bcla22.github.io/wow-questrunner/getting-started.html).
 
 ## Using it
 
