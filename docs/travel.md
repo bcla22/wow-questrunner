@@ -109,8 +109,9 @@ the loading screens. Between the two flight masters, flying takes about as long,
 mostly when you don't know both flight points yet, or when you or your next stop are near an entrance.
 
 The arrow and tracker send you to the tram's entrance in the city. Inside, the arrow steps aside,
-the tracker says which station you're riding to, and the route stays as it is. It's planned again
-when you come out, at either end.
+the tracker says which station you're riding to, and the route stays as it is. The map drops the
+line to the entrance and starts the route at the tram. It's planned again when you come out, at
+either end.
 
 ## Hearthstone
 
