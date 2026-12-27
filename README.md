@@ -32,12 +32,12 @@ your maps, guides you stop by stop, and turns the quests in when you reach the N
   </td>
   <td width="33%" align="center" valign="top">
     <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><img src="docs/icons/install-zip.svg" width="32" height="32" alt=""><br><strong>Manual download</strong></a>
-    <p>Copy one folder into your AddOns.</p>
+    <p>Get Questie too, then copy one folder into your AddOns.</p>
     <a href="https://github.com/bcla22/wow-questrunner/releases/latest"><strong>Get the latest zip →</strong></a>
   </td>
   <td width="33%" align="center" valign="top">
     <a href="https://bcla22.github.io/wow-questrunner/getting-started.html"><img src="docs/icons/install-guide.svg" width="32" height="32" alt=""><br><strong>Getting started</strong></a>
-    <p>Set up your first route.</p>
+    <p>Set up flights and your hearthstone, then follow your first route.</p>
     <a href="https://bcla22.github.io/wow-questrunner/getting-started.html"><strong>Read the guide →</strong></a>
   </td>
 </tr>
