@@ -390,16 +390,19 @@ function Util.ObjectiveName(text)
     return name
 end
 
----Entries of `list` ({ name, ... }) whose name contains `text`, ignoring case, sorted by name; an
----exact match alone when there is one.
+---Entries of `list` ({ name, nickname|nil, aliases|nil }) whose name or nickname contains `text`,
+---ignoring case, sorted by name. An exact name wins alone, then the entries with that exact nickname
+---or alias (aliases are lower case and never matched in part, as "st" is in many names).
 function Util.FindByName(list, text)
     local want = text:lower()
-    local found = {}
+    local found, exact = {}, {}
     for _, e in ipairs(list) do
-        local n = e.name:lower()
+        local n, nick = e.name:lower(), e.nickname and e.nickname:lower()
         if n == want then return { e } end
-        if n:find(want, 1, true) then found[#found + 1] = e end
+        if nick == want or Util.IndexOf(e.aliases, want) then exact[#exact + 1] = e end
+        if n:find(want, 1, true) or (nick and nick:find(want, 1, true)) then found[#found + 1] = e end
     end
+    if #exact > 0 then found = exact end
     table.sort(found, function(a, b) return a.name < b.name end)
     return found
 end

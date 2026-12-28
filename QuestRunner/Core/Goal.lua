@@ -19,6 +19,35 @@ local NEAR_LEVELS = 5       -- the dungeon list also shows dungeons this many le
 
 Goal.MAX_LOG = MAX_LOG
 
+-- What players call dungeons, by area id: the game and Questie only have the official names.
+-- Nicknames are shown beside the name, for one players may not recognise.
+Goal.NICKNAMES = { [1477] = L["Sunken Temple"] }
+-- Aliases (lower case) are only searched for, and may be shared (Deadmines and Dire Maul are both "dm").
+Goal.ALIASES = {
+    [209] = { "sfk" },
+    [491] = { "rfk" },
+    [717] = { "stockades", "stocks" },
+    [718] = { "wc" },
+    [719] = { "bfd" },
+    [722] = { "rfd" },
+    [796] = { "sm" },
+    [1176] = { "zf" },
+    [1477] = { "sunken temple", "st" }, -- the English name, for when the nickname is translated
+    [1581] = { "dm", "vc" },
+    [1583] = { "brs", "lbrs", "ubrs" },
+    [1584] = { "brd" },
+    [1977] = { "zg" },
+    [2437] = { "rfc" },
+    [2557] = { "dm", "dme", "dmw", "dmn" },
+    [2597] = { "av" },
+    [2677] = { "bwl" },
+    [2717] = { "mc" },
+    [3277] = { "wsg" },
+    [3358] = { "ab" },
+    [3428] = { "aq40" },
+    [3429] = { "aq20" },
+}
+
 function Goal.LogSize()
     if C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept then
         local ok, n = pcall(C_QuestLog.GetMaxNumQuestsCanAccept)
@@ -443,8 +472,8 @@ function Goal.ListDungeons()
     for areaId, name in pairs(ns.QuestData.Dungeons()) do
         local st = Goal.Evaluate(areaId, player, name)
         local entry = { areaId = areaId, name = name, total = st.total, have = st.have, minLevel = st.minLevel or 0,
-            levelLow = st.levelLow, levelHigh = st.levelHigh, label = name }
-        entry.label = Goal.Label(name, st.levelLow, st.levelHigh)
+            levelLow = st.levelLow, levelHigh = st.levelHigh }
+        entry.label = Goal.Label(Goal.FullName(areaId, name), st.levelLow, st.levelHigh)
         if st.total > 0 then
             out[#out + 1] = entry
         elseif st.minLevel and st.minLevel > level and st.minLevel <= level + NEAR_LEVELS then
@@ -464,6 +493,12 @@ function Goal.ListDungeons()
     return out
 end
 
+---The dungeon's name with its nickname, if it has one: "The Temple of Atal'Hakkar (Sunken Temple)".
+function Goal.FullName(areaId, name)
+    local nickname = Goal.NICKNAMES[areaId]
+    return nickname and L["%s (%s)"]:format(name, nickname) or name
+end
+
 ---"Westfall (10-15)", or the name alone without levels.
 function Goal.Label(name, low, high)
     if not low then return name end
@@ -472,7 +507,10 @@ end
 
 function Goal.Find(text)
     local list = {}
-    for areaId, name in pairs(ns.QuestData.Dungeons()) do list[#list + 1] = { areaId = areaId, name = name } end
+    for areaId, name in pairs(ns.QuestData.Dungeons()) do
+        list[#list + 1] = { areaId = areaId, name = name, nickname = Goal.NICKNAMES[areaId],
+            aliases = Goal.ALIASES[areaId] }
+    end
     return ns.Util.FindByName(list, text)
 end
 

@@ -3328,6 +3328,22 @@ do
     check(Goal.ListDungeons() ~= list, "and so does a plan")
     H.Advance(1)
 
+    -- What players call a dungeon: its nickname is listed, and it is found by either and by aliases.
+    Goal.NICKNAMES[98], Goal.ALIASES[98] = "Old Cellar", { "oc" }
+    Route.Plan("test")
+    H.Advance(1)
+    H.prints = {}
+    G.SlashCmdList.QUESTRUNNER("dungeon")
+    check(H.Printed("Lower Vault %(Old Cellar%) %(18%): 1 quest"), "a nickname is listed beside the name")
+    for _, word in ipairs({ "cellar", "OC", "vault" }) do
+        local found = Goal.Find(word)
+        check(#found == 1 and found[1].areaId == 98 and found[1].name == "Lower Vault", "found by " .. word)
+    end
+    Goal.NICKNAMES[98], Goal.ALIASES[98] = nil, nil
+    Route.Plan("test")
+    H.Advance(1)
+    check(Goal.FullName(1477, "Temple") == "Temple (Sunken Temple)", "Sunken Temple is shown for the Temple of Atal'Hakkar")
+
     -- The menus: checkboxes, the order, stopping for one from its stop.
     header._scripts.OnClick(header, "RightButton")
     local prepM = findItem(H.menus[#H.menus], "Prepare for a dungeon")

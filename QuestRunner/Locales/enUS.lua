@@ -431,6 +431,7 @@ L["Stop questing in %s"] = true
 L["Stops shown"] = true
 L["Straight at the destination"] = true
 L["Summary in chat"] = true
+L["Sunken Temple"] = true
 L["Take the boat at %s to %s"] = true
 L["Take the portal at %s to %s"] = true
 L["Take the tram at %s to %s"] = true
