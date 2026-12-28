@@ -119,7 +119,8 @@ routes with 120 stops, about 7% longer than a full search, less after a re-plan 
   continent only, or the yards Shortest Path Forever measured along its walking map ÷ ground
   speed, once known (see [Walking paths](#walking-paths)), or
 - **walking to one of the 6 network nodes nearest `a`**, travelling the network, and **walking
-  from one of the 6 nodes nearest `b`**.
+  from one of the 6 nodes nearest `b`**. Only ways with a ride in them count here: walking by way of a
+  node is never quicker than walking straight there.
 
 The network's nodes are known flight points and boat/zeppelin docks, tram stations and portals. The fastest time between
 every pair of nodes is precomputed once per network (all-pairs shortest paths) from these edges:
@@ -165,7 +166,9 @@ itself doesn't change. It still only calls `cost(a, b)`.
   beat a nearer one that was measured. SPF runs one search per caller at a time, under its own
   frame budget, so the searches go one after another. A search refused in combat waits for
   `PLAYER_REGEN_ENABLED`.
-- **Caching.** Answers are kept for the session in 8-yard squares and used in both directions.
+- **Caching.** Answers are kept for the session in 8-yard squares, each direction on its own: a way
+  down over ledges can be far shorter than the way back up. The opposite direction only stands in
+  until a walk's own is measured.
   They are dropped when SPF's `NavVersion()` changes or the setting is switched. A walk SPF found
   no way for keeps the straight-line guess.
 - **Pricing.** `Flights.MakeCost` asks `Flights.WalkTime` (which asks `Walks.Time`) first, for direct walks and for the walks
@@ -175,10 +178,15 @@ itself doesn't change. It still only calls `cost(a, b)`.
   Walks between network nodes are priced when the network is built, so it is rebuilt before the
   re-plan when one was measured.
 - **Re-planning.** When an answer differs from what the planner counted (`Flights.PlannedWalk`) by more than 15% and
-  10 s, Walks calls `Route.Refine()` once the queue is empty, at most every 20 s. That plan keeps
+  10 s, Walks calls `Route.Refine()` once the queue is empty, at most every 20 s. When it is the
+  walk you are on that turned out longer, it doesn't wait for the queue, and 3 s is enough between
+  plans: until then the route may show a walk where it should fly. That plan keeps
   a stop the player chose to do first. A refined route doesn't search from its own start again,
   since that would only lead to another re-plan while you walk. So measuring ends once the
-  route's stops are known.
+  route's stops are known. Instead, the last walk to each place measured from where you stood
+  (`Walks.FromYou`) keeps counting within 500 yd of there, less the way you've moved. The live path
+  below is such a measurement too: when it is that much longer than planned, the route is
+  planned again.
 - **Paths.** `WalkPath` gives the bends of the walks in the next 4 legs for the world map. A
   separate live path from `"player"` to the arrow's target is asked for again every 25 yd you move
   (at most every 3 s), or when you stray more than 20 yd from it. `Util.PathAhead` skips bends

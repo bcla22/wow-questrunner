@@ -2396,6 +2396,104 @@ do
 end
 noErrors("walking paths")
 
+-- A walk with ledges you can drop off but not climb: 900 yd from the stop to the flight master, 3000 back.
+-- Laid out like Morgan's Vigil and a quest in Searing Gorge, with a flight to near the stop.
+do
+    local wasAt, build = H.player, ns.Stops.Build
+    local objectives = S:Get("objectives")
+    S:Set("objectives", "off")
+    H.player = { x = 100, y = 100, inst = 0 }
+    Route.Plan("test")
+    H.Advance(2)
+    local i = legIndex(function(l) return l.stop.kind == "turnin" and l.cand.inst == 0 end)
+    if check(i, "a turn-in to lay the ledges out round") then
+        local stop = {}
+        for k, v in pairs(Route.current.legs[i].stop) do stop[k] = v end
+        stop.cands = { { inst = 0, x = 200, y = 200, map = 1415, mx = 0.2, my = 0.2, name = "Upstairs" } }
+        ns.Stops.Build = function() return { stop }, {}, {} end
+        withTravel({ nodes = { [1] = { "Low Watch, Steppes", 0, 800, 200, 1, nil }, [2] = { "High Point, Gorge", 0, 200, 800, 1, nil } },
+            edges = { 1, 2, 2400, 2, 1, 2400 } }, {}, function()
+            S:Set("travelSpeed", "mount")
+            local function yards(from, to)
+                local d = math.sqrt((from.x - to.x) ^ 2 + (from.y - to.y) ^ 2) * 1000
+                return from.x - to.x > 0.3 and d * 5 or d * 1.5
+            end
+            local function later(cb, answer) G.C_Timer.After(0.2, function() cb(answer) end) return function() end end
+            G.ShortestPathForever = { API = { version = 2, minor = 16, NavVersion = function() return "nav/ledges" end,
+                EstimateWalks = function(_, from, targets, cb)
+                    local out = {}
+                    for k, t in ipairs(targets) do out[k] = yards(from, t) end
+                    return later(cb, out)
+                end,
+                WalkPath = function(_, from, to, cb)
+                    if from == "player" then from = { map = 1415, x = H.player.x / 1000, y = H.player.y / 1000 } end
+                    return later(cb, { waypoints = { from, to }, yards = yards(from, to) })
+                end } }
+            local function flies() return Route.current.legs[1].flight ~= nil end
+            -- Planned at the stop's end first, so the way back is measured before the way there.
+            H.player = { x = 230, y = 200, inst = 0 }
+            ns.Flights.Invalidate()
+            Route.Replan("test")
+            H.Advance(30)
+            local low, up = { inst = 0, x = 800, y = 200, kind = "flight" }, stop.cands[1]
+            local back, exact = ns.Walks.Yards(low, up)
+            check(back and math.abs(back - 900) < 1 and not exact, "the way back stands in for a walk not measured yet: " .. tostring(back))
+            check(not flies(), "close by, the stop is walked to")
+            H.player = { x = 800, y = 200, inst = 0 }
+            Route.Replan("test")
+            H.Advance(30)
+            check(flies(), "the long way up is flown, though the way down is short (" .. tostring(Route.current.legs[1].cost) .. " s)")
+            -- Moving on between plans: what was measured where you stood still counts.
+            local replans = ns.Walks.stats.replans
+            for step = 1, 6 do
+                H.player = { x = 800 - step * 12, y = 200, inst = 0 }
+                Route.Refine()
+                H.Advance(5)
+                check(flies(), "and still is " .. step * 12 .. " yd on")
+            end
+            H.Advance(60)
+            check(ns.Walks.stats.replans - replans <= 1, "without planning again and again: " .. ns.Walks.stats.replans - replans)
+            -- Only the live path knows: walks from the start are left out of a refined route.
+            S:Set("walkingPaths", false)
+            S:Set("walkingPaths", true)
+            G.ShortestPathForever.API.EstimateWalks = function() return nil, "nodata" end
+            Route.Replan("test")
+            H.Advance(0.1)
+            check(not flies(), "unmeasured, it looks quicker to walk")
+            H.Advance(30)
+            check(flies(), "the live path's length is enough to plan again and fly")
+            -- The walk you are on is known first: the other searches, slow here, aren't waited for.
+            S:Set("walkingPaths", false)
+            S:Set("walkingPaths", true)
+            local searches = 0
+            G.ShortestPathForever.API.EstimateWalks = function(_, from, targets, cb)
+                searches = searches + 1
+                local out = {}
+                for k, t in ipairs(targets) do out[k] = yards(from, t) end
+                G.C_Timer.After(searches == 1 and 0.2 or 60, function() cb(out) end)
+                return function() end
+            end
+            G.ShortestPathForever.API.WalkPath = function() return nil, "nodata" end
+            H.Advance(30) -- past the gap since the last re-plan
+            searches = 0
+            S:Set("walkingPaths", false)
+            S:Set("walkingPaths", true)
+            Route.Replan("test")
+            H.Advance(0.1)
+            check(not flies(), "before anything is measured it looks quicker to walk")
+            H.Advance(4)
+            check(flies() and searches == 2, "the walk you are on being longer plans again at once, with searches still out (" .. searches .. ")")
+        end)
+        G.ShortestPathForever = nil
+    end
+    ns.Stops.Build = build
+    S:Set("objectives", objectives)
+    H.player = wasAt
+    Route.Plan("test")
+    H.Advance(2)
+end
+noErrors("one-way walks")
+
 -- Objective done, then turn everything in ----------------------------------------------------
 q4.objectives[1].have, q4.objectives[1].text, q4.complete = 10, "Murloc Forager slain: 10/10", true
 H.banners = {}
