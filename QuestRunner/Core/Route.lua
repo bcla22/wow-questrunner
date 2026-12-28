@@ -16,6 +16,8 @@ Route.HOLD_SLACK = 45
 Route.SEED_SLACK = 20
 -- CPU milliseconds one solve may spend improving its order (spread over frames).
 Route.SOLVE_LIMIT_MS = 1000
+-- Seconds a new route may wait for its first walk to be measured, so what is shown isn't a guess.
+Route.MEASURE_LIMIT = 3
 local AREA_SLACK = 20 -- yd past an area's radius that still count as in it
 local FRAME_BUDGET_MS = 4 -- a frame at 144 Hz lasts 6.9 ms, and the game needs most of it
 
@@ -73,9 +75,19 @@ local function publish(route, unsettled)
     if summary then ns.Fire("ROUTE_COMPLETE", summary) end
 end
 
+-- A plan waiting for its first walk to be measured, and when it is shown regardless. The time carries
+-- over to the plans that replace it, so one after another can't keep the route away.
+local waiting, waitUntil
+
+local function dropWaiting()
+    waiting, waitUntil, Route.measuring = nil, nil, false
+end
+
 function Route.Clear()
     cancelSolve()
-    if Route.current then publish(nil) end
+    local wasMeasuring = Route.measuring
+    dropWaiting()
+    if Route.current then publish(nil) elseif wasMeasuring then ns.Fire("PROGRESS_UPDATED") end
 end
 
 -- The stop's area you're in, as a candidate index; areas can overlap, so the nearest middle.
@@ -529,9 +541,30 @@ local function dropDone(r, readySet)
     return dropped
 end
 
-local function finish(plan)
-    local result = buildResult(plan)
-    ns.Debug(("planned (%s): %d stops, %ds, %s"):format(plan.reason or "?", #plan.legs, plan.total, plan.method))
+-- Whether a new route starts with what the one shown already says to do next.
+local function sameNext(old, new)
+    local leg, there = new.legs[1], {}
+    for _, l in ipairs(new.legs) do there[l.stop.key] = true end
+    for _, l in ipairs(old.legs) do
+        if there[l.stop.key] then
+            local a, b = l.transit, leg.transit
+            return l.stop.key == leg.stop.key and (l.viaHearth or false) == (leg.viaHearth or false)
+                and (a and a.kind .. a.from.name) == (b and b.kind .. b.from.name)
+        end
+    end
+    return false
+end
+
+-- Where a route's first walk goes, when its length is only a guess.
+local function guessedWalk(result)
+    local leg = result.legs[1]
+    if not leg or leg.viaHearth then return nil end
+    local to = leg.transit and leg.transit.from or leg.cand
+    return ns.Walks.Guessed(result.start, to) and to or nil
+end
+
+local function deliver(plan, result)
+    dropWaiting()
     -- Handed in, taken or finished while this was solved: gone, not back on the route.
     local planned = #result.legs
     local _, readySet = QL.GetReady(plan.force)
@@ -539,6 +572,55 @@ local function finish(plan)
     publish(result, #result.legs < planned and Route.Talking())
     ns.Goal.AfterPlan(plan.goal)
     ns.Zone.AfterPlan(plan.zone, plan.nextZone)
+end
+
+-- Keeps a route back until its first walk is measured, and plans again if that is much longer than
+-- guessed: a straight line over a mountain would first say to walk, then to fly. What the player asked
+-- for by hand is shown at once. So is a route after a ride: the one shown is behind them.
+local function finish(plan)
+    local result = buildResult(plan)
+    ns.Debug(("planned (%s): %d stops, %ds, %s"):format(plan.reason or "?", #plan.legs, plan.total, plan.method))
+    local old = Route.current
+    local shown = old and #old.legs > 0
+    local to = not (plan.refine or plan.quiet or plan.fixedFirstKey) and not (shown and sameNext(old, result))
+        and guessedWalk(result)
+    if not to then deliver(plan, result); return end
+    waitUntil = waitUntil or GetTime() + Route.MEASURE_LIMIT
+    if shown and plan.travelled or GetTime() >= waitUntil then
+        result.guess = true
+        deliver(plan, result)
+        return
+    end
+
+    local this = {}
+    waiting = this
+    Route.measuring = true
+    local _, readySet = QL.GetReady(plan.force)
+    if old and dropDone(old, readySet) then
+        old.change = nil -- told already
+        publish(old, true)
+    else
+        ns.Fire("PROGRESS_UPDATED")
+    end
+    if waiting ~= this then return end
+    ns.Walks.Measure(result.start, to, function(answer)
+        if waiting ~= this then return false end
+        if answer == "longer" then
+            waiting = nil
+            Route.Plan(plan.reason, plan.opts)
+        else
+            result.guess = answer == "combat" or nil
+            deliver(plan, result)
+        end
+        return true
+    end)
+    if waiting == this then
+        ns.After(waitUntil - GetTime(), function()
+            if waiting ~= this then return end
+            result.guess = true
+            deliver(plan, result)
+        end)
+    end
 end
 
 -- The whole plan, in a coroutine.
@@ -575,6 +657,7 @@ local function solveOverFrames(clock, work, done)
         ns.Solver.Yield = nil
         if not ok then
             cancelSolve()
+            dropWaiting()
             ns.ReportError(err)
         elseif coroutine.status(co) == "dead" then
             cancelSolve()
@@ -599,18 +682,20 @@ local tramFirstKey
 ---@param reason string for /qr debug only
 ---@param opts table? { fixedFirstKey = key of the stop to go to first, fresh = bool (from scratch, not
 ---  close to the last route), quiet = bool (the player changed a stop or quest, so a new next stop is
----  no news to them), refine = bool (only the measured walks changed, see Walks.lua) }
+---  no news to them), refine = bool (only the measured walks changed, see Walks.lua), travelled = bool
+---  (a ride or an instance is behind you, and so is the route shown) }
 function Route.Plan(reason, opts)
     opts = opts or {}
     if not S:Get("enabled") then Route.Clear(); return end
     -- Mid-flight positions are not useful; plan again on landing.
     Route.waitingForLanding = ns.Flights.OnTaxi() and true or false
-    if Route.waitingForLanding then return end
+    if Route.waitingForLanding then dropWaiting(); return end
     -- Questie is still loading (or missing); DATA_READY plans once it is there.
     Route.waitingForData = not ns.QuestData.ready
-    if Route.waitingForData then return end
+    if Route.waitingForData then dropWaiting(); return end
 
-    local plan = { reason = reason, quiet = opts.quiet, refine = opts.refine, fixedFirstKey = opts.fixedFirstKey,
+    waiting = nil -- this plan takes its place
+    local plan = { reason = reason, opts = opts, travelled = opts.travelled, quiet = opts.quiet, refine = opts.refine, fixedFirstKey = opts.fixedFirstKey,
         old = not opts.fresh and Route.current or nil, mode = S:Get("objectives") }
     plan.x, plan.y, plan.inst = ns.Flights.PlayerPosition()
     if tramFirstKey or ns.Flights.InTram() then
@@ -627,6 +712,7 @@ function Route.Plan(reason, opts)
         if plan.input then
             finish(plan)
         else
+            dropWaiting()
             ns.Fire("PROGRESS_UPDATED") -- no new route, but the goals' lines may have changed
         end
     end)
@@ -634,7 +720,7 @@ end
 
 function Route.Refine()
     if not S:Get("enabled") or not Route.current then return end
-    if solving then ns.After(2, Route.Refine); return end
+    if solving or waiting then ns.After(2, Route.Refine); return end
     Route.Plan("walking paths", { refine = true, fixedFirstKey = Route.current.fixedFirstKey })
 end
 
@@ -839,7 +925,7 @@ ns.On("LOGIN", function()
     ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", function()
         if Route.waitingForPosition and S:Get("enabled") then
             followZone = true
-            Route.Plan("zoned")
+            Route.Plan("zoned", { travelled = true })
         end
     end)
     ns.After(3, function()
@@ -868,14 +954,14 @@ local function checkProgress()
         if Route.current or Route.waitingForPosition then
             followZone = true
             -- At either end. The stop picked to go to first, in the tram or before it, stays first.
-            Route.Plan("left the tram", { fixedFirstKey = picked or Route.current and Route.current.fixedFirstKey })
+            Route.Plan("left the tram", { travelled = true, fixedFirstKey = picked or Route.current and Route.current.fixedFirstKey })
             return
         end
     end
     if lastInst and inst ~= lastInst and Route.current then
         lastInst = inst
         followZone = true
-        Route.Plan("changed continent")
+        Route.Plan("changed continent", { travelled = true })
         return
     end
     lastInst = inst
@@ -899,7 +985,7 @@ local function checkProgress()
     if t and t.kind ~= "flight" and not solving then
         local d = ns.Legs.DistanceTo(t.to)
         -- A stop picked to go to first stays first: you are still on the way to it.
-        if d and d < 80 then Route.Plan("crossed by " .. t.kind, { fixedFirstKey = Route.current.fixedFirstKey }) end
+        if d and d < 80 then Route.Plan("crossed by " .. t.kind, { travelled = true, fixedFirstKey = Route.current.fixedFirstKey }) end
     end
 end
 
@@ -922,7 +1008,7 @@ end)
 
 ns.On("FLIGHT_LANDED", function()
     followZone = true
-    if S:Get("enabled") and (Route.waitingForLanding or Route.current) then Route.Plan("landed") end
+    if S:Get("enabled") and (Route.waitingForLanding or Route.current) then Route.Plan("landed", { travelled = true }) end
 end)
 
 ns.On("FLIGHTS_CHANGED", function()
@@ -940,7 +1026,7 @@ ns.On("HEARTH_USED", function()
     if not replan then return end
     -- A stop picked to go to first stays first when the hearth was the way to it.
     local leg = Route.Next()
-    Route.Plan("hearth used", { fixedFirstKey = leg and leg.viaHearth and r.fixedFirstKey or nil })
+    Route.Plan("hearth used", { travelled = true, fixedFirstKey = leg and leg.viaHearth and r.fixedFirstKey or nil })
 end)
 
 ns.On("SETTING_CHANGED", function(key)

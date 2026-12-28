@@ -37,11 +37,15 @@ walks are straight lines times the ground path factor.
 
 With walking paths on:
 
-- The route is first planned with straight lines, so it shows up straight away. Shortest Path
-  Forever then measures the walks in the background. Where a walk turns out much longer than
+- The route is first planned with straight lines. Before it is shown, Shortest Path Forever measures
+  the walk to its first stop or flight master, so it doesn't tell you to walk and then change
+  its mind. Until then the tracker says **Measuring the way to your next stop...**, or keeps showing the
+  route you had.
+- That takes 3 seconds at most. If the walk isn't measured by then, or you are in combat, the route is
+  shown anyway, with **Still measuring the way: this may change.** in the tracker.
+- The other walks are measured in the background. Where one turns out much longer than
   guessed, the route is planned again, at most every 20 seconds. If it's the walk you're on, that
-  happens within a few seconds. So just after logging in or reloading, the route may
-  tell you to walk for a moment and then switch to a flight.
+  happens within a few seconds.
 - The walk from where you stand, and the next few legs, are drawn on the world map along their
   bends ([Maps and minimap](maps.md#walking-paths)). The minimap line follows the path, and the
   arrow leads you along it instead of straight at the stop ([Guidance](guidance.md#the-arrow)).

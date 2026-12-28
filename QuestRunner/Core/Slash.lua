@@ -131,7 +131,8 @@ end
 local function dumpRoute()
     local r = ns.Route.current
     if not r then
-        ns.Print(ns.Route.waitingForPosition and L["no route. (waiting for a position outside instances)"] or L["no route."])
+        ns.Print(ns.Route.measuring and L["no route yet. (measuring the way to your next stop)"]
+            or ns.Route.waitingForPosition and L["no route. (waiting for a position outside instances)"] or L["no route."])
         dataLine()
         return
     end
