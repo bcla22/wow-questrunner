@@ -177,6 +177,22 @@ or portal crossing, on coming out of the Deeprun Tram (whose own map gives no po
 `Flights.PlayerPosition` returns nil there), and on leaving an objective area unfinished (more than 250 yards past its edge). Each
 plan records a reason (`r.reason`) that `/qr debug` prints.
 
+### Waiting for the first walk
+
+A straight line over a mountain can say to walk where flying is quicker. So a solved plan whose first
+walk is only a guess (`Walks.Guessed`) isn't published yet. `Route.measuring` is set, the route shown
+stays (less what is done), and `Walks.Measure` asks for that one path:
+
+- **About as long as guessed, or no answer:** the plan is published.
+- **Much longer:** the plan is made again with the real length, and may wait for its own first walk.
+- **In combat, or after `Route.MEASURE_LIMIT` (3 seconds, over all the plans that replace each other):** it
+  is published with `route.guess` set, which the tracker shows until the walk is measured. If it
+  turns out longer, the route is planned again.
+
+Published at once: a plan for something the player chose (a skipped or picked stop), a re-plan
+for measured walks, one that starts with what the route shown already says, and one made after a ride,
+since the route shown is then behind you.
+
 ### Holding the area you're working in
 
 Overlapping objective areas score nearly the same, so a small change in costs could swap the next

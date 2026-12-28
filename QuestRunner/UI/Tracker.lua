@@ -450,7 +450,7 @@ end
 local function shouldShow()
     if not S:On("tracker") then return false end
     local route = ns.Route.current
-    if (route and #route.legs > 0) or summary then return true end
+    if (route and #route.legs > 0) or summary or ns.Route.measuring then return true end
     if ns.Goal.Get() or ns.Zone.Get() then return true end -- the goal lines, with their way to stop
     if S:Get("trackerDone") and not S:Get("trackerCompact") and #recentDone() > 0 then return true end
     -- Ready quests the route had to leave out (or the player skipped) keep the tracker up, so its
@@ -639,7 +639,10 @@ local function addEmpty(route, notes)
     for _, n in ipairs(notes) do
         if n.far then far = true elseif n.keepsOpen then leftOver = true end
     end
-    if far then
+    if ns.Route.measuring then
+        addRow("note", L["Measuring the way to your next stop..."], 0.8, 0.8, 0.8)
+        return
+    elseif far then
         addRow("note", leftOver and L["No open quest is close enough for Along the way; see below."]
             or L["Nothing to turn in, and no open quest is close enough for Along the way; see below."], unpack(COLOR.turnin))
     elseif route and #route.elsewhere > 0 then
@@ -673,6 +676,9 @@ local function addRows(view)
     if notice then
         addRow("note", notice, unpack(COLOR.flight))
         expiring(noticeEnds)
+    end
+    if route and route.guess then
+        addRow("note", L["Still measuring the way: this may change."], 0.8, 0.8, 0.8)
     end
     if S:Get("trackerDone") and not view.compact then addFinished(view) end
     addStops(view)

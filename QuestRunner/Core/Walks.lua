@@ -7,7 +7,8 @@ local _, ns = ...
 local Walks = {}
 ns.Walks = Walks
 
-local OWNER_COSTS, OWNER_PATHS, OWNER_LIVE = "QuestRunner", "QuestRunner map", "QuestRunner arrow"
+local OWNER_COSTS, OWNER_PATHS, OWNER_LIVE, OWNER_FIRST =
+    "QuestRunner", "QuestRunner map", "QuestRunner arrow", "QuestRunner next stop"
 local CELL = 8             -- yd: points this close share answers
 local MAX_TARGETS = 200    -- per search (SPF takes up to 256)
 local REACH = 6000         -- yd: farther stops keep the straight-line guess, and farther walks are drawn straight
@@ -16,6 +17,7 @@ local REPLAN_GAP = 20      -- s between re-plans caused by walking costs
 local URGENT_GAP = 3       -- s, when it is the walk you are on that turned out longer
 local SURPRISE = 0.15      -- a walk this far off the guess (and at least SURPRISE_S) is worth a re-plan
 local SURPRISE_S = 10
+local NEARBY = 500         -- yd from where a walk was measured that it still says how long it is from here
 local OFF_PATH = 20        -- yd from the live path before asking for a new one
 local LIVE_MOVE = 25       -- yd moved since the live path was asked for before asking again
 local LIVE_GAP = 3         -- s between live path requests
@@ -38,6 +40,7 @@ local live               -- { key, points, yards } or { key, failed = true }
 local liveToken, liveAt = nil, -huge
 local liveFor            -- the target key the live request under way is for
 local liveFrom           -- where you stood when the live path was asked for
+local firstWalk          -- { key, done }: the walk Walks.Measure is finding out
 local steerIndex         -- the live path's bend the arrow heads for, to notice a change
 local surprised, lastReplan, lastUrgent = false, -huge, -huge
 local urgent = false     -- the walk you are on is longer than planned: don't wait for the other searches
@@ -459,6 +462,89 @@ end
 
 -- Live path and steering ----------------------------------------------------------------------
 
+-- Asks for the path from where you stand. From "player" SPF knows which floor you are on (needs API
+-- minor 13); a fixed place otherwise.
+local function askFromYou(A, owner, me, to, answer)
+    local started, why = false, nil
+    if A.version > 2 or (A.minor or 0) >= 13 then started, why = ask(A.WalkPath, owner, "player", to, answer) end
+    if not started and why ~= "combat" and why ~= "loading" then
+        local here = place(me)
+        if here then started, why = ask(A.WalkPath, owner, here, to, answer) end
+    end
+    return started, why
+end
+
+-- The walk you are on is known, or can't be: the route shown no longer rests on a guess for it.
+local function settled()
+    local r = ns.Route.current
+    if r and r.guess then
+        r.guess = nil
+        ns.Fire("PROGRESS_UPDATED")
+    end
+end
+
+-- Close by, or inside an objective's area, head straight for it: there is nothing to steer round.
+local function isNear(me, target)
+    return straight(me, target) <= math.max(SHORT, target.area and target.radius or 0)
+end
+
+---Whether the walk from where you stand to target is still a guess that SPF could replace.
+function Walks.Guessed(from, target)
+    local A = refresh() and api()
+    if not A or type(A.WalkPath) ~= "function" or from.inst ~= target.inst or ns.Flights.NoWalk(from, target)
+        or isNear(from, target) or lookup(keyOf(from), keyOf(target)) ~= nil then
+        return false
+    end
+    local s = stood[keyOf(target)]
+    return not (s and straight(s.from, from) <= NEARBY)
+end
+
+---Measures that walk. done("longer"): much longer than the planner counted, which it now knows.
+---done("measured"), done("failed"): SPF has no answer; done("combat"): it can't look now. done returns
+---whether it used the answer; if not, the route is planned again when it needs to be.
+function Walks.Measure(from, target, done)
+    local k = keyOf(target)
+    if firstWalk and firstWalk.key == k then firstWalk.done = done; return end -- already on its way
+    local job = { key = k, done = done }
+    firstWalk = job
+    local function start()
+        if firstWalk ~= job then return end
+        local A, to = active and api(), place(target)
+        local started, why
+        if A and to then
+            started, why = askFromYou(A, OWNER_FIRST, from, to, ns.Safe(function(path, reason)
+                if firstWalk ~= job then return end
+                firstWalk = nil
+                local yards = not reason and type(path) == "table" and path.yards
+                if type(yards) ~= "number" then
+                    setCost(keyOf(from), k, false)
+                    settled()
+                    job.done("failed")
+                    return
+                end
+                local longer = offGuess(from, target, yards) > 0
+                learnFromYou(from, target, yards)
+                local pts = worldPath(path.waypoints)
+                if pts then -- the arrow and maps can follow it at once
+                    live, liveToken, steerIndex = { key = k, points = pts, yards = yards }, nil, nil
+                    liveAt, liveFrom = GetTime(), from
+                end
+                settled()
+                if not job.done(longer and "longer" or "measured") and longer then
+                    surprised, urgent = true, true
+                    tryReplan()
+                end
+            end))
+        end
+        if started then return end
+        if why == "loading" then ns.After(0.5, start); return end
+        firstWalk = nil
+        if why ~= "combat" then setCost(keyOf(from), k, false) end
+        job.done(why == "combat" and why or "failed")
+    end
+    start()
+end
+
 local function requestLive(A, target, me)
     local k = keyOf(target)
     local to = place(target)
@@ -472,6 +558,7 @@ local function requestLive(A, target, me)
         live = pts and { key = k, points = pts, yards = path.yards } or { key = k, failed = true }
         steerIndex = nil
         ns.Fire("WALKS_UPDATED")
+        settled()
         if pts and type(path.yards) == "number" then
             -- Longer than planned, another way there may be quicker. Not when shorter: what is learned
             -- here only ever raises a guess, so that would plan again and again.
@@ -480,16 +567,13 @@ local function requestLive(A, target, me)
             tryReplan()
         end
     end)
-    -- From "player" SPF knows which floor you are on (needs API minor 13); a fixed place otherwise.
-    local started, why = false, nil
-    if A.version > 2 or (A.minor or 0) >= 13 then started, why = ask(A.WalkPath, OWNER_LIVE, "player", to, answer) end
-    if not started and why ~= "combat" and why ~= "loading" then
-        local here = place(me)
-        if here then started, why = ask(A.WalkPath, OWNER_LIVE, here, to, answer) end
-    end
+    local started, why = askFromYou(A, OWNER_LIVE, me, to, answer)
     if not started then
         if liveToken == token then liveToken = nil end
-        if why ~= "combat" and why ~= "loading" then live = { key = k, failed = true } end
+        if why ~= "combat" and why ~= "loading" then
+            live = { key = k, failed = true }
+            settled()
+        end
     end
 end
 
@@ -498,10 +582,8 @@ local function updateLive()
     local target = A and type(A.WalkPath) == "function" and liveTarget()
     local px, py, pinst = ns.Flights.PlayerPosition()
     local me = target and px and { x = px, y = py, inst = pinst }
-    -- Close by, or inside an objective's area, head straight for it: there is nothing to steer round.
-    local near = SHORT
-    if target and target.area and target.radius and target.radius > near then near = target.radius end
-    if not me or target.inst ~= me.inst or straight(me, target) <= near then
+    if not me or target.inst ~= me.inst or isNear(me, target) then
+        if me then settled() end
         if live or liveToken then
             live, liveToken, steerIndex = nil, nil, nil
             ns.Fire("WALKS_UPDATED")
@@ -523,7 +605,8 @@ local function updateLive()
         local off = ns.Util.PathProgress(live.points, px, py)
         need = not off or off > OFF_PATH or (liveFrom ~= nil and straight(me, liveFrom) >= LIVE_MOVE)
     end
-    if need and not liveToken and GetTime() - liveAt >= LIVE_GAP and not InCombatLockdown() then
+    local coming = firstWalk and firstWalk.key == k -- Walks.Measure's answer serves as the live path too
+    if need and not coming and not liveToken and GetTime() - liveAt >= LIVE_GAP and not InCombatLockdown() then
         requestLive(A, target, me)
     end
     local _, _, idx = Walks.Steer(target, px, py, pinst)

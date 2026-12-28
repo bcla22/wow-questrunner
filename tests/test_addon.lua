@@ -2459,9 +2459,8 @@ do
             G.ShortestPathForever.API.EstimateWalks = function() return nil, "nodata" end
             Route.Replan("test")
             H.Advance(0.1)
-            check(not flies(), "unmeasured, it looks quicker to walk")
             H.Advance(30)
-            check(flies(), "the live path's length is enough to plan again and fly")
+            check(flies(), "the path's length alone is enough to fly")
             -- The walk you are on is known first: the other searches, slow here, aren't waited for.
             S:Set("walkingPaths", false)
             S:Set("walkingPaths", true)
@@ -2479,10 +2478,111 @@ do
             S:Set("walkingPaths", false)
             S:Set("walkingPaths", true)
             Route.Replan("test")
-            H.Advance(0.1)
-            check(not flies(), "before anything is measured it looks quicker to walk")
-            H.Advance(4)
+            H.Advance(5)
             check(flies() and searches == 2, "the walk you are on being longer plans again at once, with searches still out (" .. searches .. ")")
+
+            -- A new route isn't shown while its first walk is a guess.
+            local API = G.ShortestPathForever.API
+            local answerAfter, asked, refusal = 1.5, 0, nil
+            API.EstimateWalks = function() return nil, "nodata" end
+            API.WalkPath = function(_, from, to, cb)
+                if refusal then return nil, refusal end
+                if from == "player" then
+                    asked = asked + 1
+                    from = { map = 1415, x = H.player.x / 1000, y = H.player.y / 1000 }
+                end
+                G.C_Timer.After(answerAfter, function() cb({ waypoints = { from, to }, yards = yards(from, to) }) end)
+                return function() end
+            end
+            local walked = false
+            ns.On("ROUTE_UPDATED", function(new)
+                if new and new.legs[1] and not new.legs[1].flight then walked = true end
+            end)
+            local function restart()
+                S:Set("walkingPaths", false)
+                H.Advance(8) -- the last case's answers are in
+                Route.Clear()
+                H.player = { x = 800, y = 200, inst = 0 } -- at the flight master
+                walked, asked = false, 0
+                S:Set("walkingPaths", true) -- forgets the walks and plans
+            end
+            local function noted(what) return trackerTexts():find(what, 1, true) ~= nil end
+            restart()
+            H.Advance(1)
+            check(Route.measuring and not Route.current and noted("Measuring the way"), "the first route waits for its first walk, and the tracker says so")
+            check(ns.Broker.Text() == "measuring", "so does the broker text")
+            Route.Plan("again")
+            H.Advance(1)
+            check(Route.current and flies() and not walked and not Route.measuring, "then it says to fly, never having said to walk")
+            check(asked == 1, "a plan made meanwhile waits for the same answer: " .. asked)
+            check(not Route.current.guess and not noted("Still measuring"), "and is no guess")
+
+            -- A slow answer: the guess is shown after MEASURE_LIMIT, with a note, and put right later.
+            answerAfter = 6
+            restart()
+            H.Advance(2)
+            Route.Plan("again")
+            H.Advance(1.5)
+            check(Route.current and not flies() and Route.current.guess and noted("Still measuring"), "after 3 s the guess is shown, and said to be one")
+            H.Advance(6)
+            check(flies() and not Route.current.guess and not noted("Still measuring"), "the late answer still puts it right")
+
+            -- In combat nothing can be measured: the guess at once.
+            answerAfter, refusal = 0.2, "combat"
+            restart()
+            H.Advance(0.2)
+            check(Route.current and Route.current.guess, "in combat the guess is shown at once")
+            refusal = nil
+            H.Advance(8)
+            check(flies() and not Route.current.guess, "and put right after it")
+            refusal = "nodata"
+            restart()
+            H.Advance(0.2)
+            check(Route.current and not Route.current.guess and not Route.measuring, "without a walking map nothing is waited for")
+            refusal = nil
+
+            -- Switched off while waiting.
+            answerAfter = 1.5
+            restart()
+            H.Advance(0.2)
+            S:Set("enabled", false)
+            check(not Route.measuring, "turning QuestRunner off ends the wait")
+            H.Advance(5)
+            check(not Route.current, "and no route comes after it")
+            S:Set("enabled", true)
+            H.Advance(5)
+
+            -- With a route on screen, that one stays until the new one is known.
+            restart()
+            H.Advance(3)
+            S:Set("walkingPaths", false)
+            H.Advance(1)
+            check(Route.current and not flies(), "straight lines say to walk")
+            S:Set("walkingPaths", true)
+            Route.Clear()
+            H.player = { x = 230, y = 200, inst = 0 }
+            Route.Plan("test")
+            H.Advance(4)
+            local shown = Route.current
+            local moved = {}
+            for k, v in pairs(stop) do moved[k] = v end
+            ns.Stops.Build = function() return { moved }, {}, {} end
+            moved.key, moved.cands = stop.key .. ":other", { { inst = 0, x = 800, y = 230, map = 1415, mx = 0.8, my = 0.23, name = "Downstairs" } }
+            Route.Plan("test")
+            H.Advance(0.5)
+            check(Route.current == shown and Route.measuring, "the route shown stays while the next one's first walk is measured")
+            H.Advance(4)
+            check(Route.current ~= shown and not Route.measuring and Route.current.legs[1].cand.x == 800, "then the new one takes its place")
+            ns.Stops.Build = function() return { stop }, {}, {} end
+            -- After a ride the route shown is behind you: the new one comes at once.
+            restart()
+            H.Advance(4)
+            H.player = { x = 260, y = 780, inst = 0 }
+            Route.Plan("landed", { travelled = true })
+            H.Advance(0.1)
+            check(not flies() and Route.current.guess and not Route.measuring, "after landing the next walk is shown at once")
+            H.Advance(3)
+            check(not Route.current.guess, "and is no guess once measured")
         end)
         G.ShortestPathForever = nil
     end
