@@ -39,12 +39,15 @@ With walking paths on:
 
 - The route is first planned with straight lines, so it shows up straight away. Shortest Path
   Forever then measures the walks in the background. Where a walk turns out much longer than
-  guessed, the route is planned again, at most every 20 seconds.
+  guessed, the route is planned again, at most every 20 seconds. If it's the walk you're on, that
+  happens within a few seconds. So just after logging in or reloading, the route may
+  tell you to walk for a moment and then switch to a flight.
 - The walk from where you stand, and the next few legs, are drawn on the world map along their
   bends ([Maps and minimap](maps.md#walking-paths)). The minimap line follows the path, and the
   arrow leads you along it instead of straight at the stop ([Guidance](guidance.md#the-arrow)).
 - The ground path factor still applies wherever Shortest Path Forever has no answer: inside
   dungeons, before a walk is measured, or where it finds no way on foot.
+- Each direction is measured on its own, since you can drop down a ledge but not climb back up it.
 - Measured walks are counted as a tenth longer than a clear run, for fights and detours on the way.
   So when running and flying would take about as long, the route flies.
 - Shortest Path Forever doesn't answer during combat. Measuring carries on when combat ends.

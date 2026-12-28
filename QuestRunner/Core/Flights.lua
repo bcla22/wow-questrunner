@@ -221,21 +221,32 @@ end
 -- mountains (Ironforge - Menethil Harbor), where that guess is far too short. So an unmeasured walk
 -- from near one flight point to near another takes at least the walk between those two, less the
 -- ends (the triangle inequality). The same goes for a walk measured from the flight point near
--- either end, so what was measured where you landed still counts once you've moved off.
+-- either end, so what was measured where you landed still counts once you've moved off, and for the
+-- last walk there measured from where you stood. A walk only measured the other way may be longer this
+-- way round (ledges you can drop off but not climb), so these hold for it too.
 -- math.huge where there is no way on foot.
 local function walkTime(network, a, b)
     if Flights.NoWalk(a, b) then return huge end
-    local t = ns.Walks.Time(a, b)
-    if t then return t end
-    t = Flights.WalkTime(a, b, network.gs)
+    local t, exact = ns.Walks.Time(a, b)
+    if exact then return t end
     local from, to = anchorOf(network, a), anchorOf(network, b)
     local nodes = network.nodes
     local linked = from and to and network.linked[from.i][to.i]
-    if linked then t = math.max(t, linked - from.t - to.t) end
+    if not t then
+        t = Flights.WalkTime(a, b, network.gs)
+        if linked then t = math.max(t, linked - from.t - to.t) end
+    end
     local measured = from and ns.Walks.Time(nodes[from.i], b)
     if measured then t = math.max(t, measured - from.t) end
     measured = to and ns.Walks.Time(a, nodes[to.i])
     if measured then t = math.max(t, measured - to.t) end
+    local stood, yards = ns.Walks.FromYou(b)
+    if stood and stood.inst == a.inst then
+        local dx, dy = stood.x - a.x, stood.y - a.y
+        if dx * dx + dy * dy <= ANCHOR * ANCHOR then
+            t = math.max(t, Flights.RunTime(yards) - Flights.WalkTime(stood, a, network.gs))
+        end
+    end
     return t
 end
 
@@ -473,30 +484,49 @@ end
 function Flights.MakeCost(continentCost)
     local network = Flights.Network()
     local nodes, T = network.nodes, network.T
-    local nearestCache = setmetatable({}, WEAK_KEYS)
+    local nearestFrom, nearestTo = setmetatable({}, WEAK_KEYS), setmetatable({}, WEAK_KEYS)
     local pairCache = setmetatable({}, WEAK_KEYS)
     local function walk(a, b) return walkTime(network, a, b) end
 
-    local function nearest(p)
-        local list = nearestCache[p]
+    -- The network points near p, each with the walk from p to it, or (arriving) from it to p.
+    local function nearest(p, arriving)
+        local cache = arriving and nearestTo or nearestFrom
+        local list = cache[p]
         if list then return list end
         list = Flights.NearestNodes(p, nodes)
-        for _, e in ipairs(list) do e.t = walk(p, nodes[e.i]) end
-        nearestCache[p] = list
+        for _, e in ipairs(list) do
+            local node = nodes[e.i]
+            if arriving then e.t = walk(node, p) else e.t = walk(p, node) end
+        end
+        cache[p] = list
         return list
+    end
+
+    -- Whether the network's way from node i to node j has a ride in it.
+    local function hasRide(i, j)
+        local u, guard = i, 0
+        while u ~= j and guard < 64 do
+            guard = guard + 1
+            local v = network.nextHop[u][j]
+            if (network.how[u][v] or WALK) ~= WALK then return true end
+            u = v
+        end
+        return false
     end
 
     local function best(a, b)
         local bestC = huge
         if a.inst == b.inst then bestC = walk(a, b) end
         local bi, bj
-        local nb = nearest(b)
+        local nb = nearest(b, true)
         for _, ea in ipairs(nearest(a)) do
             if ea.t < bestC then
                 local Ti = T[ea.i]
                 for _, eb in ipairs(nb) do
                     local c = ea.t + Ti[eb.i] + eb.t
-                    if c < bestC - 1e-6 then bestC, bi, bj = c, ea.i, eb.i end
+                    -- Only walking, by way of a flight point, is no quicker than the walk itself: it can
+                    -- only look so where one of them isn't measured yet.
+                    if c < bestC - 1e-6 and hasRide(ea.i, eb.i) then bestC, bi, bj = c, ea.i, eb.i end
                 end
             end
         end

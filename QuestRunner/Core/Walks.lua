@@ -13,6 +13,7 @@ local MAX_TARGETS = 200    -- per search (SPF takes up to 256)
 local REACH = 6000         -- yd: farther stops keep the straight-line guess, and farther walks are drawn straight
 local PATH_LEGS = 4        -- the route's next legs drawn with their bends
 local REPLAN_GAP = 20      -- s between re-plans caused by walking costs
+local URGENT_GAP = 3       -- s, when it is the walk you are on that turned out longer
 local SURPRISE = 0.15      -- a walk this far off the guess (and at least SURPRISE_S) is worth a re-plan
 local SURPRISE_S = 10
 local OFF_PATH = 20        -- yd from the live path before asking for a new one
@@ -27,7 +28,8 @@ local SHORT = 30           -- yd: a target this close needs no path
 local sqrt, floor, huge = math.sqrt, math.floor, math.huge
 
 local active = false     -- SPF is there and the setting is on (refresh())
-local costs = {}         -- from key -> { to key -> yards or false }
+local costs = {}         -- from key -> { to key -> yards or false }: one way, since a ledge only drops down
+local stood = {}         -- to key -> { from = point, yards }: the last walk measured from where you stood
 local paths = {}         -- from key -> { to key -> { world points } or false }
 local queue, pathQueue = {}, {}
 local costJob, pathJob   -- the request under way
@@ -37,7 +39,8 @@ local liveToken, liveAt = nil, -huge
 local liveFor            -- the target key the live request under way is for
 local liveFrom           -- where you stood when the live path was asked for
 local steerIndex         -- the live path's bend the arrow heads for, to notice a change
-local surprised, lastReplan = false, -huge
+local surprised, lastReplan, lastUrgent = false, -huge, -huge
+local urgent = false     -- the walk you are on is longer than planned: don't wait for the other searches
 local networkStale = false -- a walk of the travel network was measured since it was built
 local keyCache = setmetatable({}, { __mode = "k" })
 
@@ -101,12 +104,7 @@ end
 
 local function lookup(ka, kb)
     local row = costs[ka]
-    local v = row and row[kb]
-    if v == nil then
-        row = costs[kb]
-        v = row and row[ka]
-    end
-    return v
+    return row and row[kb]
 end
 
 local function setCost(ka, kb, yards)
@@ -120,12 +118,13 @@ end
 
 local function forget()
     wipe(costs)
+    wipe(stood)
     wipe(paths)
     wipe(queue)
     wipe(pathQueue)
     costJob, pathJob, liveToken, liveFor = nil, nil, nil, nil
     live, steerIndex, liveFrom = nil, nil, nil
-    surprised, networkStale = false, false
+    surprised, urgent, networkStale = false, false, false
     ns.Flights.Invalidate()
 end
 
@@ -140,16 +139,33 @@ local function checkVersion(A)
     navVersion = v
 end
 
----Yards along SPF's walking map: false when it found no way, nil when not known yet.
+---Yards along SPF's walking map: false when it found no way, nil when not known yet. The way back stands
+---in for a walk not measured itself; the second value is true when this is the walk's own distance.
+---@return number|false|nil yards, boolean? measured
 function Walks.Yards(a, b)
     if not active or a.inst ~= b.inst then return nil end
-    return lookup(keyOf(a), keyOf(b))
+    local ka, kb = keyOf(a), keyOf(b)
+    local there = lookup(ka, kb)
+    if there then return there, true end
+    local back = lookup(kb, ka)
+    if back then return back, false end
+    if there == false or back == false then return false end
+    return nil
 end
 
 ---nil where unknown; callers then keep their straight-line guess (Flights.WalkTime).
+---@return number? seconds, boolean? measured as in Walks.Yards
 function Walks.Time(a, b)
-    local y = Walks.Yards(a, b)
-    if y then return ns.Flights.RunTime(y) end
+    local y, measured = Walks.Yards(a, b)
+    if y then return ns.Flights.RunTime(y), measured end
+    return nil
+end
+
+---The last walk to b measured from where you stood: from there, and its yards.
+---@return table? from, number? yards
+function Walks.FromYou(b)
+    local s = active and stood[keyOf(b)]
+    if s then return s.from, s.yards end
     return nil
 end
 
@@ -174,14 +190,15 @@ end
 -- Costs ---------------------------------------------------------------------------------------
 
 local function tryReplan()
-    if not surprised or #queue > 0 or costJob then return end
-    local wait = lastReplan + REPLAN_GAP - GetTime()
+    if not surprised or not urgent and (#queue > 0 or costJob) then return end
+    local wait = (urgent and lastUrgent + URGENT_GAP or lastReplan + REPLAN_GAP) - GetTime()
     if wait > 0 then
         ns.After(wait + 0.1, tryReplan)
         return
     end
-    surprised = false
-    lastReplan = GetTime()
+    -- An urgent one doesn't put off the plan with everything measured.
+    if urgent then lastUrgent = GetTime() else lastReplan = GetTime() end
+    surprised, urgent = false, false
     if networkStale then
         networkStale = false
         ns.Flights.Invalidate()
@@ -192,6 +209,36 @@ end
 
 local function isNode(p) return p.kind == "flight" or p.kind == "dock" end
 
+-- How many seconds longer a measured walk is than the planner counted, or 0 when it's close enough.
+local function offGuess(from, to, yards)
+    local guess = ns.Flights.PlannedWalk(from, to)
+    local diff = ns.Flights.RunTime(yards) - guess
+    return math.abs(diff) > math.max(SURPRISE_S, SURPRISE * guess) and diff or 0
+end
+
+local function learn(from, to, yards)
+    if offGuess(from, to, yards) ~= 0 then surprised = true end
+    setCost(keyOf(from), keyOf(to), yards)
+    if isNode(from) and isNode(to) then networkStale = true end
+end
+
+local function liveTarget()
+    local leg = ns.Route.Next()
+    if not leg or ns.Flights.OnTaxi() then return nil end
+    return ns.Legs.NavPoint(leg)
+end
+
+-- Call before learn, which changes what the planner counts.
+local function checkUrgent(from, to, yards)
+    local target = liveTarget()
+    if target and keyOf(target) == keyOf(to) and offGuess(from, to, yards) > 0 then surprised, urgent = true, true end
+end
+
+local function learnFromYou(from, to, yards)
+    stood[keyOf(to)] = { from = from, yards = yards }
+    if isNode(to) then networkStale = true end -- walks there from flight points close to you count it too
+end
+
 local function record(job, answer, reason)
     local kf = keyOf(job.from)
     local ok = type(answer) == "table" and not reason
@@ -199,12 +246,10 @@ local function record(job, answer, reason)
     for i, p in ipairs(job.points) do
         local y = ok and answer[i]
         if type(y) == "number" and y >= 0 then
-            local guess, t = ns.Flights.PlannedWalk(job.from, p), ns.Flights.RunTime(y)
-            setCost(kf, keyOf(p), y)
+            if job.fromYou then checkUrgent(job.from, p, y) end
+            learn(job.from, p, y)
+            if job.fromYou then learnFromYou(job.from, p, y) end
             Walks.stats.answers = Walks.stats.answers + 1
-            if isNode(job.from) and isNode(p) then networkStale = true end
-            local diff = math.abs(t - guess)
-            if diff > SURPRISE_S and diff > SURPRISE * guess then surprised = true end
         else
             setCost(kf, keyOf(p), false)
         end
@@ -237,6 +282,7 @@ local function pumpCosts()
                 costJob = nil
                 record(job, answer, reason)
                 pumpCosts()
+                tryReplan()
             end))
             if started then
                 Walks.stats.searches = Walks.stats.searches + 1
@@ -253,8 +299,8 @@ local function pumpCosts()
                 for i, p in ipairs(points) do
                     if i <= half then first[#first + 1] = p else second[#second + 1] = p end
                 end
-                table.insert(queue, 1, { from = job.from, targets = second })
-                table.insert(queue, 1, { from = job.from, targets = first })
+                table.insert(queue, 1, { from = job.from, targets = second, fromYou = job.fromYou })
+                table.insert(queue, 1, { from = job.from, targets = first, fromYou = job.fromYou })
             else
                 -- No walking map here, or SPF can't take these places: keep the straight-line guess.
                 record(job, nil, why)
@@ -330,7 +376,7 @@ local function collect(route)
             -- left at its guess would beat a nearer one measured round the mountains.
             for _, e in ipairs(ns.Flights.NearestNodes(o, nodes)) do add(nodes[e.i]) end
             for _, e in ipairs(near) do add(e.p) end
-            if #list > 0 then queue[#queue + 1] = { from = o, targets = list } end
+            if #list > 0 then queue[#queue + 1] = { from = o, targets = list, fromYou = o == route.start } end
         end
     end
     pumpCosts()
@@ -373,8 +419,9 @@ local function pumpPaths()
                 setPath(job.a, job.b, pts or false)
                 if pts then
                     Walks.stats.paths = Walks.stats.paths + 1
-                    if type(path.yards) == "number" then setCost(keyOf(job.a), keyOf(job.b), path.yards) end
+                    if type(path.yards) == "number" then learn(job.a, job.b, path.yards) end
                     ns.Fire("WALKS_UPDATED")
+                    tryReplan()
                 end
                 pumpPaths()
             end))
@@ -412,12 +459,6 @@ end
 
 -- Live path and steering ----------------------------------------------------------------------
 
-local function liveTarget()
-    local leg = ns.Route.Next()
-    if not leg or ns.Flights.OnTaxi() then return nil end
-    return ns.Legs.NavPoint(leg)
-end
-
 local function requestLive(A, target, me)
     local k = keyOf(target)
     local to = place(target)
@@ -431,6 +472,13 @@ local function requestLive(A, target, me)
         live = pts and { key = k, points = pts, yards = path.yards } or { key = k, failed = true }
         steerIndex = nil
         ns.Fire("WALKS_UPDATED")
+        if pts and type(path.yards) == "number" then
+            -- Longer than planned, another way there may be quicker. Not when shorter: what is learned
+            -- here only ever raises a guess, so that would plan again and again.
+            checkUrgent(me, target, path.yards)
+            learnFromYou(me, target, path.yards)
+            tryReplan()
+        end
     end)
     -- From "player" SPF knows which floor you are on (needs API minor 13); a fixed place otherwise.
     local started, why = false, nil
@@ -571,6 +619,6 @@ ns.On("SETTING_CHANGED", function(key)
     elseif key == "mapLine" then
         if active then collectPaths(ns.Route.current) end -- the world map's walks, now wanted
     elseif key == "travelSpeed" then
-        surprised = false -- the guesses change with the speed; the re-plan the setting starts covers it
+        surprised, urgent = false, false -- the guesses change with the speed; the re-plan the setting starts covers it
     end
 end)
