@@ -154,6 +154,9 @@ quests, so you can prepare once and then run them back to back:
   quests) and how many quests you can take: "The Deadmines (17-22): 4 quests". A dungeon you'll
   soon be able to prepare for is greyed out with the level you need. In the menu each dungeon is
   a checkbox: tick as many as you like. In chat, each `/qr dungeon <name>` adds one.
+- **Names:** dungeons go by their official names. The Temple of Atal'Hakkar also shows the name
+  players use, Sunken Temple. `/qr dungeon` understands that and the usual abbreviations, such as
+  `st`, `brd`, `zf` or `ubrs`. `dm` fits both The Deadmines and Dire Maul, so it asks for more.
 - **What's added:** a stop at each quest giver for the dungeons' quests you can take now. A quest
   that needs an earlier quest first gets the earlier one instead. Once you have it, its
   objectives and turn-in are always in the route, whatever **Objectives of open quests** says and
