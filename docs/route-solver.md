@@ -179,14 +179,16 @@ itself doesn't change. It still only calls `cost(a, b)`.
   re-plan when one was measured.
 - **Re-planning.** When an answer differs from what the planner counted (`Flights.PlannedWalk`) by more than 15% and
   10 s, Walks calls `Route.Refine()` once the queue is empty, at most every 20 s. When it is the
-  walk you are on that turned out longer, it doesn't wait for the queue, and 3 s is enough between
+  walk you are on that turned out longer, 10 s is enough whatever its length (15% of an 8 minute run is
+  over a minute, and a flight can win by less), it doesn't wait for the queue, and 3 s is enough between
   plans: until then the route may show a walk where it should fly. That plan keeps
   a stop the player chose to do first. A refined route doesn't search from its own start again,
   since that would only lead to another re-plan while you walk. So measuring ends once the
   route's stops are known. Instead, the last walk to each place measured from where you stood
   (`Walks.FromYou`) keeps counting within 500 yd of there, less the way you've moved. The live path
-  below is such a measurement too: when it is that much longer than planned, the route is
-  planned again.
+  below is such a measurement too: when it is over 10 s longer than planned, the route is
+  planned again. The first answer from where you stand is held against what the route counted when
+  it was made (`leg.walk`), since other walks measured meanwhile can raise what the planner counts now.
 - **Paths.** `WalkPath` gives the bends of the walks in the next 4 legs for the world map. A
   separate live path from `"player"` to the arrow's target is asked for again every 25 yd you move
   (at most every 3 s), or when you stray more than 20 yd from it. `Util.PathAhead` skips bends
