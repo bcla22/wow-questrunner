@@ -2584,6 +2584,86 @@ do
             H.Advance(3)
             check(not Route.current.guess, "and is no guess once measured")
         end)
+        -- For the cases below: yards between two places, a late answer, and a start with no walk known,
+        -- past the gap since the last re-plan.
+        local function dist(from, to) return math.sqrt((from.x - to.x) ^ 2 + (from.y - to.y) ^ 2) * 1000 end
+        local function here() return { map = 1415, x = H.player.x / 1000, y = H.player.y / 1000 } end
+        local function later(delay, cb, answer)
+            G.C_Timer.After(delay, function() cb(answer) end)
+            return function() end
+        end
+        local function estimates(from, targets, stretch)
+            local out = {}
+            for k, t in ipairs(targets) do out[k] = dist(from, t) * stretch end
+            return out
+        end
+        local function planAt(x, y, opts)
+            S:Set("walkingPaths", false)
+            H.Advance(30)
+            H.player = { x = x, y = y, inst = 0 }
+            Route.Clear()
+            S:Set("walkingPaths", true)
+            Route.Plan("test", opts)
+        end
+        -- A run a little longer than its guess (104 s, really 118) against flying (109 s): laid out like
+        -- Nethergarde Keep, the docks and Farholde Keep, where the run was 13% off and stayed on the route.
+        withTravel({ nodes = { [1] = { "South Keep, Wastes", 0, 100, 100, 1, nil }, [2] = { "Island Keep, Rivers", 0, 800, 150, 1, nil } },
+            edges = { 1, 2, 800, 2, 1, 800 } }, {}, function()
+            S:Set("travelSpeed", "mount")
+            stop.cands = { { inst = 0, x = 800, y = 660, map = 1415, mx = 0.8, my = 0.66, name = "Dockside" } }
+            local API = G.ShortestPathForever.API
+            API.EstimateWalks = function() return nil, "nodata" end
+            API.WalkPath = function(_, from, to, cb)
+                if from == "player" then from = here() end
+                local d = dist(from, to)
+                return later(0.2, cb, { waypoints = { from, to }, yards = d > 850 and 1200 or d * 1.18 })
+            end
+            for how, opts in pairs({ ["measured before it is shown"] = {}, ["measured on the way"] = { quiet = true } }) do
+                planAt(100, 100, opts)
+                H.Advance(10)
+                check(Route.current.legs[1].flight, "a run that turns out just slower than flying is flown, " .. how)
+                local replans = ns.Walks.stats.replans
+                for step = 1, 6 do
+                    H.player = { x = 100, y = 100 + step * 5, inst = 0 }
+                    H.Advance(5)
+                end
+                check(Route.current.legs[1].flight and ns.Walks.stats.replans - replans <= 1, "and the route settles on it, " .. how)
+            end
+        end)
+        -- 14% longer than guessed, measured in one search with the flight point by the stop, whose answer
+        -- comes first: that one must not pass for what the route counted.
+        withTravel({ nodes = { [2] = { "Island Keep, Rivers", 0, 800, 150, 1, nil } }, edges = {} }, {}, function()
+            S:Set("travelSpeed", "mount")
+            stop.cands = { { inst = 0, x = 800, y = 180, map = 1415, mx = 0.8, my = 0.18, name = "By the keep" } }
+            local API = G.ShortestPathForever.API
+            API.WalkPath = function() return function() end end -- no answer yet
+            API.EstimateWalks = function(_, from, targets, cb) return later(0.2, cb, estimates(from, targets, 1.344)) end
+            local replans = ns.Walks.stats.replans
+            planAt(100, 100, { quiet = true })
+            H.Advance(5)
+            check(ns.Walks.stats.replans == replans + 1, "a longer run is noticed though the flight point by the stop was measured first")
+        end)
+        -- The same with a flight point beside you, measured from the stop while the way there from you isn't
+        -- (indoors only the live path knows your floor).
+        withTravel({ nodes = { [1] = { "South Keep, Wastes", 0, 100, 100, 1, nil } }, edges = {} }, {}, function()
+            S:Set("travelSpeed", "mount")
+            stop.cands = { { inst = 0, x = 800, y = 200, map = 1415, mx = 0.8, my = 0.2, name = "Up the road" } }
+            local API = G.ShortestPathForever.API
+            API.WalkPath = function(_, from, to, cb)
+                if from == "player" then from = here() end
+                return later(2, cb, { waypoints = { from, to }, yards = dist(from, to) * 1.344 })
+            end
+            API.EstimateWalks = function(_, from, targets, cb)
+                if dist(from, here()) < 1 then return nil, "nodata" end
+                return later(0.2, cb, estimates(from, targets, 1.344))
+            end
+            local replans = ns.Walks.stats.replans
+            planAt(100, 130, { quiet = true })
+            H.Advance(10)
+            check(ns.Walks.stats.replans == replans + 1, "a longer run is noticed though the flight point beside you was measured first")
+            H.Advance(30)
+            check(ns.Walks.stats.replans == replans + 1, "and only once")
+        end)
         G.ShortestPathForever = nil
     end
     ns.Stops.Build = build

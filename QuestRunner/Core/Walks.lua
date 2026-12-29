@@ -16,7 +16,7 @@ local PATH_LEGS = 4        -- the route's next legs drawn with their bends
 local REPLAN_GAP = 20      -- s between re-plans caused by walking costs
 local URGENT_GAP = 3       -- s, when it is the walk you are on that turned out longer
 local SURPRISE = 0.15      -- a walk this far off the guess (and at least SURPRISE_S) is worth a re-plan
-local SURPRISE_S = 10
+local SURPRISE_S = 10      -- s: alone enough when it is the walk you are on that is longer
 local NEARBY = 500         -- yd from where a walk was measured that it still says how long it is from here
 local OFF_PATH = 20        -- yd from the live path before asking for a new one
 local LIVE_MOVE = 25       -- yd moved since the live path was asked for before asking again
@@ -212,15 +212,33 @@ end
 
 local function isNode(p) return p.kind == "flight" or p.kind == "dock" end
 
--- How many seconds longer a measured walk is than the planner counted, or 0 when it's close enough.
+-- Whether a measured walk is well off what the planner counted, either way.
 local function offGuess(from, to, yards)
     local guess = ns.Flights.PlannedWalk(from, to)
-    local diff = ns.Flights.RunTime(yards) - guess
-    return math.abs(diff) > math.max(SURPRISE_S, SURPRISE * guess) and diff or 0
+    return math.abs(ns.Flights.RunTime(yards) - guess) > math.max(SURPRISE_S, SURPRISE * guess)
+end
+
+-- Whether a walk to the place with key k was measured from where you stood, near from.
+local function measuredNear(from, k)
+    local s = stood[k]
+    return s ~= nil and straight(s.from, from) <= NEARBY
+end
+
+-- The same as offGuess for the walk you are on, which is acted on now: on a long run, SURPRISE would let a minute
+-- pass, enough for a flight to be quicker. Other walks measured since the route was made may have raised
+-- what the planner counts now, so the first answer from where you stand is held against what it counted then.
+local function longerThanPlanned(from, to, yards)
+    local planned, k = ns.Flights.PlannedWalk(from, to), keyOf(to)
+    local leg = ns.Route.Next()
+    local walk = leg and leg.walk
+    if walk and keyOf(walk.to) == k and not measuredNear(from, k) then
+        planned = math.min(planned, walk.t + ns.Flights.WalkTime(walk.from, from))
+    end
+    return ns.Flights.RunTime(yards) - planned > SURPRISE_S
 end
 
 local function learn(from, to, yards)
-    if offGuess(from, to, yards) ~= 0 then surprised = true end
+    if offGuess(from, to, yards) then surprised = true end
     setCost(keyOf(from), keyOf(to), yards)
     if isNode(from) and isNode(to) then networkStale = true end
 end
@@ -234,7 +252,7 @@ end
 -- Call before learn, which changes what the planner counts.
 local function checkUrgent(from, to, yards)
     local target = liveTarget()
-    if target and keyOf(target) == keyOf(to) and offGuess(from, to, yards) > 0 then surprised, urgent = true, true end
+    if target and keyOf(target) == keyOf(to) and longerThanPlanned(from, to, yards) then surprised, urgent = true, true end
 end
 
 local function learnFromYou(from, to, yards)
@@ -495,11 +513,10 @@ function Walks.Guessed(from, target)
         or isNear(from, target) or lookup(keyOf(from), keyOf(target)) ~= nil then
         return false
     end
-    local s = stood[keyOf(target)]
-    return not (s and straight(s.from, from) <= NEARBY)
+    return not measuredNear(from, keyOf(target))
 end
 
----Measures that walk. done("longer"): much longer than the planner counted, which it now knows.
+---Measures that walk. done("longer"): longer than the planner counted, which it now knows.
 ---done("measured"), done("failed"): SPF has no answer; done("combat"): it can't look now. done returns
 ---whether it used the answer; if not, the route is planned again when it needs to be.
 function Walks.Measure(from, target, done)
@@ -522,7 +539,7 @@ function Walks.Measure(from, target, done)
                     job.done("failed")
                     return
                 end
-                local longer = offGuess(from, target, yards) > 0
+                local longer = longerThanPlanned(from, target, yards)
                 learnFromYou(from, target, yards)
                 local pts = worldPath(path.waypoints)
                 if pts then -- the arrow and maps can follow it at once

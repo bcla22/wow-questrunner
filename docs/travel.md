@@ -44,8 +44,8 @@ With walking paths on:
 - That takes 3 seconds at most. If the walk isn't measured by then, or you are in combat, the route is
   shown anyway, with **Still measuring the way: this may change.** in the tracker.
 - The other walks are measured in the background. Where one turns out much longer than
-  guessed, the route is planned again, at most every 20 seconds. If it's the walk you're on, that
-  happens within a few seconds.
+  guessed, the route is planned again, at most every 20 seconds. If it's the walk you're on, 10
+  seconds longer is enough, and that happens within a few seconds.
 - The walk from where you stand, and the next few legs, are drawn on the world map along their
   bends ([Maps and minimap](maps.md#walking-paths)). The minimap line follows the path, and the
   arrow leads you along it instead of straight at the stop ([Guidance](guidance.md#the-arrow)).

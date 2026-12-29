@@ -179,6 +179,12 @@ local function buildResult(plan)
                 if st.kind == "flight" and not entry.flight then entry.flight = st end
             end
         end
+        -- The walk to the leg's first ride, or to the stop, as counted now: walks measured later change
+        -- what the planner would count.
+        local to = entry.transit and entry.transit.from or cand
+        if from.inst == to.inst then
+            entry.walk = { from = from, to = to, t = ns.Flights.PlannedWalk(from, to) }
+        end
         if leg.viaHearth and leg.cost then
             local direct = D(prev, cand)
             if direct and direct > leg.cost then entry.hearthSaves = direct - leg.cost end
