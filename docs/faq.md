@@ -128,7 +128,7 @@ the far end. See [Travel: boats and zeppelins](travel.md#boats-and-zeppelins).
 
 ### Does it use the Deeprun Tram?
 
-Yes, on Alliance characters, when it's quicker than flying or running. See
+Yes, on Alliance characters, when it's quicker than running, or at least 2 minutes quicker than flying. See
 [Travel: the Deeprun Tram](travel.md#the-deeprun-tram).
 
 ### Does it use the portal to Darnassus?

@@ -1300,6 +1300,36 @@ do
         S:Set("travelSpeed", "run")
         check(rides({ inst = 0, x = -1155, y = -4822 }, { inst = 0, x = 479, y = -8900 }) == "tram", "without flight points the tram is taken")
     end)
+    -- Flying on past the hill city, which the flight passes through anyway: the tram saves about 50 s of
+    -- some 540, too little for a second flight master.
+    local north = { nodes = { [1] = cities.nodes[1], [2] = cities.nodes[2], [3] = { "Marsh Harbor, Fens", 0, -783, -3792, 1, nil },
+        [4] = { "Far Camp, Highlands", 0, -2515, -1240, 1, nil } }, edges = { 2, 1, 7628, 1, 2, 6103, 1, 3, 3694, 3, 4, 3371 } }
+    local inHarbor, camp = { inst = 0, x = 426, y = -8934 }, { inst = 0, x = -2600, y = -1240 }
+    withTravel(north, tram, function()
+        S:Set("travelSpeed", "mount")
+        local got = rides(inHarbor, camp)
+        check(got:find("flight") and not got:find("tram"), "one flight beats the tram and a flight that saves under two minutes: " .. got)
+        local saves = ns.Flights.TRAM_SAVES
+        ns.Flights.TRAM_SAVES = 0
+        got = rides(inHarbor, camp)
+        check(got:find("^tram flight"), "though the tram is a little quicker: " .. got)
+        local quicker = ns.Flights.MakeCost(99999)(inHarbor, camp)
+        ns.Flights.TRAM_SAVES = saves
+        local slower = ns.Flights.MakeCost(99999)(inHarbor, camp) - quicker
+        check(slower > 0 and slower < saves, ("and the leg counts its own time (%d s more)"):format(slower))
+        got = rides({ inst = 0, x = 514, y = -8346 }, camp)
+        check(got:find("^tram flight"), "at the entrance the tram saves enough: " .. got)
+        G.QuestRunnerCharDB.flightsKnown[2] = nil
+        got = rides(inHarbor, camp)
+        check(got:find("^tram flight"), "without the harbor city's flight point the tram is taken: " .. got)
+    end)
+    -- The same flight to the hill city either way, then the tram or a run: no flight for the tram to save on.
+    withTravel({ nodes = { [1] = cities.nodes[1], [4] = north.nodes[4] }, edges = { 4, 1, 7065 } }, tram, function()
+        S:Set("travelSpeed", "mount")
+        local goal = { inst = 0, x = -1600, y = -9500 }
+        local got = rides(camp, goal)
+        check(got == "flight tram", "a flight both ways share doesn't count against the tram: " .. got)
+    end)
 end
 noErrors("the tram")
 

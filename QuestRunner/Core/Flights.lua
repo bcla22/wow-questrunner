@@ -17,6 +17,7 @@ Flights.CROSSING = 150      -- s: sailing between continents
 Flights.FERRY = 60          -- s: a short crossing on the same continent (Rut'theran, Feathermoon)
 Flights.TRAM_WAIT = 35       -- s: average wait for the Deeprun Tram, two trains half of a 143 s loop apart
 Flights.TRAM = 95            -- s: the 59 s ride, ~175 yd on foot inside and two loading screens
+Flights.TRAM_SAVES = 120     -- s the tram must save over flying: it swaps one flight for a run, a wait and a second flight master
 Flights.PORTAL = 5           -- s: stepping through a portal and its loading screen
 Flights.LINKED_WALK = 2      -- x the straight-line guess: an unmeasured walk where you can also fly
 Flights.SLOWDOWN = 1.1       -- x a clear run, for measured walks: fights and detours, which a flight doesn't have
@@ -29,9 +30,9 @@ local NEAREST = 6           -- network points (flight points, docks) considered 
 -- treetop starts near 9070).
 local TREETOP_INST, TREETOP_NORTH = 1, 8940
 
--- s, by kind of ride: the wait before it and each leg of it. Boats and zeppelins: WAIT, CROSSING, FERRY.
-local RIDE_WAIT = { tram = Flights.TRAM_WAIT, portal = 0 }
-local RIDE_TIME = { tram = Flights.TRAM, portal = Flights.PORTAL }
+-- s, by kind of ride: the wait before it and each leg of it. Boats and zeppelins: WAIT, CROSSING, FERRY; the tram: TRAM_WAIT, TRAM.
+local RIDE_WAIT = { portal = 0 }
+local RIDE_TIME = { portal = Flights.PORTAL }
 
 local LEARNED = { CURRENT = true, REACHABLE = true, UNREACHABLE = true } -- as OpenMap reads them
 local WALK = { kind = "walk" } -- shared, read-only: how[i][j] for every walking pair in the network
@@ -308,20 +309,25 @@ function Flights.Network()
         return i
     end
     -- Rows are one-way legs: routes[i] = { kind, starts = { dock, ... }, onward = { [dock] = next dock } }.
-    local routes, byName = {}, {}
+    -- The tram's rows are kept apart, out of T: MakeCost weighs it against the best way without it.
+    local routes, byName, trams = {}, {}, {}
     local mine = playerFactionNumber()
     for _, t in ipairs(ns.Data.transports or {}) do
         local kind, name, fac = t[1], t[2], t[3]
         if fac == 3 or fac == mine then
             local a, b = dock(kind, name, t[4], t[5], t[6], t[10]), dock(kind, name, t[7], t[8], t[9], t[11])
-            local r = byName[name]
-            if not r then
-                r = { kind = kind, starts = {}, onward = {} }
-                byName[name], routes[#routes + 1] = r, r
-            end
-            if not r.onward[a] then
-                r.onward[a] = b
-                r.starts[#r.starts + 1] = a
+            if kind == "tram" then
+                trams[#trams + 1] = { from = a, to = b }
+            else
+                local r = byName[name]
+                if not r then
+                    r = { kind = kind, starts = {}, onward = {} }
+                    byName[name], routes[#routes + 1] = r, r
+                end
+                if not r.onward[a] then
+                    r.onward[a] = b
+                    r.starts[#r.starts + 1] = a
+                end
             end
         end
     end
@@ -368,7 +374,7 @@ function Flights.Network()
 
     local T, nextHop, how = {}, {}, {}
     local built = { nodes = nodes, nFlight = nFlight, linked = linked, anchors = setmetatable({}, WEAK_KEYS),
-        T = T, nextHop = nextHop, how = how, gs = gs }
+        T = T, nextHop = nextHop, how = how, trams = trams, gs = gs }
     for i = 1, N do
         maybeYield()
         T[i], nextHop[i], how[i] = {}, {}, {}
@@ -502,18 +508,55 @@ function Flights.MakeCost(continentCost)
         return list
     end
 
-    -- Whether the network's way from node i to node j has a ride in it.
-    local function hasRide(i, j)
+    -- Calls fn(h, u, v, arg) for each hop u -> v on the network's way from node i to node j (h: its
+    -- entry in how), until fn returns true. Returns whether it did. The callbacks are shared
+    -- functions, not closures: best runs this for every pair of points.
+    local function eachHop(i, j, fn, arg)
         local u, guard = i, 0
-        while u ~= j and guard < 64 do
+        while u ~= j and guard < 64 do -- the guard: an endless loop would freeze the client
             guard = guard + 1
             local v = network.nextHop[u][j]
-            if (network.how[u][v] or WALK) ~= WALK then return true end
+            if fn(network.how[u][v] or WALK, u, v, arg) then return true end
             u = v
         end
         return false
     end
 
+    local function isRide(h) return h ~= WALK end
+    local function addFlight(h, _, _, set) if h.kind == "flight" then set[h] = true end end
+    local function isOtherFlight(h, _, _, set) return h.kind == "flight" and not set[h] end
+
+    -- Whether the way from node i to node j has a flight that the way by tram, from ti to tj, does without.
+    local function tramSparesFlight(i, j, ti, tj, tram)
+        local kept = {}
+        eachHop(ti, tram.from, addFlight, kept)
+        eachHop(tram.to, tj, addFlight, kept)
+        return eachHop(i, j, isOtherFlight, kept)
+    end
+
+    -- The quickest way that takes the tram, if under limit seconds: its seconds, first and last
+    -- network node, and the tram.
+    local function bestByTram(a, b, limit)
+        local ride = Flights.TRAM_WAIT + Flights.TRAM
+        local bestC, bi, bj, by = limit, nil, nil, nil
+        if ride >= limit then return limit end
+        for _, tram in ipairs(network.trams) do
+            local toTram, i = huge, nil
+            for _, e in ipairs(nearest(a)) do
+                local c = e.t + T[e.i][tram.from]
+                if c < toTram then toTram, i = c, e.i end
+            end
+            if toTram + ride < bestC then
+                for _, e in ipairs(nearest(b, true)) do
+                    local c = toTram + ride + T[tram.to][e.i] + e.t
+                    if c < bestC then bestC, bi, bj, by = c, i, e.i, tram end
+                end
+            end
+        end
+        return bestC, bi, bj, by
+    end
+
+    -- Seconds, then the first and last network node (nil: walk straight there) and the tram, if taken.
     local function best(a, b)
         local bestC = huge
         if a.inst == b.inst then bestC = walk(a, b) end
@@ -526,9 +569,14 @@ function Flights.MakeCost(continentCost)
                     local c = ea.t + Ti[eb.i] + eb.t
                     -- Only walking, by way of a flight point, is no quicker than the walk itself: it can
                     -- only look so where one of them isn't measured yet.
-                    if c < bestC - 1e-6 and hasRide(ea.i, eb.i) then bestC, bi, bj = c, ea.i, eb.i end
+                    if c < bestC - 1e-6 and eachHop(ea.i, eb.i, isRide) then bestC, bi, bj = c, ea.i, eb.i end
                 end
             end
+        end
+        local tramC, ti, tj, tram = bestByTram(a, b, bestC)
+        if tram then
+            local saves = bi and tramSparesFlight(bi, bj, ti, tj, tram) and Flights.TRAM_SAVES or 1e-6
+            if tramC < bestC - saves then return tramC, ti, tj, tram end
         end
         if bestC == huge then return continentCost end
         return bestC, bi, bj
@@ -544,7 +592,7 @@ function Flights.MakeCost(continentCost)
 
     local function explain(a, b)
         if not a or not b then return nil end
-        local _, i, j = best(a, b)
+        local _, i, j, tram = best(a, b)
         if not i then return nil end
         local steps = {}
         local function add(kind, from, to, via)
@@ -555,15 +603,12 @@ function Flights.MakeCost(continentCost)
                 steps[#steps + 1] = { kind = kind, from = from, to = to, via = via }
             end
         end
+        local function addHop(h, u, v) add(h.kind, nodes[u], nodes[v], h.via) end
         add("walk", a, nodes[i])
-        local u = i
-        local guard = 0
-        while u ~= j and guard < 64 do
-            guard = guard + 1
-            local v = network.nextHop[u][j]
-            local h = network.how[u][v] or WALK
-            add(h.kind, nodes[u], nodes[v], h.via)
-            u = v
+        eachHop(i, tram and tram.from or j, addHop)
+        if tram then
+            add("tram", nodes[tram.from], nodes[tram.to])
+            eachHop(tram.to, j, addHop)
         end
         add("walk", nodes[j], b)
         for _, st in ipairs(steps) do
