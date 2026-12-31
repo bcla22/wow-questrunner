@@ -3533,13 +3533,35 @@ do
     check(legIndex(function(l) return l.stop.areaId == "high" end), "a wing's entrance is the dungeon's: " .. kinds())
     G.SlashCmdList.QUESTRUNNER("dungeon off")
     H.Advance(1)
+    -- One wing's quest is the earlier quest of the other's: both have it to prepare, whichever is first.
+    QD.WINGS[99][2].quests = { [41] = true }
+    local indexed = G.QuestRunnerDB.questIndex.dungeons[99]
+    indexed[#indexed + 1] = 40 -- the earlier quest is the dungeon's own too
+    H.completed = { [42] = true }
+    for _, order in ipairs({ { "low", "high" }, { "high", "low" } }) do
+        G.QuestRunnerCharDB.goal = { list = { order[1], order[2] } }
+        Route.Plan("test")
+        H.Advance(1)
+        check(picksUp(40) and Goal.Has("low") and Goal.Has("high"), "a pickup both wings need keeps both, " .. order[1] .. " first")
+        take(40, "Scout the Crypt", { { text = "Scout: 0/1", have = 0, need = 1 } })
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(2)
+        check(Goal.Has("low") and Goal.Has("high"), "and so does having it in the log, " .. order[1] .. " first")
+        drop(40)
+        H.Fire("QUEST_LOG_UPDATE")
+        H.Advance(1)
+        G.SlashCmdList.QUESTRUNNER("dungeon off")
+        H.Advance(1)
+    end
+    H.completed = {}
+    table.remove(indexed)
+    QD.WINGS[99][2].quests = { [42] = true }
     G.QuestRunnerCharDB.goal = { list = { 98, 99 } }
     Goal.SplitWings()
     check(table.concat(G.QuestRunnerCharDB.goal.list, ",") == "98,low,high", "a goal saved before the split keeps every wing")
     -- Ready, inside the instance: matched by the dungeon the wing is part of.
     G.QuestRunnerCharDB.goal = { list = { "high" } }
-    table.insert(H.quests, { questID = 42, title = "Depths Relic", complete = false,
-        objectives = { { text = "Relic: 0/1", have = 0, need = 1 } } })
+    take(42, "Depths Relic", { { text = "Relic: 0/1", have = 0, need = 1 } })
     H.Fire("QUEST_LOG_UPDATE")
     Route.Plan("test")
     H.Advance(1)
@@ -3548,9 +3570,27 @@ do
     G.IsInInstance = function() return true, "party" end
     G.GetInstanceInfo = function() return "Somewhere", "party", 1, "", 5, 0, false, 3002 end
     H.Advance(2)
-    G.IsInInstance, G.GetInstanceInfo, instances[3002] = nil, nil, nil
     check(not Goal.Get() and H.Printed("entered Upper Test Depths"), "entering the dungeon ends its wing's goal")
-    for i = #H.quests, 1, -1 do if H.quests[i].questID == 42 then table.remove(H.quests, i) end end
+    G.QuestRunnerCharDB.goal = { list = { "low", 98, "high" }, readyAnnounced = true }
+    H.Advance(1)
+    check(H.Printed("entered Lower Test Depths and Upper Test Depths") and Goal.Has(98) and not Goal.Has("low")
+        and not Goal.Has("high"), "with both wings picked, entering takes both off in one message")
+    G.IsInInstance, G.GetInstanceInfo, instances[3002] = nil, nil, nil
+    -- The old route's entrance leg stays until the next plan is in: arriving there counts only once.
+    local routeNext, routePlan, plans = Route.Next, Route.Plan, 0
+    G.QuestRunnerCharDB.goal.readyAnnounced = true
+    local here = { x = H.player.x, y = H.player.y, inst = H.player.inst }
+    local stale = { stop = { kind = "entrance", key = "glow", areaId = "low", name = "Lower Test Depths", quests = {},
+        cands = { here } }, cand = here }
+    Route.Next = function() return stale end
+    Route.Plan = function() plans = plans + 1 end
+    H.Advance(3)
+    Route.Next, Route.Plan = routeNext, routePlan
+    check(plans == 0 and Goal.Has(98) and not H.Printed("at the entrance of a dungeon"),
+        "a stale entrance leg of a dungeon already off the list does nothing")
+    G.SlashCmdList.QUESTRUNNER("dungeon off")
+    H.Advance(1)
+    drop(42)
     H.Fire("QUEST_LOG_UPDATE")
     QD.WINGS[99], dnames[99], dnames.low, dnames.high = nil, "Test Depths", nil, nil
     noErrors("dungeon wings")

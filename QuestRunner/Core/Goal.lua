@@ -379,14 +379,9 @@ function Goal.Build(playerInst, player, evaluated)
             state.left[#state.left + 1] = l
         end
     end
-    -- Earlier quests in the log, in all and per dungeon.
-    local forcedIn = {}
+    -- Earlier quests in the log.
     for id in pairs(state.force) do
-        if not state.dungeonSet[id] then
-            state.chainActive = state.chainActive + 1
-            local area = state.questFor[id]
-            forcedIn[area] = (forcedIn[area] or 0) + 1
-        end
+        if not state.dungeonSet[id] then state.chainActive = state.chainActive + 1 end
     end
     state.name = joinNames(nameList, ns.Settings:Get("dungeonOrder"))
     Goal.state = state
@@ -395,27 +390,26 @@ function Goal.Build(playerInst, player, evaluated)
     local Data, Stops = ns.Data, ns.Stops
     local byKey, stops = {}, {}
     local free = Goal.LogSize() - player.count
-    local perDungeon = {}
-    for _, st in ipairs(state.dungeons) do perDungeon[st.areaId] = st end
     local function leave(id, info, why)
-        local st = perDungeon[state.questFor[id]]
         local text = Goal.ReasonText(why)
         local entry = { questID = id, title = info.name, reason = text, why = why, level = info.level,
-            dungeon = st and st.name }
+            dungeon = state.names[state.questFor[id]] }
         if not state.dungeonSet[id] then
             entry.reason = L["%s (earlier quest of a dungeon quest)"]:format(text)
         end
         state.left[#state.left + 1] = entry
-        if state.dungeonSet[id] and st then
-            st.total = math.max(st.have, st.total - 1)
-            state.total = math.max(state.have, state.total - 1)
-        end
+        if state.dungeonSet[id] then state.total = math.max(state.have, state.total - 1) end
         -- On another continent (with crossContinent off): back once the player is there.
-        if why.code == "place" and why.a == "continent" then
-            state.held = state.held + 1
-            if st then st.held = (st.held or 0) + 1 end
+        local held = why.code == "place" and why.a == "continent"
+        if held then state.held = state.held + 1 end
+        for _, d in ipairs(state.dungeons) do
+            if ns.Util.IndexOf(d.pickups, id) then
+                if d.dungeonSet[id] then d.total = math.max(d.have, d.total - 1) end
+                if held then d.held = d.held + 1 end
+            end
         end
     end
+    local placed = {}
     for _, id in ipairs(state.pickups) do
         local info = Data.questInfo[id]
         local place, whyCode = Stops.Entities(info.npcStarters, info.objectStarters, playerInst)
@@ -435,7 +429,7 @@ function Goal.Build(playerInst, player, evaluated)
             local stop = Stops.AddPickup(stops, byKey, "k", place, cands, id, info.name)
             stop.goalAreas = stop.goalAreas or {}
             if not ns.Util.IndexOf(stop.goalAreas, area) then stop.goalAreas[#stop.goalAreas + 1] = area end
-            perDungeon[area].pickupCount = (perDungeon[area].pickupCount or 0) + 1
+            placed[id] = true
         end
     end
     for _, stop in ipairs(stops) do
@@ -446,8 +440,13 @@ function Goal.Build(playerInst, player, evaluated)
     state.ready = #stops == 0 and state.chainActive == 0 and state.have > 0
     -- Quests only held back for now (skipped, or another continent) don't count as nothing.
     state.nothing = #stops == 0 and state.chainActive == 0 and state.have == 0 and state.held == 0
+    -- Each dungeon by its own quests: a quest may be needed by several (Warlord's Command, of Lower
+    -- Blackrock Spire, comes before For The Horde! in Upper), though questFor names only the first.
     for _, st in ipairs(state.dungeons) do
-        st.empty = (st.pickupCount or 0) == 0 and (forcedIn[st.areaId] or 0) == 0 and st.have == 0 and st.held == 0
+        st.empty = st.have == 0 and st.held == 0 and next(st.force) == nil
+        for _, id in ipairs(st.pickups) do
+            if placed[id] then st.empty = false end
+        end
     end
 
     local entrances = {}
@@ -537,19 +536,23 @@ function Goal.Add(areaId)
     return true
 end
 
-function Goal.Remove(areaId, why)
-    local g = Goal.Get()
-    if not g then return false end
-    local i = ns.Util.IndexOf(g.list, areaId)
-    if not i then return false end
-    table.remove(g.list, i)
-    why = why or L["stopped preparing for %s."]:format(Goal.Name(areaId) or L["that dungeon"])
+-- After dungeons were taken off the list: ends the goal with the last one.
+local function listShrunk(g, why)
     if #g.list == 0 then
         Goal.Clear(why)
     else
         ns.Print(why)
         changed()
     end
+end
+
+function Goal.Remove(areaId)
+    local g = Goal.Get()
+    if not g then return false end
+    local i = ns.Util.IndexOf(g.list, areaId)
+    if not i then return false end
+    table.remove(g.list, i)
+    listShrunk(g, L["stopped preparing for %s."]:format(Goal.Name(areaId) or L["that dungeon"]))
     return true
 end
 
@@ -624,6 +627,24 @@ local function dungeonHere()
     return nil, area ~= nil
 end
 
+-- Takes the dungeon off the list, with every wing of it: they share the entrance and the instance, so
+-- which one the player came for can't be told.
+local function arrived(id, message)
+    local g = Goal.Get()
+    local area = ns.QuestData.DungeonArea(id)
+    local names, rest = {}, {}
+    for _, other in ipairs(g.list) do
+        if ns.QuestData.DungeonArea(other) == area then
+            names[#names + 1] = Goal.Name(other) or L["the dungeon"]
+        else
+            rest[#rest + 1] = other
+        end
+    end
+    if #names == 0 then return end -- already off the list: the route still shows it until the next plan is in
+    g.list = rest
+    listShrunk(g, message:format(joinNames(names)))
+end
+
 local function checkArrival()
     local g = Goal.Get()
     if not (g and g.readyAnnounced) then return end
@@ -635,16 +656,14 @@ local function checkArrival()
         if not id and not known and #g.list == 1 and (instanceType == nil or instanceType == "party" or instanceType == "raid") then
             id = g.list[1]
         end
-        if id then
-            Goal.Remove(id, L["entered %s: good luck!"]:format(Goal.Name(id) or L["the dungeon"]))
-        end
+        if id then arrived(id, L["entered %s: good luck!"]) end
         return
     end
     local leg = ns.Route.Next()
     if not (leg and leg.stop.kind == "entrance") then return end
     local d = ns.Legs.DistanceTo(leg.cand)
     if d and d <= math.max(ENTRANCE_REACH, ns.Settings:Get("arrivalDistance")) then
-        Goal.Remove(leg.stop.areaId, L["at the entrance of %s, with everything ready: good luck!"]:format(leg.stop.name))
+        arrived(leg.stop.areaId, L["at the entrance of %s, with everything ready: good luck!"])
     end
 end
 

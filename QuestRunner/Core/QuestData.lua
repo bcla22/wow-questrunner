@@ -433,10 +433,17 @@ QuestData.WINGS = {
 
 local function wingOf(id)
     for areaId, wings in pairs(QuestData.WINGS) do
-        for i, w in ipairs(wings) do
-            if w.id == id then return areaId, wings, i end
+        for _, w in ipairs(wings) do
+            if w.id == id then return areaId, w end
         end
     end
+end
+
+local function wingOfQuest(wings, questId)
+    for _, w in ipairs(wings) do
+        if w.quests and w.quests[questId] then return w end
+    end
+    return wings[1]
 end
 
 ---The area id of a dungeon, or of the dungeon a wing is part of.
@@ -481,15 +488,11 @@ end
 ---nil while the background scan is still running.
 function QuestData.DungeonQuests(areaId)
     if not dungeonQuests then return nil end
-    local area, wings, index = wingOf(areaId)
+    local area, wing = wingOf(areaId)
     if not area then return dungeonQuests[areaId] or {} end
     local out = {}
     for _, id in ipairs(dungeonQuests[area] or {}) do
-        local wing = 1
-        for i, w in ipairs(wings) do
-            if w.quests and w.quests[id] then wing = i end
-        end
-        if wing == index then out[#out + 1] = id end
+        if wingOfQuest(QuestData.WINGS[area], id) == wing then out[#out + 1] = id end
     end
     return out
 end
