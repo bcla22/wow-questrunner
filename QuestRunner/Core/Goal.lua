@@ -1,7 +1,7 @@
 -- The dungeon goal: adds everything still to do before the picked dungeons to the normal route
 -- (quest pickups, earlier quests in each chain, then the entrances). Only the next step of each
 -- chain is planned: each pickup or turn-in changes the quest log, which plans again.
--- Saved per character in QuestRunnerCharDB.goal = { list = { areaIds, in picked order },
+-- Saved per character in QuestRunnerCharDB.goal = { list = { areaIds or wing ids (QuestData.WINGS), in picked order },
 -- readyAnnounced }. Fires GOAL_CHANGED ("changed"|"cleared"|"ready", state).
 local _, ns = ...
 local L = ns.L
@@ -19,7 +19,7 @@ local NEAR_LEVELS = 5       -- the dungeon list also shows dungeons this many le
 
 Goal.MAX_LOG = MAX_LOG
 
--- What players call dungeons, by area id: the game and Questie only have the official names.
+-- What players call dungeons, by area id (or wing id): the game and Questie only have the official names.
 -- Nicknames are shown beside the name, for one players may not recognise.
 Goal.NICKNAMES = { [1477] = L["Sunken Temple"] }
 -- Aliases (lower case) are only searched for, and may be shared (Deadmines and Dire Maul are both "dm").
@@ -34,7 +34,8 @@ Goal.ALIASES = {
     [1176] = { "zf" },
     [1477] = { "sunken temple", "st" }, -- the English name, for when the nickname is translated
     [1581] = { "dm", "vc" },
-    [1583] = { "brs", "lbrs", "ubrs" },
+    lbrs = { "brs", "lbrs" },
+    ubrs = { "brs", "ubrs" },
     [1584] = { "brd" },
     [1977] = { "zg" },
     [2437] = { "rfc" },
@@ -618,7 +619,7 @@ local function dungeonHere()
     local area = ns.QuestData.DungeonOfInstance(instanceID)
     local g = Goal.Get()
     for _, id in ipairs(g and g.list or {}) do
-        if id == area or (name and Goal.Name(id) == name) then return id, true end
+        if (area and ns.QuestData.DungeonArea(id) == area) or (name and Goal.Name(id) == name) then return id, true end
     end
     return nil, area ~= nil
 end
@@ -666,7 +667,21 @@ end
 
 function Goal.Signature(inLog) return Goal.SignatureOf(Goal.state, inLog) end
 
+-- A dungeon picked before it was split into wings becomes all of its wings.
+function Goal.SplitWings()
+    local g = Goal.Get()
+    if not g then return end
+    local list = {}
+    for _, id in ipairs(g.list) do
+        for _, w in ipairs(ns.QuestData.WINGS[id] or { { id = id } }) do
+            if not ns.Util.IndexOf(list, w.id) then list[#list + 1] = w.id end
+        end
+    end
+    g.list = list
+end
+
 ns.On("LOGIN", function()
+    Goal.SplitWings()
     ns.NewTicker(CHECK_EVERY, checkArrival)
 end)
 

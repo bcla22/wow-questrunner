@@ -3518,6 +3518,42 @@ do
     H.Advance(1)
     check(not G.QuestRunnerCharDB.goal and H.Printed("stopped preparing for Test Depths"), "/qr dungeon remove takes one off")
     H.completed = {}
+
+    -- A dungeon split into wings: each has its own quests, and they share the entrance and instance.
+    local QD = ns.QuestData
+    local dnames = QD.Dungeons()
+    QD.WINGS[99] = { { id = "low", name = "Lower %s" }, { id = "high", name = "Upper %s", quests = { [42] = true } } }
+    dnames[99], dnames.low, dnames.high = nil, "Lower Test Depths", "Upper Test Depths" -- names are read once
+    check(#QD.DungeonQuests("low") == 4 and #QD.DungeonQuests("high") == 1 and QD.DungeonQuests("high")[1] == 42,
+        "each wing has its own quests")
+    check(#Goal.Find("test depths") == 2 and #Goal.Find("upper") == 1, "the wings are found by name")
+    G.SlashCmdList.QUESTRUNNER("dungeon upper")
+    H.Advance(1)
+    check(picksUp(42) and not picksUp(40), "one wing's pickups leave the other's out: " .. kinds())
+    check(legIndex(function(l) return l.stop.areaId == "high" end), "a wing's entrance is the dungeon's: " .. kinds())
+    G.SlashCmdList.QUESTRUNNER("dungeon off")
+    H.Advance(1)
+    G.QuestRunnerCharDB.goal = { list = { 98, 99 } }
+    Goal.SplitWings()
+    check(table.concat(G.QuestRunnerCharDB.goal.list, ",") == "98,low,high", "a goal saved before the split keeps every wing")
+    -- Ready, inside the instance: matched by the dungeon the wing is part of.
+    G.QuestRunnerCharDB.goal = { list = { "high" } }
+    table.insert(H.quests, { questID = 42, title = "Depths Relic", complete = false,
+        objectives = { { text = "Relic: 0/1", have = 0, need = 1 } } })
+    H.Fire("QUEST_LOG_UPDATE")
+    Route.Plan("test")
+    H.Advance(1)
+    local instances = modules.ZoneDB.instanceIdToAreaId
+    instances[3002] = 99
+    G.IsInInstance = function() return true, "party" end
+    G.GetInstanceInfo = function() return "Somewhere", "party", 1, "", 5, 0, false, 3002 end
+    H.Advance(2)
+    G.IsInInstance, G.GetInstanceInfo, instances[3002] = nil, nil, nil
+    check(not Goal.Get() and H.Printed("entered Upper Test Depths"), "entering the dungeon ends its wing's goal")
+    for i = #H.quests, 1, -1 do if H.quests[i].questID == 42 then table.remove(H.quests, i) end end
+    H.Fire("QUEST_LOG_UPDATE")
+    QD.WINGS[99], dnames[99], dnames.low, dnames.high = nil, "Test Depths", nil, nil
+    noErrors("dungeon wings")
     S:Set("objectives", "along")
     H.Advance(1)
     noErrors("dungeon goal extras")

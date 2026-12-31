@@ -123,6 +123,12 @@ ids under the dungeon whose area (or one of its alternative areas) they're filed
 cached in `QuestRunnerDB.questIndex` with the same key plus Questie's own version, and fires
 `DUNGEONS_READY` when done. Quests Questie files under the zone outside a dungeon aren't found.
 
+Questie has one Blackrock Spire, and its NPCs and objects there have no position that says which half
+they're in. `QuestData.WINGS` splits it: a short list of our own names the quests of the upper half,
+and the lower half gets every other quest, new ones included. A wing has a string id (`lbrs`, `ubrs`)
+that takes the area id's place in the dungeon goal; the index still stores the whole dungeon.
+Entrances and the instance are shared, through `QuestData.DungeonArea`.
+
 The same pass indexes quests by where they're given, for the zone goal: each quest's NPC and
 object starters' spawns, as `uiMapID`s (a cave's, a building's or a dungeon's map counted as the
 zone around it, `QuestData.ZoneMap`). A quest's own `zoneOrSort` is not used for this: in
