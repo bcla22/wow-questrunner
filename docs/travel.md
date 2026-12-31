@@ -112,8 +112,9 @@ the boat. Getting off there ends the trip early, and the route is planned again 
 
 For Alliance characters the tram between Ironforge and Stormwind is part of the network too. It
 counts as 35 seconds of waiting plus 95 seconds for the ride, the walk to and from the platform and
-the loading screens. Between the two flight masters, flying takes about as long, so the tram is used
-mostly when you don't know both flight points yet, or when you or your next stop are near an entrance.
+the loading screens. When you could fly instead, the tram is only used if it saves at least 2 minutes:
+less than that isn't worth a run, a wait and often a second flight master. So it's used mostly when you
+don't know both flight points yet, or when you or your next stop are near an entrance.
 
 The arrow and tracker send you to the tram's entrance in the city. Inside, the arrow steps aside,
 the tracker says which station you're riding to, and the route stays as it is. The map drops the

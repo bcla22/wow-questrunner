@@ -141,6 +141,10 @@ of another costs at least that, less the walks to the two flight points (the tri
 A walk measured from the flight point near either end bounds it the same way, so what was measured
 where the player landed still counts once they have moved.
 
+**The tram.** The tram is kept out of the all-pairs times. `best` prices the quickest way through it
+separately. Where it replaces a flight it must save `TRAM_SAVES` (120 s); over any other way, also one
+that takes the same flights and then runs, it only has to be quicker. The leg's cost is always the real time of the way chosen.
+
 **No walk.** Teldrassil's treetop shares a continent with the beach below it, but nobody walks between
 them. `Flights.NoWalk` rules out every walk across `TREETOP_NORTH`, a line north of which Kalimdor has
 only the treetop, which leaves the portal.
