@@ -413,7 +413,45 @@ local function dungeonOf(areaId, dungeons)
     return nil
 end
 
----{ [areaId] = name }; empty before the data is ready or without a dungeon list.
+-- Dungeons players run as separate wings, which Questie files as one. A wing's id is a string and
+-- stands in for the area id everywhere in the dungeon goal. Questie can't tell the wings' quests
+-- apart (its spawns only say "inside Blackrock Spire"), so the later wings list theirs, breadcrumbs
+-- and follow-ups included; the first wing has every other quest.
+QuestData.WINGS = {
+    [1583] = {
+        { id = "lbrs", name = L["Lower %s"] },
+        { id = "ubrs", name = L["Upper %s"], quests = {
+            [4734] = true, [4735] = true, [4907] = true,                -- the Rookery's eggs
+            [4764] = true, [4765] = true, [4766] = true,                -- Doomrigger's Clasp
+            [4768] = true, [4769] = true,                               -- the Darkstone Tablet
+            [4974] = true, [5047] = true, [5127] = true, [5160] = true, -- Rend, the Beast, Goraluk, Awbee
+            [5102] = true, [6502] = true, [6602] = true, [7761] = true, -- General Drakkisath
+            [6569] = true, [8995] = true,                               -- dragonspawn eyes, Lord Valthalak
+        } },
+    },
+}
+
+local function wingOf(id)
+    for areaId, wings in pairs(QuestData.WINGS) do
+        for _, w in ipairs(wings) do
+            if w.id == id then return areaId, w end
+        end
+    end
+end
+
+local function wingOfQuest(wings, questId)
+    for _, w in ipairs(wings) do
+        if w.quests and w.quests[questId] then return w end
+    end
+    return wings[1]
+end
+
+---The area id of a dungeon, or of the dungeon a wing is part of.
+function QuestData.DungeonArea(id)
+    return wingOf(id) or id
+end
+
+---{ [areaId or wing id] = name }; empty before the data is ready or without a dungeon list.
 local dungeonNames -- built once: names don't change within a session
 function QuestData.Dungeons()
     if dungeonNames then return dungeonNames end
@@ -422,7 +460,11 @@ function QuestData.Dungeons()
     for areaId, d in pairs(dungeons or {}) do
         local ok, name = pcall(ZoneDB.GetLocalizedDungeonName, ZoneDB, areaId)
         name = ok and name or (type(d) == "table" and d[1]) or nil
-        if type(name) == "string" then out[areaId] = name end
+        if type(name) == "string" then
+            local wings = QuestData.WINGS[areaId]
+            if not wings then out[areaId] = name end
+            for _, w in ipairs(wings or {}) do out[w.id] = w.name:format(name) end
+        end
     end
     if next(out) then dungeonNames = out end
     return out
@@ -431,7 +473,7 @@ end
 function QuestData.DungeonEntrances(areaId)
     if not QuestData.ready then return nil end
     local en = {}
-    addEntrances(en, areaId)
+    addEntrances(en, QuestData.DungeonArea(areaId))
     return next(en) and en or nil
 end
 
@@ -446,7 +488,13 @@ end
 ---nil while the background scan is still running.
 function QuestData.DungeonQuests(areaId)
     if not dungeonQuests then return nil end
-    return dungeonQuests[areaId] or {}
+    local area, wing = wingOf(areaId)
+    if not area then return dungeonQuests[areaId] or {} end
+    local out = {}
+    for _, id in ipairs(dungeonQuests[area] or {}) do
+        if wingOfQuest(QuestData.WINGS[area], id) == wing then out[#out + 1] = id end
+    end
+    return out
 end
 
 function QuestData.DungeonQuestsReady()
